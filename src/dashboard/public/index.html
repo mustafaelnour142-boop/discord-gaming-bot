@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0c16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="لوحة البوت">
+  <title>لوحة تحكم البوت 🎮</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn menu-btn hidden" id="menuBtn" aria-label="القائمة">☰</button>
+    <a class="brand" href="#/"><span class="logo">🎮</span><span class="bt">لوحة <span class="grad">تحكم البوت</span></span></a>
+    <div class="spacer"></div>
+    <div id="userBox"></div>
+  </header>
+  <div id="root"><div class="loader"><div class="spin"></div>جارِ التحميل…</div></div>
+  <div class="savebar" id="saveBar" role="status">
+    <span class="msg">⚠️ تغييرات غير محفوظة</span>
+    <button class="btn btn-ghost btn-sm" id="discardBtn">تراجع</button>
+    <button class="btn btn-primary btn-sm" id="saveBtn">💾 حفظ</button>
+  </div>
+  <div class="toast-wrap" id="toasts"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

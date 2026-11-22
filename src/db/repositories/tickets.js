@@ -1,0 +1,13 @@
+'use strict';
+const { one, all, run, now } = require('./_base');
+module.exports = {
+  create: (g, channelId, userId, category, subject) => run('INSERT INTO tickets (guild_id, channel_id, user_id, category, subject, created_at) VALUES (?,?,?,?,?,?)', g, channelId, userId, category, subject, now()).lastInsertRowid,
+  setChannel: (id, channelId) => run('UPDATE tickets SET channel_id = ? WHERE id = ?', channelId, id),
+  byChannel: (channelId) => one('SELECT * FROM tickets WHERE channel_id = ?', channelId),
+  get: (id) => one('SELECT * FROM tickets WHERE id = ?', id),
+  openByUser: (g, u) => all("SELECT * FROM tickets WHERE guild_id = ? AND user_id = ? AND status = 'open'", g, u),
+  claim: (id, userId) => run('UPDATE tickets SET claimed_by = ? WHERE id = ?', userId, id),
+  close: (id, by) => run("UPDATE tickets SET status = 'closed', closed_at = ?, closed_by = ? WHERE id = ?", now(), by, id),
+  reopen: (id) => run("UPDATE tickets SET status = 'open', closed_at = NULL, closed_by = NULL WHERE id = ?", id),
+  stats: (g) => one("SELECT COUNT(*) total, SUM(status='open') open FROM tickets WHERE guild_id = ?", g),
+};

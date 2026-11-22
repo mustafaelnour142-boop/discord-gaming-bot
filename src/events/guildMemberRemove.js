@@ -1,0 +1,16 @@
+'use strict';
+const { Events } = require('discord.js');
+const welcome = require('../systems/welcome');
+const logging = require('../systems/logging');
+const { t } = require('../utils/i18n');
+module.exports = {
+  name: Events.GuildMemberRemove,
+  async execute(client, member) {
+    if (member.partial) return;
+    await welcome.onLeave(member);
+    const g = member.guild.id;
+    await logging.send(member.guild, 'members', logging.make(member.guild, 'warning', t(g, 'logs.memberLeave'))
+      .setDescription(`<@${member.id}> (${member.user.tag})`)
+      .addFields({ name: t(g, 'logs.roles'), value: member.roles.cache.filter((r) => r.id !== member.guild.id).map((r) => `<@&${r.id}>`).join(' ').slice(0, 1000) || '—' }));
+  },
+};

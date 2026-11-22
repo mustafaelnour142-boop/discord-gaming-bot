@@ -1,0 +1,36 @@
+{
+  "name": "discord-gaming-bot",
+  "version": "1.0.0",
+  "description": "بوت ديسكورد احترافي لسيرفر ألعاب Fortnite و eFootball (عربي أولاً)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "deploy": "node scripts/deploy-commands.js",
+    "deploy:global": "node scripts/deploy-commands.js --global",
+    "validate": "node scripts/validate.js",
+    "test": "node --require ./tests/fixtures/test-env.js --test \"tests/**/*.test.js\"",
+    "invite": "node scripts/invite-url.js",
+    "check": "npm run validate && npm test",
+    "dashboard": "node src/dashboard/server.js",
+    "dashboard:dev": "node --watch src/dashboard/server.js",
+    "start:render": "node src/render.js",
+    "migrate:remote": "node scripts/migrate-to-remote.js",
+    "test:libsql": "node scripts/test-libsql.js"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5",
+    "express": "^5.3.0",
+    "libsql": "^0.5.29",
+    "rss-parser": "^3.13.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
+  }
+}

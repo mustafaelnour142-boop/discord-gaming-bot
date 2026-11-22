@@ -1,0 +1,16 @@
+'use strict';
+const { Events } = require('discord.js');
+const welcome = require('../systems/welcome');
+const logging = require('../systems/logging');
+const { t } = require('../utils/i18n');
+module.exports = {
+  name: Events.GuildMemberAdd,
+  async execute(client, member) {
+    await welcome.onJoin(member);
+    const g = member.guild.id;
+    const age = Math.floor((Date.now() - member.user.createdTimestamp) / 864e5);
+    await logging.send(member.guild, 'members', logging.make(member.guild, 'success', t(g, 'logs.memberJoin'))
+      .setDescription(`<@${member.id}> (${member.user.tag})`).setThumbnail(member.user.displayAvatarURL())
+      .addFields({ name: t(g, 'logs.accountAge'), value: `${age} ${t(g, 'common.days')}${age < 7 ? ' ⚠️' : ''}`, inline: true }, { name: t(g, 'logs.memberCount'), value: String(member.guild.memberCount), inline: true }));
+  },
+};

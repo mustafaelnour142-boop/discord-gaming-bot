@@ -1,0 +1,2 @@
+{ "name": "لوحة تحكم البوت", "short_name": "لوحة البوت", "start_url": "/", "display": "standalone", "dir": "rtl", "lang": "ar",
+  "background_color": "#0a0c16", "theme_color": "#0a0c16", "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }

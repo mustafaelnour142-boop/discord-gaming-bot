@@ -1,0 +1,399 @@
+'use strict';
+/**
+ * Web dashboard (Express). Reuses the bot's repositories/systems — no business logic
+ * is duplicated here. Runs as its own process (PM2 app "discord-dashboard") sharing
+ * the SQLite file; settings edits reach the bot live via PRAGMA data_version.
+ */
+const path = require('node:path');
+const express = require('express');
+const repo = require('../db/repositories');
+const settings = require('../db/repositories/settings');
+const i18n = require('../utils/i18n');
+const games = require('../config/games');
+const config = require('../config');
+const defaults = require('../config/defaults');
+const modules = require('../config/modules');
+const rates = require('../systems/rates');
+const { daysAgoKey } = require('../utils/time');
+const { sessionMiddleware, csrfProtection, randomId, safeEqual } = require('./session');
+const { canManage } = require('./discord');
+const { buildSchema, validatePatch, applyEntries, validateValue, ValidationError } = require('./schema');
+const pages = require('./pages');
+
+const SNOWFLAKE = /^\d{17,20}$/;
+const GUILDS_TTL = 5 * 60_000;
+const SHOP_TYPES = ['role', 'color', 'xpboost', 'vip', 'custom'];
+
+class HttpError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+/**
+ * @param {object} opts
+ * @param {object} opts.discord   client from ./discord.createDiscordClient (mockable)
+ * @param {() => string|null} opts.publicUrl  current public base URL (e.g. tunnel URL)
+ * @param {Map} [opts.commands]  loaded slash commands (for cooldown/permission editors)
+ */
+function createApp({ discord, publicUrl, commands = new Map(), logger = console, health = null, trustProxy = process.env.TRUST_PROXY || 'loopback' }) {
+  const app = express();
+  const commandList = [...commands.values()].map((c) => ({ name: c.data.name, description: c.data.description, category: c.category, permission: c.permission || 'everyone', cooldown: c.cooldown ?? config.defaultCooldown }))
+    .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+  const commandNames = commandList.map((c) => c.name);
+  const schema = buildSchema(commandNames);
+  const baseUrl = () => (publicUrl() || '').replace(/\/+$/, '') || null;
+  const redirectUri = () => (baseUrl() ? `${baseUrl()}/auth/callback` : null);
+  const origin = () => { try { return baseUrl() ? new URL(baseUrl()).origin : null; } catch { return null; } };
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', /^\d+$/.test(String(trustProxy)) ? Number(trustProxy) : trustProxy);
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://discord.com; object-src 'none'",
+      'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Strict-Transport-Security': 'max-age=15552000',
+    });
+    next();
+  });
+  // Uptime/health endpoint for Render's health check and external pingers (no secrets, no session).
+  app.get('/health', (req, res) => {
+    let h = { ok: true };
+    try { if (health) h = health(); } catch (e) { h = { ok: false, error: e.message }; }
+    res.set('Cache-Control', 'no-store').status(h.ok === false ? 503 : 200).json(h);
+  });
+  app.use(sessionMiddleware({ secure: () => (baseUrl() || '').startsWith('https://') }));
+
+  // simple per-client rate limit for the API
+  const hits = new Map();
+  setInterval(() => hits.clear(), 60_000).unref();
+  app.use('/api', (req, res, next) => {
+    const key = req.sessionId || req.ip;
+    const n = (hits.get(key) || 0) + 1; hits.set(key, n);
+    if (n > (req.method === 'GET' ? 240 : 60)) return res.status(429).json({ error: 'RATE_LIMIT', message: 'طلبات كثيرة، انتظر دقيقة.' });
+    next();
+  });
+
+  app.get('/healthz', (req, res) => res.json({ ok: true, loginConfigured: discord.oauthConfigured(), publicUrl: baseUrl() }));
+
+  // ---------------------------------------------------------------- auth
+  app.get('/auth/login', (req, res) => {
+    if (!discord.oauthConfigured()) return res.status(200).type('html').send(pages.notConfigured());
+    if (!redirectUri()) return res.status(503).type('html').send(pages.message('⏳ الرابط العام غير جاهز', 'لم يتم تحديد رابط اللوحة بعد (DASHBOARD_URL). حاول بعد قليل.'));
+    const s = req.ensureSession();
+    s.oauthState = randomId(16);
+    const next = typeof req.query.next === 'string' && /^\/[\w\-/#?=&.]*$/.test(req.query.next) && !req.query.next.startsWith('//') ? req.query.next : '/';
+    s.returnTo = next;
+    res.redirect(302, discord.authorizeUrl(redirectUri(), s.oauthState));
+  });
+
+  app.get('/auth/callback', wrap(async (req, res) => {
+    if (!discord.oauthConfigured()) return res.status(200).type('html').send(pages.notConfigured());
+    const { code, state, error } = req.query;
+    if (error) return res.redirect(302, '/#/?login=cancelled');
+    const s = req.session;
+    if (!s?.oauthState || typeof state !== 'string' || !safeEqual(state, s.oauthState) || typeof code !== 'string') {
+      return res.status(400).type('html').send(pages.message('⚠️ فشل تسجيل الدخول', 'انتهت صلاحية طلب الدخول أو أنه غير صالح. ارجع وحاول مرة أخرى.', '/auth/login'));
+    }
+    delete s.oauthState;
+    let tokens;
+    try { tokens = await discord.exchangeCode(code, redirectUri()); } catch (e) {
+      logger.warn('[dashboard] oauth exchange failed:', e.message);
+      return res.status(400).type('html').send(pages.message('⚠️ فشل تسجيل الدخول', 'لم يقبل ديسكورد رمز الدخول. تأكد أن رابط إعادة التوجيه مضاف في Developer Portal ثم حاول مجدداً.', '/auth/login'));
+    }
+    const [user, guilds] = await Promise.all([discord.userInfo(tokens.access_token), discord.userGuilds(tokens.access_token)]);
+    const returnTo = s.returnTo || '/';
+    const ns = req.regenerateSession();
+    delete ns.returnTo;
+    Object.assign(ns, {
+      user: { id: user.id, username: user.username, globalName: user.global_name || null, avatar: user.avatar || null },
+      accessToken: tokens.access_token, refreshToken: tokens.refresh_token, tokenExpires: Date.now() + (tokens.expires_in || 604800) * 1000,
+      guilds: trimGuilds(guilds), guildsAt: Date.now(),
+    });
+    logger.info(`[dashboard] login ${user.username} (${user.id})`);
+    res.redirect(302, returnTo);
+  }));
+
+  app.post('/auth/logout', csrfProtection({ allowedOrigin: origin }), wrap(async (req, res) => {
+    if (req.session?.accessToken) await discord.revokeToken(req.session.accessToken);
+    req.destroySession();
+    res.json({ ok: true });
+  }));
+
+  // ---------------------------------------------------------------- API
+  app.use('/api/guilds/:guildId/backups/restore', express.json({ limit: '8mb' }));
+  app.use('/api', express.json({ limit: '200kb' }));
+  app.use('/api', csrfProtection({ allowedOrigin: origin }));
+
+  app.get('/api/me', (req, res) => {
+    const s = req.session;
+    res.json({
+      loginConfigured: discord.oauthConfigured(), publicUrl: baseUrl(), redirectUri: redirectUri(),
+      authenticated: Boolean(s?.user), user: s?.user || null, csrf: s?.user ? s.csrf : null, inviteUrl: discord.inviteUrl(),
+    });
+  });
+
+  app.get('/api/meta', (req, res) => {
+    res.json({
+      games: games.list().map((g) => ({ id: g.id, name: g.name.ar, emoji: g.emoji })),
+      modules: modules.modules.map(({ id, path: p, emoji, name, desc }) => ({ id, path: p, emoji, name, desc })),
+      commands: commandList,
+      defaults: { xp: config.xp, economy: config.economy, vipTiers: config.vipTiers, settings: defaults },
+      shopTypes: SHOP_TYPES,
+      fortniteStats: Boolean(config.fortniteApiKey),
+    });
+  });
+
+  const requireAuth = (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'AUTH', message: 'سجّل الدخول أولاً.' }));
+  app.use('/api/guilds', requireAuth);
+
+  /** Re-fetch the user's guild list (permissions) when stale; refreshes the OAuth token if needed. */
+  async function userGuilds(req, force = false) {
+    const s = req.session;
+    if (!force && s.guilds && Date.now() - (s.guildsAt || 0) < GUILDS_TTL) return s.guilds;
+    try {
+      if (s.tokenExpires && s.tokenExpires < Date.now() + 60_000 && s.refreshToken) {
+        const t = await discord.refreshToken(s.refreshToken);
+        Object.assign(s, { accessToken: t.access_token, refreshToken: t.refresh_token, tokenExpires: Date.now() + (t.expires_in || 604800) * 1000 });
+      }
+      s.guilds = trimGuilds(await discord.userGuilds(s.accessToken)); s.guildsAt = Date.now();
+    } catch (e) {
+      if (e.status === 401) { req.destroySession(); throw new HttpError(401, 'AUTH', 'انتهت الجلسة، سجّل الدخول مجدداً.'); }
+      if (!s.guilds) throw e; // keep cached list on transient errors
+    }
+    return s.guilds;
+  }
+
+  app.get('/api/guilds', wrap(async (req, res) => {
+    const list = await userGuilds(req, req.query.refresh === '1');
+    const botIn = await discord.botGuildIds();
+    res.json({
+      guilds: list.filter(canManage).map((g) => ({ id: g.id, name: g.name, icon: g.icon, owner: g.owner, botIn: botIn.has(g.id), inviteUrl: discord.inviteUrl(g.id) }))
+        .sort((a, b) => Number(b.botIn) - Number(a.botIn) || a.name.localeCompare(b.name)),
+    });
+  }));
+
+  // ---- per-guild permission check on EVERY guild route
+  const guild = express.Router({ mergeParams: true });
+  app.use('/api/guilds/:guildId', wrap(async (req, res, next) => {
+    const id = req.params.guildId;
+    if (!SNOWFLAKE.test(id)) throw new HttpError(400, 'BAD_ID', 'معرّف سيرفر غير صالح.');
+    const entry = (await userGuilds(req)).find((g) => g.id === id);
+    if (!entry || !canManage(entry)) throw new HttpError(403, 'FORBIDDEN', 'ليست لديك صلاحية "إدارة السيرفر" في هذا السيرفر.');
+    if (!(await discord.botGuildIds()).has(id)) throw new HttpError(404, 'BOT_NOT_IN_GUILD', 'البوت غير موجود في هذا السيرفر.');
+    req.guildId = id;
+    req.audit = (action, detail) => repo.dashboard.audit(id, req.session.user.id, req.session.user.globalName || req.session.user.username, action, detail);
+    next();
+  }), guild);
+
+  const ctxFor = async (g) => ({ guildId: g, channels: await discord.channels(g), roles: await discord.roles(g), commandNames });
+  const userName = async (g, uid) => {
+    const m = await discord.member(g, uid).catch(() => null);
+    return m ? { id: uid, name: m.nick || m.user?.global_name || m.user?.username || uid, avatar: m.user?.avatar ? `https://cdn.discordapp.com/avatars/${uid}/${m.user.avatar}.png?size=64` : null } : { id: uid, name: `مستخدم ${uid.slice(-4)}`, avatar: null };
+  };
+  const withNames = async (g, rows, key = 'user_id') => {
+    const ids = [...new Set(rows.map((r) => r[key]).filter(Boolean))].slice(0, 50);
+    const names = Object.fromEntries((await Promise.all(ids.map((id) => userName(g, id)))).map((u) => [u.id, u]));
+    return rows.map((r) => ({ ...r, user: names[r[key]] || null }));
+  };
+
+  guild.get('/overview', wrap(async (req, res) => {
+    const g = req.guildId;
+    const info = await discord.guild(g);
+    const s = settings.get(g);
+    const since7 = daysAgoKey(7); const since30 = daysAgoKey(30);
+    const act = repo.stats.activePlayers(g, since7) || {};
+    res.json({
+      guild: { id: info.id, name: info.name, icon: info.icon, members: info.approximate_member_count, online: info.approximate_presence_count, boosts: info.premium_subscription_count || 0 },
+      activity: { activePlayers7d: act.c || 0, messages7d: act.msgs || 0, voiceMinutes7d: act.vm || 0 },
+      topGames: repo.stats.gamesRanking(g, since30).map((r) => ({ ...r, name: games.displayName(r.game) })),
+      leaderboard: await withNames(g, repo.members.top(g, 'xp', 10)),
+      richest: await withNames(g, repo.members.top(g, 'coins', 5)),
+      topActive: await withNames(g, repo.stats.topActive(g, since7, 5)),
+      topCommands: repo.stats.topCommands(g, 8),
+      tickets: repo.tickets.stats(g) || { total: 0, open: 0 },
+      counts: { activeGiveaways: repo.giveaways.active(g).length, tournaments: repo.tournaments.list(g).length, clans: repo.clans.list(g).length, openReports: repo.moderation.listReports(g).length },
+      modules: modules.modules.map((m) => ({ id: m.id, emoji: m.emoji, name: m.name, enabled: modules.isEnabled(s, m) })),
+    });
+  }));
+
+  guild.get('/discord', wrap(async (req, res) => {
+    const g = req.guildId;
+    const [info, channels, roles] = await Promise.all([discord.guild(g), discord.channels(g), discord.roles(g)]);
+    res.json({
+      guild: { id: info.id, name: info.name, icon: info.icon },
+      channels: channels.map(({ id, name, type, parent_id, position }) => ({ id, name, type, parent_id, position })).sort((a, b) => a.position - b.position),
+      roles: roles.filter((r) => r.id !== g && !r.managed).map(({ id, name, color, position }) => ({ id, name, color, position })).sort((a, b) => b.position - a.position),
+    });
+  }));
+
+  guild.get('/settings', (req, res) => res.json({ settings: settings.get(req.guildId), vipTiers: rates.vipTiers(req.guildId), xp: rates.xp(req.guildId), economy: rates.economy(req.guildId) }));
+
+  guild.patch('/settings', wrap(async (req, res) => {
+    const g = req.guildId;
+    const entries = validatePatch(req.body?.changes, schema, await ctxFor(g));
+    const raw = applyEntries(settings.getRaw(g), entries, schema);
+    settings.save(g, raw);
+    req.audit('settings.update', entries.map(([p]) => p).join(', '));
+    res.json({ ok: true, settings: settings.get(g) });
+  }));
+
+  guild.post('/settings/reset', (req, res) => { settings.reset(req.guildId); req.audit('settings.reset'); res.json({ ok: true, settings: settings.get(req.guildId) }); });
+
+  // ---- custom messages (feature 44)
+  const messageKeys = new Set(i18n.keys());
+  guild.get('/messages', (req, res) => {
+    const custom = settings.getMessages(req.guildId);
+    res.json({ messages: [...messageKeys].map((key) => ({ key, default: i18n.raw(null, key), custom: custom[key] ?? null })) });
+  });
+  guild.put('/messages', (req, res) => {
+    const { key, value } = req.body || {};
+    if (!messageKeys.has(key)) throw new HttpError(400, 'VALIDATION', 'مفتاح رسالة غير معروف.');
+    if (typeof value !== 'string' || !value.trim() || value.length > 2000) throw new HttpError(400, 'VALIDATION', 'النص مطلوب (حتى 2000 حرف).');
+    settings.setMessage(req.guildId, key, value);
+    req.audit('messages.set', key);
+    res.json({ ok: true });
+  });
+  guild.delete('/messages/:key', (req, res) => {
+    if (!messageKeys.has(req.params.key)) throw new HttpError(400, 'VALIDATION', 'مفتاح رسالة غير معروف.');
+    settings.resetMessage(req.guildId, req.params.key);
+    req.audit('messages.reset', req.params.key);
+    res.json({ ok: true });
+  });
+
+  // ---- level roles (feature 16)
+  guild.get('/level-roles', (req, res) => res.json({ levelRoles: repo.economy.levelRoles(req.guildId) }));
+  guild.post('/level-roles', wrap(async (req, res) => {
+    const g = req.guildId; const ctx = await ctxFor(g);
+    const level = validateValue('level', { type: 'int', min: 1, max: 500 }, req.body?.level, ctx);
+    const roleId = validateValue('roleId', { type: 'role' }, req.body?.roleId, ctx);
+    if (!roleId) throw new HttpError(400, 'VALIDATION', 'اختر رتبة.');
+    repo.economy.setLevelRole(g, level, roleId);
+    req.audit('levelRoles.set', `${level} → ${roleId}`);
+    res.json({ ok: true, levelRoles: repo.economy.levelRoles(g) });
+  }));
+  guild.delete('/level-roles/:level', (req, res) => {
+    repo.economy.removeLevelRole(req.guildId, Number(req.params.level));
+    req.audit('levelRoles.remove', req.params.level);
+    res.json({ ok: true, levelRoles: repo.economy.levelRoles(req.guildId) });
+  });
+
+  // ---- shop (feature 28)
+  async function shopItem(g, body) {
+    const ctx = await ctxFor(g);
+    const b = body || {};
+    const type = validateValue('type', { type: 'enum', values: SHOP_TYPES }, b.type, ctx);
+    const item = {
+      name: validateValue('name', { type: 'str', max: 60, min: 1, nullable: false }, b.name, ctx),
+      description: validateValue('description', { type: 'str', max: 200, min: 0, nullable: true }, b.description, ctx),
+      type,
+      price: validateValue('price', { type: 'int', min: 0, max: 100_000_000 }, b.price, ctx),
+      roleId: type === 'role' ? validateValue('roleId', { type: 'role' }, b.roleId, ctx) : null,
+      color: type === 'color' ? String(b.color || '').replace('#', '') : null,
+      durationDays: validateValue('durationDays', { type: 'int', min: 1, max: 3650, nullable: true }, b.durationDays, ctx),
+      stock: validateValue('stock', { type: 'int', min: 0, max: 1_000_000, nullable: true }, b.stock, ctx),
+      data: type === 'vip' ? { tier: validateValue('tier', { type: 'enum', values: Object.keys(config.vipTiers) }, b.tier, ctx) } : {},
+    };
+    if (type === 'role' && !item.roleId) throw new ValidationError('roleId', 'اختر الرتبة التي تُباع.');
+    if (type === 'color' && !/^[0-9a-f]{6}$/i.test(item.color)) throw new ValidationError('color', 'اللون يجب أن يكون HEX مثل ff0055.');
+    return item;
+  }
+  guild.get('/shop', (req, res) => res.json({ items: repo.economy.listItems(req.guildId) }));
+  guild.post('/shop', wrap(async (req, res) => {
+    const item = await shopItem(req.guildId, req.body);
+    const id = repo.economy.addItem(req.guildId, item);
+    req.audit('shop.add', `#${id} ${item.name}`);
+    res.json({ ok: true, id: Number(id), items: repo.economy.listItems(req.guildId) });
+  }));
+  guild.put('/shop/:id', wrap(async (req, res) => {
+    const item = await shopItem(req.guildId, req.body);
+    if (!repo.economy.updateItem(req.guildId, Number(req.params.id), item)) throw new HttpError(404, 'NOT_FOUND', 'العنصر غير موجود.');
+    req.audit('shop.update', `#${req.params.id} ${item.name}`);
+    res.json({ ok: true, items: repo.economy.listItems(req.guildId) });
+  }));
+  guild.delete('/shop/:id', (req, res) => {
+    if (!repo.economy.removeItem(req.guildId, Number(req.params.id))) throw new HttpError(404, 'NOT_FOUND', 'العنصر غير موجود.');
+    req.audit('shop.remove', `#${req.params.id}`);
+    res.json({ ok: true, items: repo.economy.listItems(req.guildId) });
+  });
+
+  // ---- moderation
+  guild.get('/moderation', wrap(async (req, res) => {
+    const g = req.guildId;
+    res.json({
+      warns: await withNames(g, repo.moderation.recentWarns(g, 50)),
+      topWarned: await withNames(g, repo.moderation.warnCounts(g, 10)),
+      cases: await withNames(g, repo.moderation.recentCases(g, 30)),
+      reports: await withNames(g, repo.moderation.listReports(g), 'target_id'),
+    });
+  }));
+  guild.delete('/warns/:id', (req, res) => {
+    if (!repo.moderation.removeWarn(req.guildId, Number(req.params.id))) throw new HttpError(404, 'NOT_FOUND', 'التحذير غير موجود.');
+    req.audit('warns.remove', `#${req.params.id}`);
+    res.json({ ok: true });
+  });
+
+  // ---- tickets / activities / logs
+  guild.get('/tickets', (req, res) => res.json({ stats: repo.tickets.stats(req.guildId) || { total: 0, open: 0 } }));
+  guild.get('/activities', (req, res) => {
+    const g = req.guildId;
+    res.json({
+      tournaments: repo.tournaments.list(g).slice(0, 20).map((t) => ({ ...t, players: repo.tournaments.participants(t.id).length, game: games.displayName(t.game) })),
+      giveaways: repo.giveaways.recent(g, 20),
+      polls: repo.polls.recent(g, 20).map((p) => ({ ...p, tally: repo.polls.tally(p.id) })),
+      events: repo.events.list(g).map((e) => ({ ...e, participants: repo.events.participants(e.id).length, game: e.game ? games.displayName(e.game) : null })),
+      clans: repo.clans.list(g).slice(0, 20),
+    });
+  });
+  guild.get('/logs', wrap(async (req, res) => {
+    const g = req.guildId;
+    res.json({ audit: repo.dashboard.auditLog(g, 60), cases: await withNames(g, repo.moderation.recentCases(g, 30)) });
+  }));
+
+  // ---- backups (feature 40)
+  guild.get('/backups', (req, res) => res.json({ backups: repo.backup.list(req.guildId) }));
+  guild.post('/backups', wrap(async (req, res) => {
+    const { jsonFile } = await repo.backup.createBackup(req.guildId, req.session.user.id);
+    req.audit('backup.create', path.basename(jsonFile));
+    res.json({ ok: true, backups: repo.backup.list(req.guildId) });
+  }));
+  const findBackup = (g, id) => repo.backup.list(g).find((b) => b.id === Number(id));
+  guild.get('/backups/:id/download', (req, res) => {
+    const b = findBackup(req.guildId, req.params.id);
+    const data = b && repo.backup.readFile(b.file);
+    if (!data || data.guildId !== req.guildId) throw new HttpError(404, 'NOT_FOUND', 'النسخة غير موجودة.');
+    res.set('Content-Disposition', `attachment; filename="${path.basename(b.file)}"`).type('application/json').send(JSON.stringify(data, null, 2));
+  });
+  guild.post('/backups/restore', (req, res) => {
+    const g = req.guildId; const b = req.body || {};
+    let data = b.data;
+    if (b.backupId != null) { const row = findBackup(g, b.backupId); data = row && repo.backup.readFile(row.file); }
+    if (!data) throw new HttpError(404, 'NOT_FOUND', 'النسخة غير موجودة.');
+    if (!repo.backup.validate(data)) throw new HttpError(400, 'VALIDATION', 'ملف النسخة غير صالح.');
+    if (data.guildId !== g) throw new HttpError(400, 'VALIDATION', 'هذه النسخة لسيرفر آخر.');
+    const n = repo.backup.importGuild(g, data, { settingsOnly: Boolean(b.settingsOnly) });
+    req.audit('backup.restore', `${b.backupId ? `#${b.backupId}` : 'upload'}${b.settingsOnly ? ' (settings only)' : ''}`);
+    res.json({ ok: true, tables: n });
+  });
+
+  app.use('/api', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'غير موجود.' }));
+
+  // ---------------------------------------------------------------- static SPA
+  app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: '5m' }));
+  app.get('/login-not-configured', (req, res) => res.type('html').send(pages.notConfigured()));
+
+  // ---------------------------------------------------------------- errors
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err instanceof ValidationError) return res.status(400).json({ error: 'VALIDATION', path: err.path, message: err.message });
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.code, message: err.message });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'TOO_LARGE', message: 'الملف كبير جداً.' });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'BAD_JSON', message: 'بيانات غير صالحة.' });
+    if (err.status && String(err.message).startsWith('Discord API')) { logger.warn('[dashboard]', err.message); return res.status(502).json({ error: 'DISCORD', message: 'تعذّر الاتصال بديسكورد، حاول بعد قليل.' }); }
+    logger.error('[dashboard] error', err);
+    res.status(500).json({ error: 'INTERNAL', message: 'حدث خطأ غير متوقع.' });
+  });
+  return app;
+}
+
+function trimGuilds(list = []) { return list.map(({ id, name, icon, owner, permissions }) => ({ id, name, icon, owner: Boolean(owner), permissions: String(permissions ?? '0') })); }
+
+module.exports = { createApp, HttpError };

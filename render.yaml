@@ -1,0 +1,56 @@
+# Render Blueprint — free Web Service running the Discord bot + web dashboard in ONE process.
+# Guide (Arabic): docs/RENDER_AR.md
+#
+# Render's free tier sleeps after 15 min without inbound HTTP traffic and wipes the local disk on every
+# restart/deploy/sleep → the app pings its own /health every 10 min, and all data lives in Turso (libSQL).
+services:
+  - type: web
+    name: discord-gaming-bot
+    runtime: node
+    plan: free
+    # Keep Render and Turso in the same area: every DB write is a network round-trip.
+    # virginia ↔ Turso "aws-us-east-1" (Discord's gateway is also US-East). Turso has no Frankfurt location.
+    region: virginia
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/render.js
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # ---- secrets: Render asks for these when you create the Blueprint (never commit them) ----
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: FORTNITE_API_KEY
+        sync: false
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # Optional: leave empty to use Render's own URL (RENDER_EXTERNAL_URL). Fill only for a custom domain.
+      - key: DASHBOARD_URL
+        sync: false
+      # ---- generated / fixed values ----
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CLIENT_ID
+        value: "1443944751760937042"
+      - key: GUILD_ID
+        value: "1442235394547781859"
+      - key: DB_DRIVER
+        value: libsql
+      - key: DATABASE_PATH
+        value: /tmp/gbot-replica.db
+      - key: BACKUP_DIR
+        value: /tmp/gbot-backups
+      - key: KEEPALIVE_MINUTES
+        value: "10"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DEFAULT_LANGUAGE
+        value: ar
+      - key: TZ
+        value: Asia/Riyadh
+      - key: LOG_LEVEL
+        value: info

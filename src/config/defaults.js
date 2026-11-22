@@ -1,0 +1,41 @@
+'use strict';
+/** Default per-guild settings. Stored as JSON in guild_settings and deep-merged. */
+module.exports = {
+  language: 'ar',
+  theme: 'dark',
+  channels: {
+    welcome: null, leave: null, logs: null, modLogs: null, reports: null, transcripts: null,
+    news: null, updates: null, lfg: null, tournaments: null, events: null, levelUp: null, giveaways: null, challengesReview: null,
+  },
+  categories: { tickets: null, clans: null, tempVoice: null },
+  roles: { admin: [], mod: [], muted: null, vip: null, potw: null, inactive: null, eventPing: null, autoJoin: [] },
+  gameRoles: {}, // { fortnite: roleId, efootball: roleId }
+  welcome: { enabled: true, dm: false, image: null },
+  leave: { enabled: true },
+  automod: {
+    enabled: true,
+    antiSpam: true, spamMessages: 6, spamSeconds: 5,
+    antiLinks: true, allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'efootball.konami.net', 'youtube.com', 'youtu.be'],
+    antiInvites: true,
+    bannedWords: [],
+    maxMentions: 6,
+    bypassRoles: [],
+    timeoutAfterWarns: 3, timeoutMinutes: 10,
+  },
+  logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true } },
+  leveling: { enabled: true, announce: true, stackRoles: true, noXpChannels: [] },
+  economy: { enabled: true },
+  news: { enabled: true, games: { fortnite: true, efootball: true }, pingRole: null },
+  tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },
+  tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },
+  inactive: { days: 30 },
+  // simple on/off systems (see src/config/modules.js)
+  lfg: { enabled: true }, clans: { enabled: true }, tournaments: { enabled: true }, matches: { enabled: true },
+  challenges: { enabled: true }, potw: { enabled: true }, giveaways: { enabled: true }, polls: { enabled: true },
+  events: { enabled: true }, reports: { enabled: true }, afk: { enabled: true }, autopin: { enabled: true }, fun: { enabled: true },
+  rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
+  vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
+  cooldowns: {},      // { commandName: seconds }
+  permissions: {},    // { commandName: 'everyone'|'mod'|'admin'|'owner' }
+  disabledCommands: [],
+};

@@ -1,0 +1,166 @@
+'use strict';
+/**
+ * Whitelist of settings paths the dashboard may change, with server-side validation.
+ * Anything not listed here is rejected. Channel/role ids are checked against the
+ * guild's real channels/roles (fetched with the bot token).
+ */
+const games = require('../config/games');
+const config = require('../config');
+const modules = require('../config/modules');
+const { VIP_FIELDS } = require('../systems/rates');
+
+const CH = { text: [0, 5, 15], voice: [2, 13], category: [4] };
+const SNOWFLAKE = /^\d{17,20}$/;
+const DOMAIN = /^(?!-)[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+$/i;
+
+class ValidationError extends Error { constructor(path, msg) { super(msg); this.path = path; } }
+
+const T = {
+  bool: () => ({ type: 'bool' }),
+  int: (min, max, nullable = false) => ({ type: 'int', min, max, nullable }),
+  num: (min, max, nullable = false) => ({ type: 'num', min, max, nullable }),
+  enum: (values, nullable = false) => ({ type: 'enum', values, nullable }),
+  str: (max, { min = 0, nullable = true, url = false } = {}) => ({ type: 'str', max, min, nullable, url }),
+  strs: (maxItems, maxLen, { domain = false, minLen = 1 } = {}) => ({ type: 'strs', maxItems, maxLen, minLen, domain }),
+  channel: (kind = 'text') => ({ type: 'channel', kind }),
+  channels: (kind = 'text', maxItems = 50) => ({ type: 'channels', kind, maxItems }),
+  role: () => ({ type: 'role' }),
+  roles: (maxItems = 25) => ({ type: 'roles', maxItems }),
+  commands: () => ({ type: 'commands' }),
+};
+
+function buildSchema(commandNames = []) {
+  const s = {
+    language: T.enum(['ar', 'en']),
+    theme: T.enum(['dark', 'light']),
+    'welcome.dm': T.bool(), 'welcome.image': T.str(500, { url: true }),
+    'automod.antiSpam': T.bool(), 'automod.spamMessages': T.int(2, 30), 'automod.spamSeconds': T.int(1, 60),
+    'automod.antiLinks': T.bool(), 'automod.allowedDomains': T.strs(100, 100, { domain: true }), 'automod.antiInvites': T.bool(),
+    'automod.bannedWords': T.strs(500, 50), 'automod.maxMentions': T.int(1, 50), 'automod.bypassRoles': T.roles(),
+    'automod.timeoutAfterWarns': T.int(0, 20), 'automod.timeoutMinutes': T.int(1, 40320),
+    'leveling.announce': T.bool(), 'leveling.stackRoles': T.bool(), 'leveling.noXpChannels': T.channels('text'),
+    'news.pingRole': T.role(),
+    'tickets.categories': T.strs(10, 32), 'tickets.maxOpen': T.int(1, 10), 'tickets.supportRoles': T.roles(),
+    'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
+    'inactive.days': T.int(1, 365),
+    'roles.admin': T.roles(), 'roles.mod': T.roles(), 'roles.autoJoin': T.roles(10),
+    'rates.xpMin': T.int(0, 1000, true), 'rates.xpMax': T.int(0, 1000, true), 'rates.xpCooldown': T.int(0, 3600, true),
+    'rates.voicePerMinute': T.int(0, 100, true), 'rates.messageCoins': T.int(0, 1000, true),
+    'rates.daily': T.int(0, 1_000_000, true), 'rates.streakBonus': T.int(0, 100_000, true), 'rates.streakMax': T.int(0, 365, true), 'rates.weekly': T.int(0, 10_000_000, true),
+    disabledCommands: T.commands(),
+  };
+  for (const m of modules.modules) s[m.path] = T.bool();
+  for (const k of ['welcome', 'leave', 'logs', 'modLogs', 'reports', 'transcripts', 'news', 'updates', 'lfg', 'tournaments', 'events', 'levelUp', 'giveaways', 'challengesReview']) s[`channels.${k}`] = T.channel('text');
+  for (const k of ['tickets', 'clans', 'tempVoice']) s[`categories.${k}`] = T.channel('category');
+  for (const k of ['muted', 'vip', 'potw', 'inactive', 'eventPing']) s[`roles.${k}`] = T.role();
+  for (const k of ['messages', 'members', 'moderation', 'voice', 'roles', 'channels', 'server']) s[`logging.events.${k}`] = T.bool();
+  for (const g of games.list()) { s[`gameRoles.${g.id}`] = T.role(); s[`news.games.${g.id}`] = T.bool(); }
+  for (const tier of Object.keys(config.vipTiers)) for (const f of VIP_FIELDS) s[`vipTiers.${tier}.${f}`] = f === 'xpMultiplier' ? T.num(1, 10, true) : T.int(0, f === 'price' ? 10_000_000 : 10_000, true);
+  for (const c of commandNames) {
+    s[`cooldowns.${c}`] = T.int(0, 3600, true);
+    s[`permissions.${c}`] = T.enum(['everyone', 'mod', 'admin', 'owner'], true);
+  }
+  return s;
+}
+
+/**
+ * Validate one value. `ctx` = { channels: [...], roles: [...], commandNames: [...] } from Discord.
+ * Returns the normalized value; throws ValidationError.
+ */
+function validateValue(path, rule, value, ctx) {
+  const fail = (msg) => { throw new ValidationError(path, msg); };
+  const isNull = value === null || value === undefined || value === '';
+  switch (rule.type) {
+    case 'bool': if (typeof value !== 'boolean') fail('يجب أن تكون القيمة نعم/لا'); return value;
+    case 'int': case 'num': {
+      if (isNull) { if (rule.nullable) return null; fail('القيمة مطلوبة'); }
+      const n = Number(value);
+      if (!Number.isFinite(n) || (rule.type === 'int' && !Number.isInteger(n))) fail('يجب أن تكون رقماً صحيحاً');
+      if (n < rule.min || n > rule.max) fail(`يجب أن تكون بين ${rule.min} و ${rule.max}`);
+      return n;
+    }
+    case 'enum': if (isNull && rule.nullable) return null; if (!rule.values.includes(value)) fail('قيمة غير مسموحة'); return value;
+    case 'str': {
+      if (isNull) { if (rule.nullable) return null; fail('القيمة مطلوبة'); }
+      if (typeof value !== 'string') fail('نص غير صالح');
+      const v = value.trim();
+      if (v.length < rule.min || v.length > rule.max) fail(`الطول يجب أن يكون بين ${rule.min} و ${rule.max}`);
+      if (rule.url && !/^https:\/\/[^\s<>"']+$/i.test(v)) fail('يجب أن يكون رابط https صالح');
+      return v;
+    }
+    case 'strs': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة');
+      const out = [...new Set(value.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))].map((x) => (rule.domain ? x.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '') : x));
+      if (out.length > rule.maxItems) fail(`الحد الأقصى ${rule.maxItems} عنصر`);
+      for (const x of out) {
+        if (x.length < rule.minLen || x.length > rule.maxLen) fail(`"${x.slice(0, 20)}" طويل جداً`);
+        if (rule.domain && !DOMAIN.test(x)) fail(`نطاق غير صالح: ${x}`);
+      }
+      return out;
+    }
+    case 'channel': {
+      if (isNull) return null;
+      const ch = SNOWFLAKE.test(String(value)) && ctx.channels.find((c) => c.id === String(value));
+      if (!ch) fail('القناة غير موجودة في السيرفر');
+      if (!CH[rule.kind].includes(ch.type)) fail('نوع القناة غير مناسب');
+      return ch.id;
+    }
+    case 'channels': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة');
+      const out = [...new Set(value.map(String))];
+      if (out.length > rule.maxItems) fail(`الحد الأقصى ${rule.maxItems}`);
+      for (const id of out) { const ch = ctx.channels.find((c) => c.id === id); if (!ch || !CH[rule.kind].includes(ch.type)) fail('قناة غير صالحة'); }
+      return out;
+    }
+    case 'role': {
+      if (isNull) return null;
+      const r = SNOWFLAKE.test(String(value)) && ctx.roles.find((x) => x.id === String(value));
+      if (!r) fail('الرتبة غير موجودة في السيرفر');
+      if (r.managed || r.id === ctx.guildId) fail('لا يمكن استخدام هذه الرتبة');
+      return r.id;
+    }
+    case 'roles': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة');
+      const out = [...new Set(value.map(String))];
+      if (out.length > rule.maxItems) fail(`الحد الأقصى ${rule.maxItems}`);
+      for (const id of out) { const r = ctx.roles.find((x) => x.id === id); if (!r || r.managed || r.id === ctx.guildId) fail('رتبة غير صالحة'); }
+      return out;
+    }
+    case 'commands': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة');
+      const out = [...new Set(value.map(String))];
+      for (const c of out) if (!ctx.commandNames.includes(c) || ['config', 'setup'].includes(c)) fail(`أمر غير صالح: ${c}`);
+      return out;
+    }
+    default: fail('نوع غير معروف');
+  }
+  return undefined;
+}
+
+/** Validate a { path: value } patch. Returns normalized entries [[path, value], ...]. */
+function validatePatch(changes, schema, ctx) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new ValidationError(null, 'صيغة غير صالحة');
+  const entries = Object.entries(changes);
+  if (!entries.length) throw new ValidationError(null, 'لا توجد تغييرات');
+  if (entries.length > 200) throw new ValidationError(null, 'تغييرات كثيرة جداً');
+  return entries.map(([path, value]) => {
+    const rule = schema[path];
+    if (!rule) throw new ValidationError(path, 'إعداد غير مسموح بتعديله');
+    return [path, validateValue(path, rule, value, ctx)];
+  });
+}
+
+/** Apply normalized entries on a raw settings object. null on nullable numeric/enum overrides = remove (back to default). */
+function applyEntries(raw, entries, schema) {
+  for (const [path, value] of entries) {
+    const keys = path.split('.');
+    let node = raw;
+    for (const k of keys.slice(0, -1)) { if (!node[k] || typeof node[k] !== 'object' || Array.isArray(node[k])) node[k] = {}; node = node[k]; }
+    const rule = schema[path];
+    if (value === null && ['int', 'num', 'enum'].includes(rule.type) && rule.nullable) delete node[keys.at(-1)];
+    else node[keys.at(-1)] = value;
+  }
+  return raw;
+}
+
+module.exports = { buildSchema, validateValue, validatePatch, applyEntries, ValidationError, CH };

@@ -1,0 +1,60 @@
+{
+  "_comment": "English skeleton. Any key missing here falls back to Arabic (ar.json). Translate progressively, then set /config language en.",
+  "common": {
+    "user": "User",
+    "moderator": "Moderator",
+    "reason": "Reason",
+    "channel": "Channel",
+    "content": "Content",
+    "duration": "Duration",
+    "days": "days",
+    "accept": "Accept",
+    "decline": "Decline",
+    "approve": "Approve",
+    "reject": "Reject",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "cancelled": "Cancelled."
+  },
+  "permissions": {
+    "levels": {
+      "everyone": "Everyone",
+      "mod": "Moderator",
+      "admin": "Admin",
+      "owner": "Server owner"
+    }
+  },
+  "errors": {
+    "generic": "Something went wrong 😓 Please try again.",
+    "guildOnly": "This command only works inside a server.",
+    "commandDisabled": "This command is disabled on this server.",
+    "noPermission": "You don't have permission for this (required: **{level}**).",
+    "cooldown": "Slow down! Wait **{seconds}**s before using this again ⏳",
+    "memberNotFound": "Member not found.",
+    "invalidDuration": "Invalid duration. Examples: `10m` `1h` `2d`.",
+    "invalidTime": "Invalid time. Examples: `21:30`, `2026-12-01 20:00`, `2h`.",
+    "moduleDisabled": "The {module} system is disabled on this server. Admins can enable it from the dashboard or /setup panel."
+  },
+  "help": {
+    "title": "📖 Bot commands",
+    "intro": "I have **{count}** slash commands. Pick a category below.",
+    "placeholder": "Choose a category…",
+    "categories": {
+      "general": "General",
+      "moderation": "Moderation",
+      "admin": "Admin & settings",
+      "gaming": "Gaming & competitions",
+      "economy": "Economy & shop",
+      "community": "Community",
+      "fun": "Fun"
+    }
+  },
+  "welcome": {
+    "title": "👋 Welcome to {server}!",
+    "message": "Hey {user} 🎮 You are member **{count}**. Pick your game in the roles channel and have fun!",
+    "footer": "Enjoy your stay • {username}"
+  },
+  "leave": {
+    "message": "👋 **{username}** left the server. We are now **{count}** members."
+  }
+}

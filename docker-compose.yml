@@ -1,0 +1,39 @@
+services:
+  bot:
+    build: .
+    container_name: discord-gaming-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - DATABASE_PATH=/app/data/bot.sqlite
+      - BACKUP_DIR=/app/backups
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  # Web dashboard (shares the same SQLite volume — changes apply live in the bot)
+  dashboard:
+    build: .
+    container_name: discord-dashboard
+    restart: unless-stopped
+    env_file: .env
+    command: ["node", "src/dashboard/server.js"]
+    environment:
+      - DATABASE_PATH=/app/data/bot.sqlite
+      - BACKUP_DIR=/app/backups
+      - DASHBOARD_HOST=0.0.0.0
+      - DASHBOARD_PORT=3000
+    ports:
+      - "127.0.0.1:3000:3000"   # put a reverse proxy (Caddy/Nginx) or a tunnel in front for https
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+    depends_on: [bot]
+  # One-off: register slash commands →  docker compose run --rm deploy
+  deploy:
+    build: .
+    env_file: .env
+    command: ["node", "scripts/deploy-commands.js"]
+    profiles: ["tools"]

@@ -1,0 +1,38 @@
+'use strict';
+const { Events } = require('discord.js');
+const settings = require('../db/repositories/settings');
+const { members } = require('../db/repositories');
+const automod = require('../systems/automod');
+const leveling = require('../systems/leveling');
+const afk = require('../systems/afk');
+const autopin = require('../systems/autopin');
+const challenges = require('../systems/challenges');
+const rates = require('../systems/rates');
+const modules = require('../config/modules');
+
+const xpCooldown = new Map();
+
+module.exports = {
+  name: Events.MessageCreate,
+  async execute(client, message) {
+    if (!message.guild || message.author.bot || message.system) return;
+    if (await automod.check(message)) return; // feature 13
+    const g = message.guild.id;
+    members.touchActivity(g, message.author.id, { messages: 1 }); // feature 29/45
+    challenges.track(g, message.author.id, 'messages', 1); // feature 20
+    const s = settings.get(g);
+    if (modules.isEnabled(s, 'afk')) await afk.onMessage(message); // feature 29
+    if (modules.isEnabled(s, 'autopin')) await autopin.onMessage(message); // feature 32
+
+    // XP + coins (features 16, 19)
+    const xpRates = rates.xp(g);
+    if (!s.leveling.enabled || s.leveling.noXpChannels.includes(message.channel.id)) return;
+    const key = `${g}:${message.author.id}`;
+    const last = xpCooldown.get(key) || 0;
+    if (Date.now() - last < xpRates.cooldownSeconds * 1000) return;
+    xpCooldown.set(key, Date.now());
+    if (s.economy.enabled) members.addCoins(g, message.author.id, rates.economy(g).messageCoins);
+    const amount = xpRates.min + Math.floor(Math.random() * (xpRates.max - xpRates.min + 1));
+    if (message.member) await leveling.addXp(message.member, amount, message.channel);
+  },
+};

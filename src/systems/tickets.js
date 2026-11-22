@@ -1,0 +1,149 @@
+'use strict';
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
+  ChannelType, PermissionFlagsBits, AttachmentBuilder, MessageFlags } = require('discord.js');
+const settings = require('../db/repositories/settings');
+const { tickets } = require('../db/repositories');
+const { t } = require('../utils/i18n');
+const embeds = require('../utils/embeds');
+const { cid } = require('../utils/helpers');
+const perms = require('../utils/permissions');
+const logging = require('./logging');
+
+const CATEGORY_EMOJI = { support: '🛠️', report: '🚨', tournament: '🏆', partnership: '🤝', vip: '💎', other: '📩' };
+
+/** Advanced ticket system (feature 11): categories, modal subject, claim, close/reopen, transcripts. */
+function panel(guildId) {
+  const s = settings.get(guildId);
+  const e = embeds.base(guildId).setTitle(t(guildId, 'tickets.panelTitle')).setDescription(t(guildId, 'tickets.panelDesc'));
+  const select = new StringSelectMenuBuilder().setCustomId(cid('ticket', 'open')).setPlaceholder(t(guildId, 'tickets.placeholder'))
+    .addOptions(s.tickets.categories.slice(0, 25).map((c) => ({ label: t(guildId, `tickets.categories.${c}`), value: c, emoji: CATEGORY_EMOJI[c] || '📩' })));
+  return { embeds: [e], components: [new ActionRowBuilder().addComponents(select)] };
+}
+
+function controls(guildId, ticket) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(cid('ticket', 'claim', ticket.id)).setLabel(t(guildId, 'tickets.claim')).setEmoji('🙋').setStyle(ButtonStyle.Primary).setDisabled(!!ticket.claimed_by),
+    new ButtonBuilder().setCustomId(cid('ticket', 'close', ticket.id)).setLabel(t(guildId, 'tickets.close')).setEmoji('🔒').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId(cid('ticket', 'transcript', ticket.id)).setLabel(t(guildId, 'tickets.transcript')).setEmoji('📄').setStyle(ButtonStyle.Secondary),
+  );
+}
+
+function isStaff(member) {
+  const s = settings.get(member.guild.id);
+  return perms.hasLevel(member, 'mod') || member.roles.cache.some((r) => s.tickets.supportRoles.includes(r.id));
+}
+
+async function openTicket(interaction, category, subject) {
+  const g = interaction.guildId;
+  const s = settings.get(g);
+  if (tickets.openByUser(g, interaction.user.id).length >= s.tickets.maxOpen) {
+    return interaction.editReply({ embeds: [embeds.error(g, t(g, 'tickets.limit'))] });
+  }
+  const id = tickets.create(g, null, interaction.user.id, category, subject);
+  const staffRoles = [...new Set([...s.tickets.supportRoles, ...s.roles.mod, ...s.roles.admin])];
+  const channel = await interaction.guild.channels.create({
+    name: `ticket-${String(id).padStart(4, '0')}-${interaction.user.username}`.slice(0, 90),
+    type: ChannelType.GuildText,
+    parent: s.categories.tickets || null,
+    topic: `Ticket #${id} | ${category} | ${interaction.user.id}`,
+    permissionOverwrites: [
+      { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory] },
+      { id: interaction.client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ReadMessageHistory] },
+      ...staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => ({ id: r, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })),
+    ],
+  });
+  tickets.setChannel(id, channel.id);
+  const ticket = tickets.get(id);
+  const e = embeds.base(g).setTitle(t(g, 'tickets.openedTitle', { id }))
+    .setDescription(t(g, 'tickets.openedDesc', { user: `<@${interaction.user.id}>` }))
+    .addFields({ name: t(g, 'tickets.category'), value: t(g, `tickets.categories.${category}`), inline: true }, { name: t(g, 'tickets.subject'), value: subject || '—' });
+  await channel.send({ content: `<@${interaction.user.id}> ${staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => `<@&${r}>`).join(' ')}`, embeds: [e], components: [controls(g, ticket)] });
+  await interaction.editReply({ embeds: [embeds.success(g, t(g, 'tickets.created', { channel: `<#${channel.id}>` }))] });
+  await logging.send(interaction.guild, 'server', logging.make(interaction.guild, 'info', t(g, 'logs.ticketOpened')).setDescription(`#${id} • <@${interaction.user.id}> • ${category}`));
+}
+
+/** Build a plain-text + HTML transcript of a channel. */
+async function buildTranscript(channel, ticket) {
+  const all = []; let before;
+  for (let i = 0; i < 10; i++) {
+    const batch = await channel.messages.fetch({ limit: 100, before }).catch(() => null);
+    if (!batch?.size) break;
+    all.push(...batch.values()); before = batch.last().id;
+    if (batch.size < 100) break;
+  }
+  all.reverse();
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const lines = all.map((m) => `<div class="m"><b>${esc(m.author.tag)}</b> <i>${m.createdAt.toISOString()}</i><p>${esc(m.content || '')}${m.embeds.map((e) => `<br>[embed] ${esc(e.title || '')} ${esc(e.description || '')}`).join('')}${[...m.attachments.values()].map((a) => `<br><a href="${a.url}">${esc(a.name)}</a>`).join('')}</p></div>`);
+  const html = `<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>Ticket #${ticket.id}</title><style>body{font-family:sans-serif;background:#313338;color:#dbdee1;padding:20px}.m{border-bottom:1px solid #444;padding:6px}i{color:#999;font-size:12px}</style><body><h2>Ticket #${ticket.id} — ${esc(ticket.category)}</h2>${lines.join('\n')}</body></html>`;
+  return new AttachmentBuilder(Buffer.from(html, 'utf8'), { name: `ticket-${ticket.id}.html` });
+}
+
+async function sendTranscript(guild, channel, ticket) {
+  const file = await buildTranscript(channel, ticket);
+  const s = settings.get(guild.id);
+  const target = guild.channels.cache.get(s.channels.transcripts || s.channels.logs);
+  const e = embeds.info(guild.id, t(guild.id, 'tickets.transcriptLog', { id: ticket.id, user: `<@${ticket.user_id}>`, closer: ticket.closed_by ? `<@${ticket.closed_by}>` : '—' }));
+  if (target?.isTextBased()) await target.send({ embeds: [e], files: [file] }).catch(() => {});
+  const user = await guild.client.users.fetch(ticket.user_id).catch(() => null);
+  await user?.send({ embeds: [e], files: [await buildTranscript(channel, ticket)] }).catch(() => {});
+  return file;
+}
+
+module.exports = {
+  customIdPrefix: 'ticket', panel, openTicket, buildTranscript, sendTranscript, isStaff,
+  async handleComponent(interaction, { action, args }) {
+    const g = interaction.guildId;
+    const eph = (key, vars, type = 'error') => interaction.reply({ embeds: [embeds[type](g, t(g, key, vars))], flags: MessageFlags.Ephemeral });
+
+    if (action === 'open') {
+      const category = interaction.values[0];
+      const modal = new ModalBuilder().setCustomId(cid('ticket', 'modal', category)).setTitle(t(g, 'tickets.modalTitle'))
+        .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('subject').setLabel(t(g, 'tickets.subject')).setStyle(TextInputStyle.Paragraph).setMaxLength(500).setRequired(true)));
+      return interaction.showModal(modal);
+    }
+    if (action === 'modal') {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      return openTicket(interaction, args[0], interaction.fields.getTextInputValue('subject'));
+    }
+
+    const ticket = tickets.get(Number(args[0]));
+    if (!ticket) return eph('tickets.notFound');
+    const staff = isStaff(interaction.member);
+
+    if (action === 'claim') {
+      if (!staff) return eph('tickets.staffOnly');
+      tickets.claim(ticket.id, interaction.user.id);
+      await interaction.update({ components: [controls(g, { ...ticket, claimed_by: interaction.user.id })] });
+      return interaction.followUp({ embeds: [embeds.success(g, t(g, 'tickets.claimed', { user: `<@${interaction.user.id}>` }))] });
+    }
+    if (action === 'close') {
+      if (!staff && interaction.user.id !== ticket.user_id) return eph('tickets.staffOnly');
+      if (ticket.status === 'closed') return eph('tickets.alreadyClosed');
+      tickets.close(ticket.id, interaction.user.id);
+      await interaction.channel.permissionOverwrites.edit(ticket.user_id, { SendMessages: false }).catch(() => {});
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(cid('ticket', 'reopen', ticket.id)).setLabel(t(g, 'tickets.reopen')).setEmoji('🔓').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(cid('ticket', 'delete', ticket.id)).setLabel(t(g, 'tickets.delete')).setEmoji('🗑️').setStyle(ButtonStyle.Danger),
+      );
+      return interaction.reply({ embeds: [embeds.warning(g, t(g, 'tickets.closed', { user: `<@${interaction.user.id}>` }))], components: [row] });
+    }
+    if (action === 'reopen') {
+      if (!staff) return eph('tickets.staffOnly');
+      tickets.reopen(ticket.id);
+      await interaction.channel.permissionOverwrites.edit(ticket.user_id, { SendMessages: true }).catch(() => {});
+      return interaction.update({ embeds: [embeds.success(g, t(g, 'tickets.reopened'))], components: [] });
+    }
+    if (action === 'transcript') {
+      if (!staff) return eph('tickets.staffOnly');
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      return interaction.editReply({ files: [await buildTranscript(interaction.channel, ticket)] });
+    }
+    if (action === 'delete') {
+      if (!staff) return eph('tickets.staffOnly');
+      await interaction.reply({ embeds: [embeds.warning(g, t(g, 'tickets.deleting'))] });
+      await sendTranscript(interaction.guild, interaction.channel, { ...ticket, closed_by: ticket.closed_by || interaction.user.id });
+      setTimeout(() => interaction.channel.delete('Ticket deleted').catch(() => {}), 5000);
+    }
+  },
+};

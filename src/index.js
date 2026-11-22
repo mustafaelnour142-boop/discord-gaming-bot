@@ -1,0 +1,126 @@
+'use strict';
+const { Client, GatewayIntentBits, Partials, Collection, ActivityType } = require('discord.js');
+const config = require('./config');
+const logger = require('./utils/logger');
+const db = require('./db');
+const { loadCommands, loadEvents, loadComponentHandlers } = require('./handlers/loader');
+
+/** Global safety nets (never crash on a single bad promise). */
+function installSafetyNets() {
+  process.on('unhandledRejection', (reason) => logger.error('[unhandledRejection]', reason));
+  process.on('uncaughtException', (err) => logger.error('[uncaughtException]', err));
+  process.on('warning', (w) => logger.warn('[process warning]', w.message));
+}
+
+const BASE_INTENTS = [
+  GatewayIntentBits.Guilds,
+  GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.GuildVoiceStates,
+  GatewayIntentBits.GuildModeration,
+  GatewayIntentBits.GuildMessageReactions,
+  GatewayIntentBits.GuildInvites,
+];
+// Application flags (Developer Portal toggles) → privileged intents
+const APP_FLAGS = {
+  GuildMembers: (1 << 14) | (1 << 15),
+  MessageContent: (1 << 18) | (1 << 19),
+  GuildPresences: (1 << 12) | (1 << 13),
+};
+
+/**
+ * Ask Discord which privileged intents are enabled for this application, so a
+ * missing toggle in the Developer Portal degrades features instead of crash-looping
+ * with "Used disallowed intents". Falls back to requesting everything on failure.
+ */
+async function resolveIntents() {
+  const wanted = { GuildMembers: true, MessageContent: true, GuildPresences: process.env.ENABLE_PRESENCE === 'true' };
+  let flags = null;
+  try {
+    const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` }, signal: AbortSignal.timeout(10_000) });
+    if (res.ok) flags = (await res.json()).flags ?? 0;
+    else if (res.status === 401) { logger.error('[login] DISCORD_TOKEN غير صالح (401).'); process.exit(1); }
+  } catch (err) { logger.warn('[intents] could not read application flags:', err.message); }
+  const intents = [...BASE_INTENTS];
+  const missing = [];
+  for (const [name, want] of Object.entries(wanted)) {
+    if (!want) continue;
+    if (flags === null || (flags & APP_FLAGS[name])) intents.push(GatewayIntentBits[name]);
+    else missing.push(name);
+  }
+  if (missing.length) {
+    logger.warn(`[intents] غير مفعّلة في Developer Portal: ${missing.join(', ')} — البوت يعمل بوضع محدود. فعّلها من Bot → Privileged Gateway Intents ثم أعد التشغيل (pm2 restart discord-gaming-bot).`);
+    if (missing.includes('MessageContent')) logger.warn('[intents] بدون Message Content: فلتر الكلمات/الروابط والتثبيت بالكلمات لن يقرأ نص الرسائل (XP والأوامر تعمل).');
+    if (missing.includes('GuildMembers')) logger.warn('[intents] بدون Server Members: الترحيب وسجل الدخول/الخروج لن يعملا.');
+  }
+  return intents;
+}
+
+let client = null;
+let startPromise = null;
+
+async function main({ handleSignals }) {
+  const intents = await resolveIntents();
+  client = new Client({
+    intents,
+    partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
+    allowedMentions: { parse: ['users', 'roles'], repliedUser: false },
+    presence: { activities: [{ name: '🪂 Fortnite | ⚽ eFootball', type: ActivityType.Playing }] },
+  });
+
+  client.commands = new Collection(loadCommands());
+  client.components = loadComponentHandlers(client.commands);
+
+  for (const event of loadEvents()) {
+    const fn = async (...args) => {
+      try { await event.execute(client, ...args); } catch (err) { logger.error(`[event:${event.name}]`, err); }
+    };
+    if (event.once) client.once(event.name, fn); else client.on(event.name, fn);
+  }
+
+  client.on('error', (e) => logger.error('[client]', e));
+  client.on('shardError', (e) => logger.error('[shard]', e));
+
+  if (handleSignals) {
+    const shutdown = async (signal) => {
+      logger.info(`[bot] ${signal} received, shutting down...`);
+      await stopBot();
+      db.close();
+      process.exit(0);
+    };
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+  }
+
+  client.login(config.token).catch((err) => {
+    logger.error('[login] فشل تسجيل الدخول — تأكد من DISCORD_TOKEN والـ Intents:', err.message);
+    process.exit(1);
+  });
+  return client;
+}
+
+/**
+ * Start the Discord bot. Used standalone (`node src/index.js`, PM2) and by the combined
+ * single-process entry for Render (`src/render.js`). Returns a promise for the discord.js Client.
+ */
+function startBot({ handleSignals = true } = {}) {
+  if (startPromise) return startPromise;
+  if (!config.token) {
+    logger.error('DISCORD_TOKEN غير موجود. انسخ .env.example إلى .env واملأ القيم.');
+    process.exit(1);
+  }
+  db.init();
+  startPromise = main({ handleSignals });
+  return startPromise;
+}
+
+async function stopBot() {
+  try { require('./systems/scheduler').stop(); } catch { /* noop */ }
+  try { if (client) await client.destroy(); } catch { /* noop */ }
+}
+
+module.exports = { startBot, stopBot, getClient: () => client, installSafetyNets };
+
+if (require.main === module) {
+  installSafetyNets();
+  startBot();
+}

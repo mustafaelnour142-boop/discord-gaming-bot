@@ -1,0 +1,10 @@
+'use strict';
+const { get } = require('../index');
+const now = () => Date.now();
+const db = () => get();
+const one = (sql, ...p) => db().prepare(sql).get(...p);
+const all = (sql, ...p) => db().prepare(sql).all(...p);
+const run = (sql, ...p) => db().prepare(sql).run(...p);
+const tx = (fn) => db().transaction(fn);
+const parse = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
+module.exports = { db, one, all, run, tx, now, parse };

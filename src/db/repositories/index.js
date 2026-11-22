@@ -1,0 +1,18 @@
+'use strict';
+/**
+ * Data-access layer. All SQL lives in this folder; systems/commands only call
+ * these functions, so swapping SQLite for MongoDB means re-implementing these
+ * modules with the same function signatures.
+ */
+module.exports = {
+  settings: require('./settings'),
+  members: require('./members'),
+  moderation: require('./moderation'),
+  tickets: require('./tickets'),
+  economy: require('./economy'),
+  clans: require('./clans'),
+  tournaments: require('./tournaments'),
+  ...require('./social'),
+  backup: require('./backup'),
+  dashboard: require('./dashboard'),
+};

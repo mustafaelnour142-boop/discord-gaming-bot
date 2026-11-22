@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# secrets – never commit
+.env
+.env.*
+!.env.example
+
+# databases / replicas / runtime data
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.db-info
+data/*
+!data/.gitkeep
+backups/*
+!backups/.gitkeep
+
+# logs & OS junk
+logs/
+*.log
+.DS_Store

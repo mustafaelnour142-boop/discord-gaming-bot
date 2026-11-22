@@ -1,0 +1,46 @@
+'use strict';
+/**
+ * System (module) registry — one place that maps a toggleable system to its
+ * settings flag, the slash commands and button prefixes it owns.
+ * Used by the interaction router (to block disabled systems), events, /setup panel and the web dashboard.
+ */
+const modules = [
+  { id: 'welcome', path: 'welcome.enabled', emoji: '👋', name: 'رسائل الترحيب', desc: 'رسالة ترحيب للأعضاء الجدد + رتب تلقائية' },
+  { id: 'leave', path: 'leave.enabled', emoji: '🚪', name: 'رسائل المغادرة', desc: 'رسالة عند خروج عضو' },
+  { id: 'automod', path: 'automod.enabled', emoji: '🛡️', name: 'الفلتر التلقائي', desc: 'سبام، روابط، دعوات، كلمات ممنوعة' },
+  { id: 'logging', path: 'logging.enabled', emoji: '📜', name: 'السجلات', desc: 'تسجيل الرسائل والأعضاء والرقابة والصوت' },
+  { id: 'leveling', path: 'leveling.enabled', emoji: '⭐', name: 'المستويات و XP', desc: 'XP على الرسائل والصوت ورتب المستويات', commands: ['rank'] },
+  { id: 'economy', path: 'economy.enabled', emoji: '🪙', name: 'الاقتصاد والمتجر', desc: 'العملات، اليومية، المتجر، VIP', commands: ['balance', 'daily', 'pay', 'shop', 'inventory', 'vip'] },
+  { id: 'news', path: 'news.enabled', emoji: '📰', name: 'الأخبار التلقائية', desc: 'نشر أخبار وتحديثات فورت نايت و eFootball' },
+  { id: 'tickets', path: 'tickets.enabled', emoji: '🎫', name: 'التذاكر', desc: 'نظام الدعم بالتذاكر', commands: ['ticket'], components: ['ticket'] },
+  { id: 'tempVoice', path: 'tempVoice.enabled', emoji: '🔊', name: 'الرومات المؤقتة', desc: 'إنشاء روم صوتي عند دخول روم الإنشاء', commands: ['tempvoice'] },
+  { id: 'lfg', path: 'lfg.enabled', emoji: '🔎', name: 'البحث عن لاعبين', desc: 'LFG والسكواد', commands: ['lfg', 'squad'], components: ['lfg'] },
+  { id: 'clans', path: 'clans.enabled', emoji: '🏰', name: 'الكلانات', desc: 'الفرق وحروب الكلانات', commands: ['clan', 'clanwar'], components: ['clan', 'cwar'] },
+  { id: 'tournaments', path: 'tournaments.enabled', emoji: '🏆', name: 'البطولات', desc: 'بطولات إقصاء بشجرة تلقائية', commands: ['tournament'], components: ['tour'] },
+  { id: 'matches', path: 'matches.enabled', emoji: '⚔️', name: 'تسجيل المباريات', desc: 'نتائج ومواجهات مباشرة', commands: ['match'], components: ['match'] },
+  { id: 'challenges', path: 'challenges.enabled', emoji: '🎯', name: 'التحديات', desc: 'تحديات يومية وأسبوعية', commands: ['challenges'], components: ['chal'] },
+  { id: 'potw', path: 'potw.enabled', emoji: '👑', name: 'لاعب الأسبوع', desc: 'ترشيح وتصويت أسبوعي', commands: ['potw'], components: ['potw'] },
+  { id: 'giveaways', path: 'giveaways.enabled', emoji: '🎁', name: 'السحوبات', desc: 'سحوبات الجوائز', commands: ['giveaway'], components: ['gw'] },
+  { id: 'polls', path: 'polls.enabled', emoji: '📊', name: 'الاقتراعات', desc: 'تصويتات متقدمة', commands: ['poll'], components: ['poll'] },
+  { id: 'events', path: 'events.enabled', emoji: '📅', name: 'الفعاليات', desc: 'فعاليات مع تذكير وإشعارات', commands: ['event'], components: ['event'] },
+  { id: 'reports', path: 'reports.enabled', emoji: '🚨', name: 'البلاغات', desc: 'الإبلاغ عن لاعبين', commands: ['report'], components: ['report'] },
+  { id: 'afk', path: 'afk.enabled', emoji: '💤', name: 'AFK', desc: 'حالة البعد عن الجهاز', commands: ['afk'] },
+  { id: 'autopin', path: 'autopin.enabled', emoji: '📌', name: 'التثبيت التلقائي', desc: 'تثبيت الرسائل المهمة تلقائياً' },
+  { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
+];
+
+const byId = new Map(modules.map((m) => [m.id, m]));
+const byCommand = new Map(); const byComponent = new Map();
+for (const m of modules) {
+  for (const c of m.commands || []) byCommand.set(c, m);
+  for (const c of m.components || []) byComponent.set(c, m);
+}
+
+function getPath(obj, dotted) { return dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+/** A module is enabled unless its flag is explicitly false. */
+function isEnabled(settingsObj, idOrModule) {
+  const m = typeof idOrModule === 'string' ? byId.get(idOrModule) : idOrModule;
+  return !m || getPath(settingsObj, m.path) !== false;
+}
+
+module.exports = { modules, byId, forCommand: (n) => byCommand.get(n), forComponent: (p) => byComponent.get(p), isEnabled, getPath };
