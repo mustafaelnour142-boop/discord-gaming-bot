@@ -199,7 +199,7 @@
     const editor = (k, label, rows = 3) => { const m = get(k); return `<div class="field stack"><div><div class="lbl">${label} ${m.custom != null ? '<span class="badge ok">مخصص</span>' : ''}</div><div class="help">المتغيرات: {user} {username} {server} {count} {id}</div></div><div class="ctl"><textarea rows="${rows}" data-msg="${esc(k)}">${esc(msgVal(m))}</textarea><div class="row" style="margin-top:8px"><button class="btn btn-sm btn-primary" data-msg-save="${esc(k)}">💾 حفظ النص</button><button class="btn btn-sm btn-ghost" data-msg-reset="${esc(k)}">↩️ الافتراضي</button></div></div></div>`; };
     S.onDraft = () => updateWelcomePreview();
     setTimeout(updateWelcomePreview, 0);
-    return `<div class="grid g2"><div>${card('⚙️ الإعدادات', F('toggle', 'welcome.enabled', 'تفعيل رسالة الترحيب') + F('channel', 'channels.welcome', 'قناة الترحيب') + F('toggle', 'welcome.dm', 'إرسال رسالة خاصة للعضو') + F('text', 'welcome.image', 'صورة الترحيب (رابط https)', { url: true, max: 500, placeholder: 'https://…/banner.png' }) + F('roles', 'roles.autoJoin', 'رتب تلقائية عند الدخول') + F('toggle', 'leave.enabled', 'تفعيل رسالة المغادرة') + F('channel', 'channels.leave', 'قناة المغادرة'))}</div>
+    return `<div class="grid g2"><div>${card('⚙️ الإعدادات', F('toggle', 'welcome.enabled', 'تفعيل رسالة الترحيب') + F('channel', 'channels.welcome', 'قناة الترحيب') + F('toggle', 'welcome.dm', 'إرسال رسالة خاصة للعضو') + F('toggle', 'welcome.card', '🖼️ بطاقة ترحيب مصممة (صورة العضو، اسمه، رقمه واسم السيرفر)') + F('text', 'welcome.image', 'صورة الترحيب (رابط https)', { url: true, max: 500, placeholder: 'https://…/banner.png' }) + F('roles', 'roles.autoJoin', 'رتب تلقائية عند الدخول') + F('toggle', 'leave.enabled', 'تفعيل رسالة المغادرة') + F('channel', 'channels.leave', 'قناة المغادرة'))}</div>
       <div>${card('👁️ معاينة مباشرة', '<div id="wPreview"></div>')}</div></div>
       ${card('✍️ نصوص الرسائل', editor('welcome.title', 'عنوان الترحيب', 2) + editor('welcome.message', 'نص الترحيب', 5) + editor('welcome.footer', 'التذييل', 2) + editor('welcome.dm', 'الرسالة الخاصة', 3) + editor('leave.message', 'رسالة المغادرة', 3))}`;
   };
@@ -224,7 +224,7 @@
   });
 
   P.channels = () => {
-    const ch = [['logs', '📜 السجلات العامة'], ['modLogs', '🛡️ سجل الرقابة'], ['reports', '🚨 البلاغات'], ['transcripts', '🧾 نسخ التذاكر'], ['news', '📰 الأخبار'], ['updates', '🆕 التحديثات'], ['lfg', '🔎 البحث عن لاعبين'], ['tournaments', '🏆 البطولات'], ['events', '📅 الفعاليات'], ['levelUp', '⭐ إعلانات المستوى'], ['giveaways', '🎁 السحوبات'], ['challengesReview', '🎯 مراجعة التحديات']];
+    const ch = [['logs', '📜 السجلات العامة'], ['modLogs', '🛡️ سجل الرقابة'], ['reports', '🚨 البلاغات'], ['transcripts', '🧾 نسخ التذاكر'], ['news', '📰 الأخبار'], ['updates', '🆕 التحديثات'], ['lfg', '🔎 البحث عن لاعبين'], ['tournaments', '🏆 البطولات'], ['events', '📅 الفعاليات'], ['levelUp', '⭐ إعلانات المستوى'], ['giveaways', '🎁 السحوبات'], ['challengesReview', '🎯 مراجعة التحديات'], ['streams', '🔴 تنبيهات البث']];
     const roles = [['muted', '🔇 رتبة الميوت'], ['vip', '💎 رتبة VIP'], ['potw', '👑 لاعب الأسبوع'], ['inactive', '💤 غير النشطين'], ['eventPing', '📣 تنبيه الفعاليات']];
     return `<div class="notice">💡 أسرع طريقة: اكتب <code>/setup quick</code> في السيرفر لإنشاء كل القنوات والرتب تلقائياً، ثم عدّلها هنا.</div>
       <div class="grid g2">${card('# القنوات', ch.map(([k, l]) => F('channel', `channels.${k}`, l)).join(''))}<div>${card('📁 التصنيفات', F('channel', 'categories.tickets', '🎫 تصنيف التذاكر', { kind: 'category' }) + F('channel', 'categories.clans', '🏰 تصنيف الكلانات', { kind: 'category' }) + F('channel', 'categories.tempVoice', '🔊 تصنيف الرومات المؤقتة', { kind: 'category' }))}
@@ -365,7 +365,8 @@
       <p class="muted small" style="margin-top:10px">الحقول الفارغة تستخدم القيم الافتراضية (الظاهرة باهتة). الأعضاء يشترون VIP بـ <code>/vip buy</code> أو يكتسبونه بالمستوى.</p>`;
   };
 
-  P.news = () => card('📰 الأخبار والتحديثات التلقائية', F('toggle', 'news.enabled', 'تفعيل النشر التلقائي') + F('channel', 'channels.news', 'قناة الأخبار') + F('channel', 'channels.updates', 'قناة التحديثات (نسخ اللعبة)', { help: 'فارغ = قناة الأخبار' }) + F('role', 'news.pingRole', 'منشن رتبة عند النشر')
+  P.news = () => card('🔴 تنبيهات البث المباشر (YouTube / Twitch)', F('toggle', 'streams.enabled', 'تفعيل تنبيهات البث والفيديوهات الجديدة') + F('channel', 'channels.streams', 'قناة التنبيهات') + F('role', 'streams.pingRole', 'رتبة المنشن (اختياري)')
+    + '<div class="notice" style="margin-top:12px">أضف صناع المحتوى من ديسكورد: <code>/streams add</code>. YouTube يعمل مجاناً عبر RSS، و Twitch يحتاج TWITCH_CLIENT_ID و TWITCH_CLIENT_SECRET. TikTok غير مدعوم (لا يوجد API رسمي).</div>') + card('📰 الأخبار والتحديثات التلقائية', F('toggle', 'news.enabled', 'تفعيل النشر التلقائي') + F('channel', 'channels.news', 'قناة الأخبار') + F('channel', 'channels.updates', 'قناة التحديثات (نسخ اللعبة)', { help: 'فارغ = قناة الأخبار' }) + F('role', 'news.pingRole', 'منشن رتبة عند النشر')
     + S.meta.games.map((g) => F('toggle', `news.games.${g.id}`, `${g.emoji} أخبار ${g.name}`)).join(''))
     + `<div class="notice" style="margin-top:16px">🪂 فورت نايت: أخبار ونسخ التحديث عبر fortnite-api.com${S.meta.fortniteStats ? ' • إحصائيات اللاعبين مفعّلة ✅' : ''}<br>⚽ eFootball • 🥅 EA FC • 🚗 GTA • 🛹 skate. • 🔥 Free Fire: أخبار عبر RSS. يمكنك فحص المصادر يدوياً بـ <code>/news check</code>.</div>`;
 

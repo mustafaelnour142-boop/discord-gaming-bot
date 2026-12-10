@@ -1,3 +1,3 @@
 'use strict';
 // Ordered list of migrations. Add new files as 00N_xxx.js and append here.
-module.exports = [require('./001_initial'), require('./002_scheduled_actions'), require('./003_dashboard'), require('./004_backup_storage')];
+module.exports = [require('./001_initial'), require('./002_scheduled_actions'), require('./003_dashboard'), require('./004_backup_storage'), require('./005_stream_creators')];

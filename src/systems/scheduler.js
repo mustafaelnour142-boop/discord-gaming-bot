@@ -66,6 +66,8 @@ function start(client) {
   });
 
   every('news', Math.max(5, config.newsPollMinutes) * 60_000, () => news.poll(client), true);
+  // Live-stream / upload alerts (YouTube RSS + optional Twitch Helix)
+  every('streams', Math.max(2, config.streamPollMinutes) * 60_000, () => require('./streams').poll(client), true);
 
   every('expiry', 10 * 60_000, async () => {
     for (const row of repo.members.expiredVip()) {

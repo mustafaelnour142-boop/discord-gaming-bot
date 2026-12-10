@@ -12,6 +12,7 @@ module.exports = {
   economy: require('./economy'),
   clans: require('./clans'),
   tournaments: require('./tournaments'),
+  streams: require('./streams'),
   ...require('./social'),
   backup: require('./backup'),
   dashboard: require('./dashboard'),

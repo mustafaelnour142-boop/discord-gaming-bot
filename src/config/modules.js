@@ -12,6 +12,7 @@ const modules = [
   { id: 'leveling', path: 'leveling.enabled', emoji: '⭐', name: 'المستويات و XP', desc: 'XP على الرسائل والصوت ورتب المستويات', commands: ['rank'] },
   { id: 'economy', path: 'economy.enabled', emoji: '🪙', name: 'الاقتصاد والمتجر', desc: 'العملات، اليومية، المتجر، VIP', commands: ['balance', 'daily', 'pay', 'shop', 'inventory', 'vip'] },
   { id: 'news', path: 'news.enabled', emoji: '📰', name: 'الأخبار التلقائية', desc: 'نشر أخبار وتحديثات كل الألعاب: فورت نايت، eFootball، EA FC، GTA، سكيت وفري فاير' },
+  { id: 'streams', path: 'streams.enabled', emoji: '🔴', name: 'تنبيهات البث', desc: 'تنبيه عند بث مباشر أو فيديو جديد على YouTube و Twitch', commands: ['streams'] },
   { id: 'tickets', path: 'tickets.enabled', emoji: '🎫', name: 'التذاكر', desc: 'نظام الدعم بالتذاكر', commands: ['ticket'], components: ['ticket'] },
   { id: 'tempVoice', path: 'tempVoice.enabled', emoji: '🔊', name: 'الرومات المؤقتة', desc: 'إنشاء روم صوتي عند دخول روم الإنشاء', commands: ['tempvoice'] },
   { id: 'lfg', path: 'lfg.enabled', emoji: '🔎', name: 'البحث عن لاعبين', desc: 'LFG والسكواد', commands: ['lfg', 'squad'], components: ['lfg'] },

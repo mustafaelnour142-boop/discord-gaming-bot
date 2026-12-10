@@ -53,7 +53,9 @@
   "welcome": {
     "title": "👋 Welcome to {server}!",
     "message": "Hey {user} 🎮 You are member **{count}**. Pick your game in the roles channel and have fun!",
-    "footer": "Enjoy your stay • {username}"
+    "footer": "Enjoy your stay • {username}",
+    "cardTitle": "Welcome to {server}!",
+    "cardSubtitle": "You are member #{count}"
   },
   "leave": {
     "message": "👋 **{username}** left the server. We are now **{count}** members."
@@ -79,7 +81,7 @@
     "designerTitle": "👨‍💻 Designer",
     "designerValue": "**{name}** — [GitHub]({github})",
     "abilitiesTitle": "⚡ What I can do",
-    "abilities": "• Game & rank roles + account linking\n• Looking-for-group (LFG) and squads\n• Automatic news & updates for every game\n• Tournaments, clans, match records and challenges\n• XP levels, economy, shop and VIP\n• Moderation, automod, tickets and logs\n• Fun: jokes, challenges, drop spots, formations, tricks\n• Web dashboard that works on mobile"
+    "abilities": "• Game & rank roles + account linking\n• Looking-for-group (LFG) and squads\n• Automatic game news + YouTube & Twitch stream alerts\n• Tournaments with image brackets, clans, matches and challenges\n• XP levels with automatic reward roles, economy, shop and VIP\n• Designed welcome card, moderation, automod, tickets and logs\n• Fun: jokes, challenges, drop spots, formations, tricks\n• Web dashboard that works on mobile"
   },
   "games": {
     "listTitle": "🎮 Supported games ({count})",
@@ -98,6 +100,67 @@
       "fun": "🎉 Jokes and challenges (/fun)",
       "news": "📰 Automatic news (/news)",
       "stats": "📊 Live stats (/stats fortnite)"
+    }
+  },
+  "levels": {
+    "rewardEarned": "🎁 Level reward: {roles}",
+    "roleEveryone": "@everyone can't be a reward.",
+    "problem": {
+      "missing": "The role {role} no longer exists.",
+      "managed": "{role} is managed by an integration/bot and can't be assigned.",
+      "noPerms": "I'm missing the **Manage Roles** permission. Grant it and try again.",
+      "hierarchy": "{role} is at or above my highest role. Move my role above it in Server Settings."
+    },
+    "problemShort": {
+      "missing": "deleted",
+      "managed": "integration role",
+      "noPerms": "no Manage Roles",
+      "hierarchy": "above my role"
+    },
+    "modeReplace": "Done: on level-up previous reward roles are removed and only the highest is kept.",
+    "modeStack": "Done: reward roles stack (members keep every level role they reached).",
+    "modeStackShort": "📚 Mode: stack roles",
+    "modeReplaceShort": "🔁 Mode: keep highest only",
+    "synced": "Synced {user}'s roles: ➕ {added} • ➖ {removed} • ⚠️ failed {failed}"
+  },
+  "tournaments": {
+    "seedLabel": "seed",
+    "notRegisteredUser": "That player isn't registered in this tournament.",
+    "seedSet": "{user} is now seed **{seed}**. Start with `seeding: seeded`.",
+    "seedCleared": "Removed {user}'s seed.",
+    "resultSaved": "Result saved and bracket updated ✅"
+  },
+  "streams": {
+    "kind": {
+      "upload": "📹 **{name}** uploaded a new video!",
+      "short": "📱 **{name}** posted a new Short!",
+      "live": "🔴 **{name}** is LIVE now! Come watch 🎮",
+      "upcoming": "⏰ **{name}** scheduled a live stream!"
+    },
+    "playing": "🎮 Playing",
+    "viewers": "👀 Viewers",
+    "setupDone": "Stream alerts set up ✅\n📢 Channel: {channel}\n🔔 Ping: {role}\n{twitch}",
+    "twitchOn": "🟣 Twitch: enabled",
+    "twitchOff": "🟣 Twitch: disabled (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in the host settings). YouTube works.",
+    "none": "No creators yet. Add one with `/streams add`.",
+    "listTitle": "🔴 Creators ({n}/{max})",
+    "channelLabel": "📢 Alert channel",
+    "noChannel": "Not set — use `/streams setup`",
+    "notFound": "Creator not found.",
+    "removed": "Unfollowed.",
+    "twitchDisabled": "Twitch is disabled on this bot: the owner must set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET (free at dev.twitch.tv). YouTube works without them.",
+    "fetchFailed": "Couldn't fetch the channel right now, try later.",
+    "testNote": "🧪 Test alert (not posted to the channel):",
+    "limit": "You reached the maximum of {max} creators.",
+    "badYouTube": "That doesn't look like a YouTube channel. Send the channel URL, @handle or the UC… channel ID.",
+    "handleNotResolved": "Couldn't resolve that @handle. Send a youtube.com/channel/UC… link or the UC… ID.",
+    "badTwitch": "No Twitch channel found with that name.",
+    "added": "Now following **{name}** on {platform} ✅ I'll post on every new stream or video.",
+    "noChannelWarn": "⚠️ No alert channel yet: use `/streams setup`."
+  },
+  "config": {
+    "channelTypes": {
+      "streams": "🔴 Stream alerts"
     }
   }
 }

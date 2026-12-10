@@ -28,7 +28,11 @@ module.exports = {
       .addStringOption((o) => o.setName('start').setDescription('موعد البدء: 2026-12-01 20:00'))
       .addStringOption((o) => o.setName('rules').setDescription('القوانين').setMaxLength(1000))
       .addChannelOption((o) => o.setName('channel').setDescription('قناة الإعلان').addChannelTypes(ChannelType.GuildText)))
-    .addSubcommand((s) => s.setName('start').setDescription('إغلاق التسجيل وتوليد الشجرة (للإدارة)').addStringOption(tourOpt))
+    .addSubcommand((s) => s.setName('start').setDescription('إغلاق التسجيل وتوليد الشجرة (للإدارة)').addStringOption(tourOpt)
+      .addStringOption((o) => o.setName('seeding').setDescription('ترتيب الشجرة').addChoices({ name: '🎲 عشوائي (Shuffle)', value: 'random' }, { name: '🔢 حسب التصنيف (/tournament seed)', value: 'seeded' }, { name: '⭐ حسب مستوى السيرفر', value: 'level' })))
+    .addSubcommand((s) => s.setName('seed').setDescription('تحديد تصنيف لاعب قبل البدء (للإدارة)').addStringOption(tourOpt)
+      .addUserOption((o) => o.setName('user').setDescription('اللاعب').setRequired(true))
+      .addIntegerOption((o) => o.setName('seed').setDescription('التصنيف (1 = الأقوى، 0 = إزالة)').setRequired(true).setMinValue(0).setMaxValue(128)))
     .addSubcommand((s) => s.setName('result').setDescription('تسجيل نتيجة مباراة في الشجرة (للإدارة)').addStringOption(tourOpt)
       .addIntegerOption((o) => o.setName('match').setDescription('رقم المباراة (#)').setRequired(true))
       .addIntegerOption((o) => o.setName('score1').setDescription('نتيجة اللاعب الأول').setRequired(true).setMinValue(0))
@@ -39,7 +43,7 @@ module.exports = {
     .addSubcommand((s) => s.setName('cancel').setDescription('إلغاء بطولة (للإدارة)').addStringOption(tourOpt))
     .addSubcommand((s) => s.setName('list').setDescription('البطولات')),
   cooldown: 5,
-  subPermissions: { create: 'mod', start: 'mod', result: 'mod', kick: 'mod', cancel: 'mod' },
+  subPermissions: { create: 'mod', start: 'mod', seed: 'mod', result: 'mod', kick: 'mod', cancel: 'mod' },
   async execute(interaction) {
     const g = interaction.guildId;
     const sub = interaction.options.getSubcommand();
@@ -62,34 +66,45 @@ module.exports = {
       return reply.embed(interaction, embeds.info(g, list.map((x) => `\`#${x.id}\` **${x.name}** ${games.get(x.game)?.emoji || ''} — ${t(g, `tournaments.statuses.${x.status}`)}${x.winner_id ? ` 👑 <@${x.winner_id}>` : ''}`).join('\n') || t(g, 'tournaments.none')).setTitle(t(g, 'tournaments.listTitle')));
     }
     const tour = getTour(interaction);
-    if (sub === 'bracket') return reply.embed(interaction, embeds.base(g).setTitle(`📊 ${tour.name}`).setDescription(tourSys.bracketText(g, tour.id)));
-    if (sub === 'players') return reply.embed(interaction, embeds.info(g, tournaments.participants(tour.id).map((p, i) => `${i + 1}. <@${p.user_id}>`).join('\n') || '—').setTitle(`👥 ${tour.name}`));
+    if (sub === 'bracket') { await interaction.deferReply(); return interaction.editReply(await tourSys.bracketPayload(interaction.guild, tour)); }
+    if (sub === 'players') return reply.embed(interaction, embeds.info(g, tournaments.participants(tour.id).map((p, i) => `${i + 1}. <@${p.user_id}>${p.seed ? ` • ${t(g, 'tournaments.seedLabel')} ${p.seed}` : ''}`).join('\n') || '—').setTitle(`👥 ${tour.name}`));
+    if (sub === 'seed') {
+      if (tour.status !== 'registration') throw new UserError('tournaments.closed');
+      const user = interaction.options.getUser('user'); const seed = interaction.options.getInteger('seed');
+      if (!tournaments.setSeed(tour.id, user.id, seed || null)) throw new UserError('tournaments.notRegisteredUser');
+      return reply.ok(interaction, seed ? 'tournaments.seedSet' : 'tournaments.seedCleared', { user: `<@${user.id}>`, seed }, true);
+    }
     if (sub === 'kick') { tournaments.leave(tour.id, interaction.options.getUser('user').id); await tourSys.refresh(interaction.guild, tour); return reply.ok(interaction, 'tournaments.kicked', {}, true); }
     if (sub === 'cancel') { tournaments.update(tour.id, { status: 'cancelled' }); await tourSys.refresh(interaction.guild, { ...tour, status: 'cancelled' }); return reply.ok(interaction, 'tournaments.cancelled', { name: tour.name }); }
     if (sub === 'start') {
       if (tour.status !== 'registration') throw new UserError('tournaments.closed');
-      tourSys.start(tour);
+      await interaction.deferReply({ flags: reply.Ephemeral });
+      tourSys.start(tour, interaction.options.getString('seeding') || 'random');
       const updated = tournaments.get(tour.id);
       await tourSys.refresh(interaction.guild, updated);
       const ch = interaction.guild.channels.cache.get(tour.channel_id);
       const players = tournaments.participants(tour.id).map((p) => `<@${p.user_id}>`).join(' ');
-      await ch?.send({ content: players.slice(0, 1900), embeds: [embeds.base(g).setTitle(t(g, 'tournaments.startedTitle', { name: tour.name })).setDescription(tourSys.bracketText(g, tour.id))] });
+      await ch?.send({ content: players.slice(0, 1900), ...(await tourSys.bracketPayload(interaction.guild, updated, t(g, 'tournaments.startedTitle', { name: tour.name }))) }).catch(() => {});
       return reply.ok(interaction, 'tournaments.started', { name: tour.name }, true);
     }
     if (sub === 'result') {
       if (tour.status !== 'running') throw new UserError('tournaments.notRunning');
+      await interaction.deferReply({ flags: reply.Ephemeral });
       const r = tourSys.reportResult(g, tour, interaction.options.getInteger('match'), interaction.options.getInteger('score1'), interaction.options.getInteger('score2'));
       const ch = interaction.guild.channels.cache.get(tour.channel_id);
       if (r.champion) {
         // crowning 👑
         members.addCoins(g, r.champion, 2000);
         const e = embeds.success(g, t(g, 'tournaments.crowned', { user: `<@${r.champion}>`, name: tour.name, prize: tour.prize || '—', runner: `<@${r.runnerUp}>` })).setTitle('👑🏆👑');
-        await ch?.send({ content: `<@${r.champion}>`, embeds: [e] });
-        await tourSys.refresh(interaction.guild, tournaments.get(tour.id));
+        const finished = tournaments.get(tour.id);
+        const bracket = await tourSys.bracketPayload(interaction.guild, finished, `🏆 ${tour.name}`);
+        await ch?.send({ content: `<@${r.champion}>`, embeds: [e, ...bracket.embeds], files: bracket.files }).catch(() => {});
+        await tourSys.refresh(interaction.guild, finished);
         return reply.ok(interaction, 'tournaments.finishedOk', {}, true);
       }
-      await ch?.send({ embeds: [embeds.info(g, t(g, 'tournaments.matchResult', { winner: `<@${r.winner}>`, s1: interaction.options.getInteger('score1'), s2: interaction.options.getInteger('score2') }))] });
-      return reply.embed(interaction, embeds.base(g).setTitle(`📊 ${tour.name}`).setDescription(tourSys.bracketText(g, tour.id)), true);
+      const bracket = await tourSys.bracketPayload(interaction.guild, tournaments.get(tour.id));
+      await ch?.send({ embeds: [embeds.info(g, t(g, 'tournaments.matchResult', { winner: `<@${r.winner}>`, s1: interaction.options.getInteger('score1'), s2: interaction.options.getInteger('score2') })), ...bracket.embeds], files: bracket.files }).catch(() => {});
+      return interaction.editReply({ embeds: [embeds.success(g, t(g, 'tournaments.resultSaved'))] });
     }
   },
   async autocomplete(interaction) {

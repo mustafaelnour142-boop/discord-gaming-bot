@@ -14,6 +14,7 @@ const config = {
   backupDir: process.env.BACKUP_DIR || path.join(root, 'backups'),
   fortniteApiKey: process.env.FORTNITE_API_KEY || '',
   newsPollMinutes: Number(process.env.NEWS_POLL_MINUTES || 15),
+  streamPollMinutes: Number(process.env.STREAM_POLL_MINUTES || 5),
   logLevel: process.env.LOG_LEVEL || 'info',
 
   // Default command cooldown (seconds) — can be overridden per command and per guild

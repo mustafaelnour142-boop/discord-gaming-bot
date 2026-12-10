@@ -13,7 +13,7 @@ const CHANNEL_TYPES = Object.keys(defaults.channels);
 const ROLE_TYPES = ['admin', 'mod', 'muted', 'vip', 'potw', 'inactive', 'eventPing', 'autoJoin', 'support', 'newsPing'];
 const LIST_ROLES = ['admin', 'mod', 'autoJoin', 'support'];
 const choicesOf = (arr, prefix) => arr.map((v) => ({ name: v, value: v, name_localizations: undefined })).map((c) => ({ name: `${prefix ? prefix(c.value) : c.value}`.slice(0, 100), value: c.value }));
-const AR = { welcome: 'الترحيب', leave: 'المغادرة', logs: 'السجلات', modLogs: 'سجل العقوبات', reports: 'البلاغات', transcripts: 'نصوص التذاكر', news: 'الأخبار', updates: 'التحديثات', lfg: 'LFG', tournaments: 'البطولات', events: 'الفعاليات', levelUp: 'رسائل اللفل', giveaways: 'السحوبات', challengesReview: 'مراجعة التحديات' };
+const AR = { welcome: 'الترحيب', leave: 'المغادرة', logs: 'السجلات', modLogs: 'سجل العقوبات', reports: 'البلاغات', transcripts: 'نصوص التذاكر', news: 'الأخبار', updates: 'التحديثات', lfg: 'LFG', tournaments: 'البطولات', events: 'الفعاليات', levelUp: 'رسائل اللفل', giveaways: 'السحوبات', challengesReview: 'مراجعة التحديات', streams: 'تنبيهات البث' };
 
 module.exports = {
   data: new SlashCommandBuilder().setName('config').setDescription('إعدادات البوت (لوحة تحكم بالأوامر)')
@@ -31,6 +31,7 @@ module.exports = {
     .addSubcommand((s) => s.setName('welcome').setDescription('إعدادات الترحيب والمغادرة')
       .addBooleanOption((o) => o.setName('enabled').setDescription('تفعيل الترحيب')).addBooleanOption((o) => o.setName('leave').setDescription('تفعيل رسالة المغادرة'))
       .addBooleanOption((o) => o.setName('dm').setDescription('إرسال ترحيب في الخاص')).addStringOption((o) => o.setName('image').setDescription('رابط صورة/GIF للترحيب ("none" للحذف)'))
+      .addBooleanOption((o) => o.setName('card').setDescription('بطاقة ترحيب مصممة (صورة PNG بصورة العضو ورقمه)'))
       .addBooleanOption((o) => o.setName('test').setDescription('عرض معاينة')))
     .addSubcommand((s) => s.setName('theme').setDescription('الوضع الليلي أو النهاري لرسائل البوت').addStringOption((o) => o.setName('mode').setDescription('الوضع').setRequired(true).addChoices({ name: '🌙 ليلي', value: 'dark' }, { name: '☀️ نهاري', value: 'light' })))
     .addSubcommand((s) => s.setName('language').setDescription('لغة البوت').addStringOption((o) => o.setName('lang').setDescription('اللغة').setRequired(true).addChoices({ name: 'العربية', value: 'ar' }, { name: 'English', value: 'en' })))
@@ -89,6 +90,7 @@ module.exports = {
         if (o.getBoolean('enabled') !== null) settings.set(g, 'welcome.enabled', o.getBoolean('enabled'));
         if (o.getBoolean('leave') !== null) settings.set(g, 'leave.enabled', o.getBoolean('leave'));
         if (o.getBoolean('dm') !== null) settings.set(g, 'welcome.dm', o.getBoolean('dm'));
+        if (o.getBoolean('card') !== null) settings.set(g, 'welcome.card', o.getBoolean('card'));
         const img = o.getString('image');
         if (img) { if (img !== 'none' && !isUrl(img)) throw new UserError('errors.invalidUrl'); settings.set(g, 'welcome.image', img === 'none' ? null : img); }
         if (o.getBoolean('test')) { await welcome.onJoin(interaction.member); }

@@ -1,5 +1,5 @@
 'use strict';
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, AttachmentBuilder } = require('discord.js');
 const { tournaments, matches, members } = require('../db/repositories');
 const settings = require('../db/repositories/settings');
 const { t } = require('../utils/i18n');
@@ -9,23 +9,36 @@ const games = require('../config/games');
 const { UserError } = require('../utils/errors');
 
 /**
+ * Standard single-elimination seed order for a bracket of `size` (power of two):
+ * returns seed numbers (1-based) per slot so seed 1 and 2 can only meet in the final, e.g. size 8 → [1,8,4,5,2,7,3,6].
+ */
+function seedOrder(size) {
+  let order = [1];
+  while (order.length < size) {
+    const n = order.length * 2;
+    order = order.flatMap((s) => [s, n + 1 - s]);
+  }
+  return order;
+}
+
+/**
  * Single-elimination bracket generation (feature 17). Pure function, tested.
- * Pads to the next power of two with byes; byes auto-advance.
+ * `players` is in seed order (index 0 = seed 1). Pads to the next power of two; byes go to the top
+ * seeds, are spread across the bracket, and auto-advance to round 2.
  */
 function generateBracket(players) {
   const n = players.length;
   if (n < 2) throw new Error('NEED_2');
   let size = 1; while (size < n) size *= 2;
   const rounds = Math.log2(size);
-  const seeded = [...players, ...Array(size - n).fill(null)];
-  // spread byes: pair seed i with seed size-1-i
-  const firstRound = [];
-  for (let i = 0; i < size / 2; i++) firstRound.push([seeded[i], seeded[size - 1 - i]]);
+  const order = seedOrder(size);
+  const slot = (seed) => (seed <= n ? players[seed - 1] : null);
   const out = [];
-  firstRound.forEach(([p1, p2], i) => {
-    const bye = !p1 || !p2;
-    out.push({ round: 1, position: i, p1: p1 || p2, p2: p1 && p2 ? p2 : null, winner: bye ? (p1 || p2) : null, status: bye ? 'bye' : 'pending' });
-  });
+  for (let i = 0; i < size / 2; i++) {
+    const a = slot(order[i * 2]); const b = slot(order[i * 2 + 1]);
+    const bye = !a || !b;
+    out.push({ round: 1, position: i, p1: a || b, p2: a && b ? b : null, winner: bye ? (a || b) : null, status: bye ? 'bye' : 'pending' });
+  }
   for (let r = 2; r <= rounds; r++) for (let i = 0; i < size / 2 ** r; i++) out.push({ round: r, position: i, p1: null, p2: null, status: 'pending' });
   // propagate byes to round 2
   for (const m of out.filter((x) => x.round === 1 && x.status === 'bye')) {
@@ -33,6 +46,19 @@ function generateBracket(players) {
     if (next) next[m.position % 2 === 0 ? 'p1' : 'p2'] = m.winner;
   }
   return { rounds, matches: out };
+}
+
+/**
+ * Order participants for the bracket. mode: 'random' (shuffle) | 'seeded' (manual seeds first, then join order)
+ * | 'level' (highest server level first). Pure apart from shuffle.
+ * @param {{user_id:string, seed:number|null, joined_at:number, level?:number}[]} parts
+ */
+function orderParticipants(parts, mode = 'random') {
+  if (mode === 'seeded') {
+    return [...parts].sort((a, b) => (a.seed ?? Infinity) - (b.seed ?? Infinity) || (a.joined_at ?? 0) - (b.joined_at ?? 0)).map((p) => p.user_id);
+  }
+  if (mode === 'level') return [...parts].sort((a, b) => (b.level ?? 0) - (a.level ?? 0) || (a.joined_at ?? 0) - (b.joined_at ?? 0)).map((p) => p.user_id);
+  return shuffle(parts.map((p) => p.user_id));
 }
 
 function roundName(guildId, round, rounds) {
@@ -89,10 +115,11 @@ async function refresh(guild, tour) {
   if (msg) await msg.edit(card(guild.id, tour)).catch(() => {});
 }
 
-function start(tour) {
-  const parts = tournaments.participants(tour.id).map((p) => p.user_id);
+function start(tour, mode = 'random') {
+  const parts = tournaments.participants(tour.id);
   if (parts.length < 2) throw new UserError('tournaments.notEnough');
-  const { matches: list } = generateBracket(shuffle(parts));
+  const withLevel = mode === 'level' ? parts.map((p) => ({ ...p, level: members.get(tour.guild_id, p.user_id).level })) : parts;
+  const { matches: list } = generateBracket(orderParticipants(withLevel, mode));
   tournaments.insertMatches(tour.id, list);
   tournaments.update(tour.id, { status: 'running' });
 }
@@ -117,14 +144,42 @@ function reportResult(guildId, tour, matchId, score1, score2) {
   return { champion: null, winner };
 }
 
+/** Render the bracket PNG; resolves member display names from the guild. Throws on render failure. */
+async function bracketImage(guild, tour) {
+  const list = tournaments.matches(tour.id);
+  if (!list.length) return null;
+  const ids = [...new Set(list.flatMap((m) => [m.p1, m.p2]).filter(Boolean))];
+  const names = {};
+  if (guild) {
+    const fetched = await guild.members.fetch({ user: ids }).catch(() => null);
+    for (const id of ids) { const m = fetched?.get?.(id) || guild.members.cache.get(id); names[id] = m?.displayName || m?.user?.username || id.slice(-4); }
+  }
+  const game = games.get(tour.game);
+  return require('./cards').bracketImage({
+    title: `${tour.name}${game ? ` — ${game.name.en}` : ''}`, matches: list, name: (id) => names[id] || `#${String(id).slice(-4)}`,
+    roundLabel: (r, rounds) => roundName(guild?.id ?? tour.guild_id, r, rounds), champion: tour.winner_id || null, accent: game?.color,
+  });
+}
+
+/** Message payload with the bracket image (embed + attachment), falling back to the text bracket. */
+async function bracketPayload(guild, tour, title) {
+  const g = guild?.id ?? tour.guild_id;
+  const e = embeds.base(g).setTitle(title || `📊 ${tour.name}`).setDescription(bracketText(g, tour.id));
+  try {
+    const png = await bracketImage(guild, tour);
+    if (png) { e.setImage('attachment://bracket.png'); return { embeds: [e], files: [new AttachmentBuilder(png, { name: 'bracket.png' })] }; }
+  } catch (err) { require('../utils/logger').warn('[tournaments] bracket image failed, using text', err.message); }
+  return { embeds: [e] };
+}
+
 module.exports = {
-  customIdPrefix: 'tour', generateBracket, bracketText, card, refresh, start, reportResult, roundName,
+  customIdPrefix: 'tour', generateBracket, seedOrder, orderParticipants, bracketText, bracketImage, bracketPayload, card, refresh, start, reportResult, roundName,
   async handleComponent(interaction, { action, args }) {
     const g = interaction.guildId;
     const tour = tournaments.get(Number(args[0]));
     const eph = (key, vars, type = 'error') => interaction.reply({ embeds: [embeds[type](g, t(g, key, vars))], flags: MessageFlags.Ephemeral });
     if (!tour) return eph('tournaments.notFound');
-    if (action === 'bracket') return interaction.reply({ embeds: [embeds.base(g).setTitle(`📊 ${tour.name}`).setDescription(bracketText(g, tour.id))], flags: MessageFlags.Ephemeral });
+    if (action === 'bracket') { await interaction.deferReply({ flags: MessageFlags.Ephemeral }); return interaction.editReply(await bracketPayload(interaction.guild, tour)); }
     if (tour.status !== 'registration') return eph('tournaments.closed');
     if (action === 'join') {
       if (tournaments.participants(tour.id).length >= tour.max_players) return eph('tournaments.full');

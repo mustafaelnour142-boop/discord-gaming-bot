@@ -10,6 +10,7 @@ module.exports = {
   participants: (id) => all('SELECT * FROM tournament_participants WHERE tournament_id = ? ORDER BY joined_at', id),
   isParticipant: (id, u) => !!one('SELECT 1 FROM tournament_participants WHERE tournament_id = ? AND user_id = ?', id, u),
   join: (id, u) => run('INSERT OR IGNORE INTO tournament_participants (tournament_id, user_id, joined_at) VALUES (?,?,?)', id, u, now()).changes,
+  setSeed: (id, u, seed) => run('UPDATE tournament_participants SET seed = ? WHERE tournament_id = ? AND user_id = ?', seed, id, u).changes,
   leave: (id, u) => run('DELETE FROM tournament_participants WHERE tournament_id = ? AND user_id = ?', id, u).changes,
   insertMatches: (id, matches) => tx(() => { for (const m of matches) run('INSERT INTO tournament_matches (tournament_id, round, position, p1, p2, winner, status) VALUES (?,?,?,?,?,?,?)', id, m.round, m.position, m.p1, m.p2, m.winner || null, m.status || 'pending'); })(),
   matches: (id) => all('SELECT * FROM tournament_matches WHERE tournament_id = ? ORDER BY round, position', id),

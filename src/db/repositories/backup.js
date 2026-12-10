@@ -7,7 +7,7 @@ const config = require('../../config');
 // Tables scoped directly by guild_id
 const GUILD_TABLES = ['guild_settings', 'custom_messages', 'members', 'game_links', 'warns', 'mod_cases', 'tickets', 'level_roles', 'shop_items', 'inventory',
   'clans', 'clan_members', 'clan_wars', 'tournaments', 'matches', 'lfg_posts', 'availability', 'custom_challenges', 'challenge_progress', 'potw', 'potw_nominations',
-  'reports', 'giveaways', 'polls', 'autopin_rules', 'events', 'temp_voice', 'command_stats', 'game_activity', 'activity_daily', 'scheduled_actions'];
+  'reports', 'giveaways', 'polls', 'autopin_rules', 'events', 'temp_voice', 'command_stats', 'game_activity', 'activity_daily', 'scheduled_actions', 'stream_creators'];
 // Child tables scoped through a parent id
 const CHILD_TABLES = {
   clan_invites: ['clan_id', 'clans'], tournament_participants: ['tournament_id', 'tournaments'], tournament_matches: ['tournament_id', 'tournaments'],

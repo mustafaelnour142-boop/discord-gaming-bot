@@ -9,6 +9,20 @@ function vars(member) {
   return { user: `<@${member.id}>`, username: member.user.username, server: member.guild.name, count: member.guild.memberCount, id: member.id };
 }
 
+/** Render the designed welcome card PNG for a member (throws on failure). */
+async function renderCard(member) {
+  const g = member.guild.id;
+  return require('./cards').welcomeCard({
+    avatarURL: member.user.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true }),
+    displayName: member.displayName || member.user.globalName || member.user.username,
+    username: member.user.username,
+    memberCount: member.guild.memberCount,
+    serverName: member.guild.name,
+    title: t(g, 'welcome.cardTitle', vars(member)),
+    subtitle: t(g, 'welcome.cardSubtitle', vars(member)),
+  });
+}
+
 /** Welcome message (feature 2). Text, title and image are customizable via /config and /messages. */
 async function onJoin(member) {
   const s = settings.get(member.guild.id);
@@ -23,7 +37,14 @@ async function onJoin(member) {
     .setFooter({ text: t(g, 'welcome.footer', vars(member)) });
   if (s.welcome.image) e.setImage(s.welcome.image);
   const channel = s.channels.welcome && member.guild.channels.cache.get(s.channels.welcome);
-  if (channel?.isTextBased()) await channel.send({ content: `<@${member.id}>`, embeds: [e] }).catch((x) => logger.debug(x.message));
+  if (channel?.isTextBased()) {
+    const files = [];
+    if (s.welcome.card !== false) {
+      const png = await renderCard(member).catch((err) => { logger.warn('[welcome] card render failed, falling back to embed:', err.message); return null; });
+      if (png) { files.push(new AttachmentBuilder(png, { name: 'welcome.png' })); e.setImage('attachment://welcome.png'); }
+    }
+    await channel.send({ content: `<@${member.id}>`, embeds: [e], files }).catch((x) => logger.debug(x.message));
+  }
   if (s.welcome.dm) await member.send({ embeds: [embeds.base(g).setDescription(t(g, 'welcome.dm', vars(member)))] }).catch(() => {});
 }
 
@@ -40,4 +61,4 @@ async function onLeave(member) {
 /** Preview used by /config welcome-test */
 function preview(member) { return { title: t(member.guild.id, 'welcome.title', vars(member)), message: t(member.guild.id, 'welcome.message', vars(member)) }; }
 
-module.exports = { onJoin, onLeave, preview, vars, format, AttachmentBuilder };
+module.exports = { onJoin, onLeave, preview, vars, format, renderCard, AttachmentBuilder };

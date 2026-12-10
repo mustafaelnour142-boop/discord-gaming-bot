@@ -12,11 +12,15 @@
 - مستويات XP، اقتصاد ومتجر وVIP، إشراف وفلتر تلقائي وتذاكر وسجلات.
 - ترفيه: نكت وتحديات لكل لعبة، وين ننزل (Fortnite / Free Fire)، تشكيلات وفرق (eFootball / FC)، مهمات GTA، تريكات skate.
 - `/games list` و `/games info` لمعلومات كل لعبة وميزاتها، ولوحة تحكم ويب.
+- 🔴 تنبيهات البث المباشر والفيديوهات الجديدة (YouTube مجاناً، Twitch اختياري) عبر `/streams`.
+- 🖼️ بطاقة ترحيب مصممة (PNG) بصورة العضو واسمه ورقمه واسم السيرفر.
+- 🎁 رتب مكافآت تلقائية حسب المستوى مع احترام ترتيب الرتب.
+- 🏆 بطولات إقصاء بتصنيف (Seeding) أو قرعة، BYE تلقائي، وشجرة مصورة.
 
 بوت متكامل بالعربية (مع بنية جاهزة لإضافة الإنجليزية) لإدارة سيرفر ألعاب: إدارة ورقابة، تذاكر، مستويات واقتصاد، كلانات وبطولات، LFG، أخبار تلقائية، وأكثر من 45 ميزة — كلها **أوامر سلاش** (Slash Commands).
 
 - **التقنيات:** Node.js (LTS ‏18.17+ / 20 / 22)، discord.js v14، SQLite عبر better-sqlite3 (طبقة بيانات قابلة للاستبدال بـ MongoDB).
-- **عدد الأوامر:** 47 أمراً رئيسياً تحتوي 166 أمراً فرعياً (أقل بكثير من حد ديسكورد 100 أمر).
+- **عدد الأوامر:** 48 أمراً رئيسياً تحتوي 174 أمراً فرعياً (أقل بكثير من حد ديسكورد 100 أمر).
 - **24/7:** ملفات جاهزة لـ PM2 و Docker / docker-compose.
 
 ---
@@ -164,7 +168,7 @@ sudo npm install -g pm2 && pm2 start ecosystem.config.js && pm2 save && pm2 star
 | `/backup create/list/restore` | نسخ احتياطي واستعادة (40) |
 | `/autopin keyword/role/reactions/pin/list/remove` | تثبيت الرسائل المهمة تلقائياً (32) |
 | `/ticket panel/add/remove/rename/categories/stats` | نظام التذاكر مع أقسام وسجل HTML (11) |
-| `/levels role-add/role-remove/roles/give-xp/give-coins` | رتب المستويات ومنح XP/عملات (16، 19) |
+| `/levels role-add/role-remove/roles/reward-mode/role-sync/give-xp/give-coins` | رتب مكافآت المستويات: تُعطى تلقائياً عند الترقية، مع خيار إزالة المكافآت السابقة (`reward-mode`)، وفحص ترتيب الرتب وصلاحية Manage Roles؛ ومنح XP/عملات (16، 19) |
 | `/inactive list/mark` | كشف غير النشطين ورتبة تلقائية (29) |
 
 ### 🎮 الألعاب
@@ -175,7 +179,7 @@ sudo npm install -g pm2 && pm2 start ecosystem.config.js && pm2 save && pm2 star
 | `/squad find/available/unavailable` | إيجاد سكواد/خصم حسب اللعبة والوقت والرتبة (25) |
 | `/clan create/invite/kick/leave/promote/demote/transfer/edit/info/list/disband` | نظام الكلانات (15) |
 | `/clanwar challenge/result/history` | حروب الكلانات (35) |
-| `/tournament create/start/result/bracket/players/kick/cancel/list` | بطولات إقصاء مع شجرة تلقائية (17) |
+| `/tournament create/start/seed/result/bracket/players/kick/cancel/list` | بطولات إقصاء فردي: `start seeding:` قرعة عشوائية أو حسب التصنيف (`/tournament seed`) أو حسب المستوى، BYE تلقائي للأعداد الفردية (للأعلى تصنيفاً)، تسجيل النتائج من الطاقم مع تأهل تلقائي، شجرة مصورة PNG، وإعلان البطل (17) |
 | `/match record/history/h2h` | تسجيل المباريات مع تأكيد الخصم، السجل، المواجهات المباشرة (36) |
 | `/stats fortnite/player/server` | إحصائيات فورت نايت، اللاعب، والسيرفر (24، 45) |
 | `/link set/rank/view/remove` | ربط حسابك في أي لعبة مدعومة (Epic، EA ID، Rockstar، Free Fire UID…) والرتبة داخل اللعبة (38، 16) |
@@ -195,6 +199,7 @@ sudo npm install -g pm2 && pm2 start ecosystem.config.js && pm2 save && pm2 star
 ### 🤝 المجتمع
 | الأمر | الوصف |
 |---|---|
+| `/streams setup/add/remove/list/test` | تنبيهات البث: قناة إعلانات + رتبة منشن، ومتابعة صناع محتوى YouTube (رابط/‏@handle/‏UC…) و Twitch. تنبيه عند بث مباشر أو فيديو/‏Short جديد بدون تكرار |
 | `/report user/pending` | الإبلاغ عن لاعب مع مراجعة الطاقم بالأزرار (26) |
 | `/afk` | حالة AFK مع إشعار عند المنشن (29) |
 | `/giveaway start/end/reroll/list` | سحوبات بشروط (رتبة/مستوى) (31) |
@@ -357,6 +362,29 @@ pm2 logs discord-dashboard
 - **فحص الصلاحية على الخادم في كل طلب:** يجب أن تملك «إدارة السيرفر» أو Administrator (أو تكون المالك) وأن يكون البوت داخل السيرفر؛ وتُحدَّث صلاحياتك من ديسكورد كل 5 دقائق.
 - قائمة بيضاء لكل إعداد قابل للتعديل مع التحقق من النوع والمدى، والتأكد أن القنوات والرتب موجودة فعلاً في السيرفر (وليست رتب بوتات أو @everyone).
 - رؤوس حماية (CSP، منع التضمين في iframe…)، وحد للطلبات، وسجل بكل تغيير.
+
+## 🆕 ميزات إضافية
+
+### 🔴 تنبيهات البث (`/streams`)
+1. `/streams setup channel:#قناة ping_role:@رتبة` — قناة الإعلانات ورتبة المنشن.
+2. `/streams add platform:YouTube channel:https://youtube.com/@name` (أو رابط `/channel/UC…` أو المعرّف `UC…`).
+3. `/streams add platform:Twitch channel:اسم_القناة` — يعمل فقط إذا أضفت `TWITCH_CLIENT_ID` و `TWITCH_CLIENT_SECRET` (تطبيق مجاني من https://dev.twitch.tv/console). بدونها يرد البوت بأن Twitch غير مفعّل ويستمر YouTube بالعمل.
+- الفحص كل `STREAM_POLL_MINUTES` دقيقة (افتراضي 5). YouTube عبر RSS المجاني للقناة؛ أول فحص لقناة جديدة يحفظ الفيديوهات الحالية بصمت (لا إغراق)، وكل فيديو/بث يُنشر مرة واحدة فقط (محفوظ في قاعدة البيانات).
+- **TikTok غير مدعوم**: لا يوجد API رسمي عام لحالة البث أو الفيديوهات، والسحب (Scraping) غير مستقر ومخالف لشروطه.
+
+### 🖼️ بطاقة الترحيب
+- مفعّلة افتراضياً: `/config welcome card:true|false` أو من لوحة التحكم (صفحة الترحيب).
+- تُرسم بـ `@napi-rs/canvas` (بدون مكتبات نظام) وخط Cairo المضمّن (`assets/fonts`، رخصة OFL) لدعم العربية. إذا فشل الرسم يُرسل الترحيب العادي تلقائياً.
+
+### 🎁 رتب مكافآت المستويات
+- `/levels role-add level:10 role:@Pro` · `/levels role-remove level:10` · `/levels roles`.
+- `/levels reward-mode remove_previous:true` = الإبقاء على أعلى مكافأة فقط، `false` = تراكم الرتب.
+- البوت يرفض الرتب الأعلى من رتبته أو رتب التكامل، ويعرض ⚠️ بجانب أي رتبة لا يستطيع إدارتها؛ ولا يتوقف عند نقص الصلاحيات.
+
+### 🏆 شجرة البطولات
+- `/tournament seed` لتصنيف اللاعبين، ثم `/tournament start seeding:` (عشوائي / حسب التصنيف / حسب المستوى).
+- ترتيب قياسي (1 ضد الأخير…) بحيث لا يلتقي المصنف 1 و 2 إلا في النهائي، والـ BYE يذهب للأعلى تصنيفاً.
+- `/tournament result` (للطاقم) يسجّل النتيجة ويؤهل الفائز وينشر الشجرة المحدثة كصورة؛ عند النهائي يُعلن البطل مع الشجرة النهائية.
 
 ## ملاحظات وحدود
 - **إحصائيات Fortnite** تحتاج `FORTNITE_API_KEY` (مجاني). الأخبار ونسخة التحديث والسكنات تعمل بدون مفتاح عبر fortnite-api.com.

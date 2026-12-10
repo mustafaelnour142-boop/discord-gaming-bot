@@ -6,12 +6,12 @@ module.exports = {
   theme: 'dark',
   channels: {
     welcome: null, leave: null, logs: null, modLogs: null, reports: null, transcripts: null,
-    news: null, updates: null, lfg: null, tournaments: null, events: null, levelUp: null, giveaways: null, challengesReview: null,
+    news: null, updates: null, lfg: null, tournaments: null, events: null, levelUp: null, giveaways: null, challengesReview: null, streams: null,
   },
   categories: { tickets: null, clans: null, tempVoice: null },
   roles: { admin: [], mod: [], muted: null, vip: null, potw: null, inactive: null, eventPing: null, autoJoin: [] },
   gameRoles: {}, // { fortnite: roleId, efootball: roleId, fc: roleId, gta: roleId, skate: roleId, freefire: roleId }
-  welcome: { enabled: true, dm: false, image: null },
+  welcome: { enabled: true, dm: false, image: null, card: true },
   leave: { enabled: true },
   automod: {
     enabled: true,
@@ -26,6 +26,7 @@ module.exports = {
   logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true } },
   leveling: { enabled: true, announce: true, stackRoles: true, noXpChannels: [] },
   economy: { enabled: true },
+  streams: { enabled: true, pingRole: null },
   news: { enabled: true, games: Object.fromEntries(gameRegistry.list().map((g) => [g.id, true])), pingRole: null },
   tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },
   tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },

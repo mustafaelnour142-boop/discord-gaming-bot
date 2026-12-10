@@ -33,13 +33,13 @@ function buildSchema(commandNames = []) {
   const s = {
     language: T.enum(['ar', 'en']),
     theme: T.enum(['dark', 'light']),
-    'welcome.dm': T.bool(), 'welcome.image': T.str(500, { url: true }),
+    'welcome.dm': T.bool(), 'welcome.card': T.bool(), 'welcome.image': T.str(500, { url: true }),
     'automod.antiSpam': T.bool(), 'automod.spamMessages': T.int(2, 30), 'automod.spamSeconds': T.int(1, 60),
     'automod.antiLinks': T.bool(), 'automod.allowedDomains': T.strs(100, 100, { domain: true }), 'automod.antiInvites': T.bool(),
     'automod.bannedWords': T.strs(500, 50), 'automod.maxMentions': T.int(1, 50), 'automod.bypassRoles': T.roles(),
     'automod.timeoutAfterWarns': T.int(0, 20), 'automod.timeoutMinutes': T.int(1, 40320),
     'leveling.announce': T.bool(), 'leveling.stackRoles': T.bool(), 'leveling.noXpChannels': T.channels('text'),
-    'news.pingRole': T.role(),
+    'news.pingRole': T.role(), 'streams.pingRole': T.role(),
     'tickets.categories': T.strs(10, 32), 'tickets.maxOpen': T.int(1, 10), 'tickets.supportRoles': T.roles(),
     'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
     'inactive.days': T.int(1, 365),
@@ -50,7 +50,7 @@ function buildSchema(commandNames = []) {
     disabledCommands: T.commands(),
   };
   for (const m of modules.modules) s[m.path] = T.bool();
-  for (const k of ['welcome', 'leave', 'logs', 'modLogs', 'reports', 'transcripts', 'news', 'updates', 'lfg', 'tournaments', 'events', 'levelUp', 'giveaways', 'challengesReview']) s[`channels.${k}`] = T.channel('text');
+  for (const k of ['welcome', 'leave', 'logs', 'modLogs', 'reports', 'transcripts', 'news', 'updates', 'lfg', 'tournaments', 'events', 'levelUp', 'giveaways', 'challengesReview', 'streams']) s[`channels.${k}`] = T.channel('text');
   for (const k of ['tickets', 'clans', 'tempVoice']) s[`categories.${k}`] = T.channel('category');
   for (const k of ['muted', 'vip', 'potw', 'inactive', 'eventPing']) s[`roles.${k}`] = T.role();
   for (const k of ['messages', 'members', 'moderation', 'voice', 'roles', 'channels', 'server']) s[`logging.events.${k}`] = T.bool();
