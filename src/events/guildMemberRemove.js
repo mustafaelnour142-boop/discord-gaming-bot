@@ -8,6 +8,7 @@ module.exports = {
   async execute(client, member) {
     if (member.partial) return;
     await welcome.onLeave(member);
+    await require('../systems/efootball').onMemberLeave(member).catch(() => {});
     const g = member.guild.id;
     await logging.send(member.guild, 'members', logging.make(member.guild, 'warning', t(g, 'logs.memberLeave'))
       .setDescription(`<@${member.id}> (${member.user.tag})`)

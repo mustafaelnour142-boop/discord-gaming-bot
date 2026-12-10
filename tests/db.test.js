@@ -69,7 +69,7 @@ test('data and dashboard sessions persist when the local file is lost (remote mo
   assert.strictEqual(repo.settings.get('g-db').prefixNote, 'kept');
   assert.strictEqual(repo.members.get('g-db', 'u1').coins, 50);
   const versions = db.get().prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version);
-  assert.deepStrictEqual(versions, [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(versions, [1, 2, 3, 4, 5, 6]);
 });
 
 test('SESSION_SECRET: session ids hashed and session data encrypted at rest', () => {

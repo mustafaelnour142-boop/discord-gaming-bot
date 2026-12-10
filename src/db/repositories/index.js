@@ -13,6 +13,7 @@ module.exports = {
   clans: require('./clans'),
   tournaments: require('./tournaments'),
   streams: require('./streams'),
+  efootball: require('./efootball'),
   ...require('./social'),
   backup: require('./backup'),
   dashboard: require('./dashboard'),
