@@ -3,8 +3,12 @@ const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, MessageF
 const { t } = require('../../utils/i18n');
 const embeds = require('../../utils/embeds');
 const perms = require('../../utils/permissions');
+const games = require('../../config/games');
+const about = require('../../config/about');
 
 const CATEGORY_EMOJI = { general: '📌', moderation: '🛡️', admin: '⚙️', gaming: '🎮', economy: '🪙', community: '🤝', fun: '🎉' };
+
+function settingsLang(guildId) { try { return require('../../db/repositories/settings').get(guildId).language; } catch { return 'ar'; } }
 
 function describe(cmd) {
   const json = cmd.data.toJSON();
@@ -44,7 +48,9 @@ module.exports = {
     const e = embeds.base(g).setTitle(t(g, 'help.title')).setDescription(t(g, 'help.intro', { count: client.commands.size }))
       .setThumbnail(client.user.displayAvatarURL());
     const cats = [...new Set([...client.commands.values()].map((c) => c.category))];
+    e.addFields({ name: t(g, 'help.gamesTitle'), value: games.list().map((x) => games.displayName(x.id, settingsLang(g))).join(' • '), inline: false });
     for (const c of cats) e.addFields({ name: `${CATEGORY_EMOJI[c] || '📁'} ${t(g, `help.categories.${c}`)}`, value: [...client.commands.values()].filter((x) => x.category === c).map((x) => `\`/${x.data.name}\``).join(' '), inline: false });
+    e.addFields({ name: t(g, 'about.designerTitle'), value: t(g, 'about.designerValue', { name: about.designer.name, github: about.designer.github }), inline: false });
     return interaction.reply({ embeds: [e], components: [menu(g, client)], flags: MessageFlags.Ephemeral });
   },
   async autocomplete(interaction, client) {

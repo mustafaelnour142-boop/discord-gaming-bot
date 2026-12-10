@@ -19,7 +19,7 @@ async function ensureGameRole(guild, gameId) {
   return role;
 }
 
-/** Get (or create) the rank role for a game, e.g. "Fortnite • Champion". Feature 16. */
+/** Get (or create) the rank role for a game, e.g. "Fortnite • Champion" or "Free Fire • Heroic". Feature 16. */
 async function ensureRankRole(guild, gameId, rank) {
   const s = settings.get(guild.id);
   const game = games.get(gameId);
@@ -52,8 +52,10 @@ function panel(guildId) {
   for (const g of games.list()) e.addFields({ name: `${g.emoji} ${g.name[lang] || g.name.en}`, value: g.modes.slice(0, 5).join(' • '), inline: true });
   const select = new StringSelectMenuBuilder().setCustomId(cid('groles', 'pick')).setPlaceholder(t(guildId, 'gameroles.placeholder')).setMinValues(0).setMaxValues(games.list().length)
     .addOptions(games.list().map((g) => ({ label: g.name[lang] || g.name.en, value: g.id, emoji: g.emoji })));
-  const buttons = new ActionRowBuilder().addComponents(games.list().slice(0, 5).map((g) => new ButtonBuilder().setCustomId(cid('groles', 'rank', g.id)).setLabel(t(guildId, 'gameroles.setRankBtn', { game: g.name[lang] || g.name.en })).setEmoji(g.emoji).setStyle(ButtonStyle.Secondary)));
-  return { embeds: [e], components: [new ActionRowBuilder().addComponents(select), buttons] };
+  const btns = games.list().slice(0, 20).map((g) => new ButtonBuilder().setCustomId(cid('groles', 'rank', g.id)).setLabel(t(guildId, 'gameroles.setRankBtn', { game: g.name[lang] || g.name.en }).slice(0, 80)).setEmoji(g.emoji).setStyle(ButtonStyle.Secondary));
+  const rows = [];
+  for (let i = 0; i < btns.length; i += 5) rows.push(new ActionRowBuilder().addComponents(btns.slice(i, i + 5)));
+  return { embeds: [e], components: [new ActionRowBuilder().addComponents(select), ...rows] };
 }
 
 module.exports = {

@@ -64,7 +64,7 @@ async function main({ handleSignals }) {
     intents,
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
     allowedMentions: { parse: ['users', 'roles'], repliedUser: false },
-    presence: { activities: [{ name: '🪂 Fortnite | ⚽ eFootball', type: ActivityType.Playing }] },
+    presence: { activities: [{ name: '🎮 Fortnite • FC • GTA • skate. • Free Fire | /help', type: ActivityType.Playing }] },
   });
 
   client.commands = new Collection(loadCommands());

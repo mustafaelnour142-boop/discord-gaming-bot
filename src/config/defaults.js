@@ -1,4 +1,5 @@
 'use strict';
+const gameRegistry = require('./games');
 /** Default per-guild settings. Stored as JSON in guild_settings and deep-merged. */
 module.exports = {
   language: 'ar',
@@ -9,13 +10,13 @@ module.exports = {
   },
   categories: { tickets: null, clans: null, tempVoice: null },
   roles: { admin: [], mod: [], muted: null, vip: null, potw: null, inactive: null, eventPing: null, autoJoin: [] },
-  gameRoles: {}, // { fortnite: roleId, efootball: roleId }
+  gameRoles: {}, // { fortnite: roleId, efootball: roleId, fc: roleId, gta: roleId, skate: roleId, freefire: roleId }
   welcome: { enabled: true, dm: false, image: null },
   leave: { enabled: true },
   automod: {
     enabled: true,
     antiSpam: true, spamMessages: 6, spamSeconds: 5,
-    antiLinks: true, allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'efootball.konami.net', 'youtube.com', 'youtu.be'],
+    antiLinks: true, allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'efootball.konami.net', 'ea.com', 'rockstargames.com', 'ff.garena.com', 'youtube.com', 'youtu.be'],
     antiInvites: true,
     bannedWords: [],
     maxMentions: 6,
@@ -25,7 +26,7 @@ module.exports = {
   logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true } },
   leveling: { enabled: true, announce: true, stackRoles: true, noXpChannels: [] },
   economy: { enabled: true },
-  news: { enabled: true, games: { fortnite: true, efootball: true }, pingRole: null },
+  news: { enabled: true, games: Object.fromEntries(gameRegistry.list().map((g) => [g.id, true])), pingRole: null },
   tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },
   tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },
   inactive: { days: 30 },

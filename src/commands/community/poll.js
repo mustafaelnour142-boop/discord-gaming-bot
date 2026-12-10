@@ -12,7 +12,7 @@ module.exports = {
   data: new SlashCommandBuilder().setName('poll').setDescription('اقتراعات متقدمة')
     .addSubcommand((s) => s.setName('create').setDescription('إنشاء اقتراع')
       .addStringOption((o) => o.setName('question').setDescription('السؤال').setRequired(true).setMaxLength(200))
-      .addStringOption((o) => o.setName('options').setDescription('الخيارات مفصولة بـ | (2-10) مثال: فورت نايت | eFootball').setRequired(true).setMaxLength(1000))
+      .addStringOption((o) => o.setName('options').setDescription('الخيارات مفصولة بـ | (2-10) مثال: فورت نايت | FC | GTA 6').setRequired(true).setMaxLength(1000))
       .addStringOption((o) => o.setName('duration').setDescription('المدة مثل 1h (فارغ = بدون نهاية)'))
       .addBooleanOption((o) => o.setName('multiple').setDescription('السماح بأكثر من خيار'))
       .addBooleanOption((o) => o.setName('hidden').setDescription('إخفاء النتائج حتى النهاية'))

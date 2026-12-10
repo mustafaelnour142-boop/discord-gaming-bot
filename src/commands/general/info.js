@@ -6,6 +6,7 @@ const { members, moderation } = require('../../db/repositories');
 const { ts, formatDuration } = require('../../utils/time');
 const games = require('../../config/games');
 const reply = require('../../utils/reply');
+const about = require('../../config/about');
 
 module.exports = {
   data: new SlashCommandBuilder().setName('info').setDescription('معلومات عن السيرفر أو عضو أو البوت')
@@ -61,7 +62,10 @@ module.exports = {
     if (sub === 'bot') {
       const mem = process.memoryUsage().rss / 1024 / 1024;
       const e = embeds.base(g).setTitle(client.user.username).setThumbnail(client.user.displayAvatarURL())
+        .setDescription(t(g, 'about.botDescription', { games: games.list().map((x) => `${x.emoji} ${x.name.en}`).join(' • ') }))
         .addFields(
+          { name: t(g, 'about.designerTitle'), value: t(g, 'about.designerValue', { name: about.designer.name, github: about.designer.github }), inline: false },
+          { name: t(g, 'about.abilitiesTitle'), value: t(g, 'about.abilities'), inline: false },
           { name: t(g, 'info.uptime'), value: formatDuration(client.uptime), inline: true },
           { name: t(g, 'info.ping'), value: `${client.ws.ping}ms`, inline: true },
           { name: t(g, 'info.servers'), value: String(client.guilds.cache.size), inline: true },

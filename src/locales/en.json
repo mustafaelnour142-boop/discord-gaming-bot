@@ -37,7 +37,7 @@
   },
   "help": {
     "title": "📖 Bot commands",
-    "intro": "I have **{count}** slash commands. Pick a category below.",
+    "intro": "I'm an all-in-one gaming bot for Fortnite, eFootball, EA FC, GTA, skate. and Free Fire servers. I have **{count}** slash commands. Pick a category below.",
     "placeholder": "Choose a category…",
     "categories": {
       "general": "General",
@@ -47,7 +47,8 @@
       "economy": "Economy & shop",
       "community": "Community",
       "fun": "Fun"
-    }
+    },
+    "gamesTitle": "🎮 Supported games"
   },
   "welcome": {
     "title": "👋 Welcome to {server}!",
@@ -56,5 +57,47 @@
   },
   "leave": {
     "message": "👋 **{username}** left the server. We are now **{count}** members."
+  },
+  "fun": {
+    "joke": "Joke",
+    "challenge": "Challenge of the day",
+    "drop": "Where do we drop?",
+    "formation": "Your formation",
+    "team": "Your team",
+    "mission": "Your next mission",
+    "trick": "Your next trick",
+    "coin": "🪙 Result: **{side}**",
+    "heads": "Heads 👑",
+    "tails": "Tails ✍️",
+    "rated": "🎮 {user}'s level: **{n}/100**",
+    "skinUnavailable": "Couldn't fetch an image right now, try later.",
+    "teamsTitle": "⚔️ Team split",
+    "teamN": "Team {n}"
+  },
+  "about": {
+    "botDescription": "🎮 All-in-one gaming bot supporting: {games}",
+    "designerTitle": "👨‍💻 Designer",
+    "designerValue": "**{name}** — [GitHub]({github})",
+    "abilitiesTitle": "⚡ What I can do",
+    "abilities": "• Game & rank roles + account linking\n• Looking-for-group (LFG) and squads\n• Automatic news & updates for every game\n• Tournaments, clans, match records and challenges\n• XP levels, economy, shop and VIP\n• Moderation, automod, tickets and logs\n• Fun: jokes, challenges, drop spots, formations, tricks\n• Web dashboard that works on mobile"
+  },
+  "games": {
+    "listTitle": "🎮 Supported games ({count})",
+    "listDesc": "Every game gets a role, LFG, account linking, automatic news and fun commands. Use `/games info` for details.",
+    "publisher": "🏢 Publisher",
+    "platforms": "🕹️ Platforms",
+    "account": "🔗 Account to link",
+    "modes": "🎮 Modes",
+    "ranks": "🏅 Ranks",
+    "features": "✨ Bot features",
+    "feat": {
+      "roles": "🎭 Game role + rank roles",
+      "lfg": "🔎 Looking for group (/lfg) and squads",
+      "link": "🔗 Account linking (/link)",
+      "matches": "⚔️ Matches, tournaments and clans",
+      "fun": "🎉 Jokes and challenges (/fun)",
+      "news": "📰 Automatic news (/news)",
+      "stats": "📊 Live stats (/stats fortnite)"
+    }
   }
 }

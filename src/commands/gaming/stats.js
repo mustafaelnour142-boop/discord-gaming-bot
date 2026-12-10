@@ -12,7 +12,7 @@ const { num } = require('../../utils/helpers');
 
 /** Player stats (feature 24) + server-wide stats (feature 45). */
 module.exports = {
-  data: new SlashCommandBuilder().setName('stats').setDescription('الإحصائيات: لاعب، فورت نايت، أو السيرفر')
+  data: new SlashCommandBuilder().setName('stats').setDescription('الإحصائيات: لاعب، السيرفر، أو فورت نايت (API)')
     .addSubcommand((s) => s.setName('fortnite').setDescription('إحصائيات فورت نايت (Fortnite API)')
       .addStringOption((o) => o.setName('name').setDescription('اسم Epic (فارغ = حسابك المربوط)'))
       .addUserOption((o) => o.setName('user').setDescription('أو عضو ربط حسابه'))

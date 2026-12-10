@@ -157,8 +157,32 @@ test('backup export/import round-trip is guild-scoped', () => {
   assert.throws(() => repo.backup.importGuild('another', data), /GUILD_MISMATCH/);
 });
 
-test('game registry exposes both games and choices', () => {
-  assert.deepStrictEqual(games.list().map((g) => g.id), ['fortnite', 'efootball']);
-  assert.strictEqual(games.choices().length, 2);
-  for (const g of games.list()) { assert.ok(g.modes.length && g.ranks.length && g.news); }
+test('game registry exposes all games and choices', () => {
+  assert.deepStrictEqual(games.list().map((g) => g.id), ['fortnite', 'efootball', 'fc', 'gta', 'skate', 'freefire']);
+  assert.strictEqual(games.choices().length, 6);
+  assert.ok(games.choices().length <= 25);
+  for (const g of games.list()) {
+    assert.ok(g.modes.length && g.ranks.length <= 25 && g.ranks.length && g.news && g.info?.about?.ar && g.accountLabel.ar, g.id);
+    assert.ok(g.news.type === 'fortnite-api' || /^https:\/\//.test(g.news.rss), `${g.id} news source`);
+  }
+  assert.deepStrictEqual(games.choicesWith('pois').map((c) => c.value), ['fortnite', 'freefire']);
+  assert.deepStrictEqual(games.choicesWith('formations').map((c) => c.value), ['efootball', 'fc']);
+});
+
+test('every game has fun content and default news toggle', () => {
+  const fun = require('../src/data/fun');
+  const defaults = require('../src/config/defaults');
+  for (const g of games.list()) {
+    assert.ok(fun.jokes[g.id]?.length >= 3, `jokes ${g.id}`);
+    assert.ok(fun.challenges[g.id]?.length >= 3, `challenges ${g.id}`);
+    assert.strictEqual(defaults.news.games[g.id], true);
+  }
+});
+
+test('game roles panel fits Discord component limits', () => {
+  const panel = require('../src/systems/gameRoles').panel(null);
+  assert.ok(panel.components.length <= 5);
+  const ids = panel.components.slice(1).flatMap((r) => r.toJSON().components.map((c) => c.custom_id));
+  for (const g of games.list()) assert.ok(ids.includes(`groles:rank:${g.id}`), `rank button ${g.id}`);
+  for (const r of panel.components) assert.ok(r.toJSON().components.length <= 5);
 });

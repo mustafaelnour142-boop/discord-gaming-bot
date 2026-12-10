@@ -367,7 +367,7 @@
 
   P.news = () => card('📰 الأخبار والتحديثات التلقائية', F('toggle', 'news.enabled', 'تفعيل النشر التلقائي') + F('channel', 'channels.news', 'قناة الأخبار') + F('channel', 'channels.updates', 'قناة التحديثات (نسخ اللعبة)', { help: 'فارغ = قناة الأخبار' }) + F('role', 'news.pingRole', 'منشن رتبة عند النشر')
     + S.meta.games.map((g) => F('toggle', `news.games.${g.id}`, `${g.emoji} أخبار ${g.name}`)).join(''))
-    + `<div class="notice" style="margin-top:16px">🪂 فورت نايت: أخبار ونسخ التحديث عبر fortnite-api.com${S.meta.fortniteStats ? ' • إحصائيات اللاعبين مفعّلة ✅' : ''}<br>⚽ eFootball: أخبار عبر RSS. يمكنك فحص المصادر يدوياً بـ <code>/news check</code>.</div>`;
+    + `<div class="notice" style="margin-top:16px">🪂 فورت نايت: أخبار ونسخ التحديث عبر fortnite-api.com${S.meta.fortniteStats ? ' • إحصائيات اللاعبين مفعّلة ✅' : ''}<br>⚽ eFootball • 🥅 EA FC • 🚗 GTA • 🛹 skate. • 🔥 Free Fire: أخبار عبر RSS. يمكنك فحص المصادر يدوياً بـ <code>/news check</code>.</div>`;
 
   P.activities = async () => {
     const a = await api(`/api/guilds/${S.gid}/activities`);
@@ -417,7 +417,7 @@
     const notConf = !S.me?.loginConfigured;
     const next = encodeURIComponent(`/${location.hash || ''}`);
     root.innerHTML = `<div class="hero"><div class="hero-emoji" style="font-size:4rem">🎮</div><h1>لوحة تحكم <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">بوت الألعاب</span></h1>
-      <p>تحكم في كل أنظمة البوت لسيرفرك — فورت نايت و eFootball — من أي جهاز، حتى من جوالك.</p>
+      <p>تحكم في كل أنظمة البوت لسيرفرك — فورت نايت، eFootball، EA FC، GTA، سكيت وفري فاير — من أي جهاز، حتى من جوالك.</p>
       ${notConf ? '<div class="card" style="max-width:520px;margin:0 auto"><h3>🔐 تسجيل الدخول غير مُعدّ بعد</h3><p class="muted">يحتاج المالك إلى إضافة Client Secret للتطبيق. <a href="/login-not-configured">التفاصيل</a></p></div>'
         : `<a class="btn btn-discord" href="/auth/login?next=${next}">تسجيل الدخول عبر ديسكورد</a><p class="small dim" style="margin-top:14px">نطلب فقط: اسمك وقائمة سيرفراتك (identify, guilds)</p>`}
       ${/login=cancelled/.test(location.hash) ? '<p class="small" style="color:#fca5a5">تم إلغاء تسجيل الدخول.</p>' : ''}</div>
