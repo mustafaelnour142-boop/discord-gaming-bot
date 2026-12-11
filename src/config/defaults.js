@@ -28,6 +28,7 @@ module.exports = {
   economy: { enabled: true },
   streams: { enabled: true, pingRole: null },
   efootball: { enabled: true, leaderboardChannel: null, reviewChannel: null, leaderboardMessage: null, kingRole: null, kingUser: null, staffRole: null },
+  kalja: { channelId: null }, // دفتر كلجات channel
   news: { enabled: true, games: Object.fromEntries(gameRegistry.list().map((g) => [g.id, true])), pingRole: null },
   tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },
   tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },

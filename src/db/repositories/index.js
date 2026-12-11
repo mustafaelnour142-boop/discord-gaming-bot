@@ -14,6 +14,7 @@ module.exports = {
   tournaments: require('./tournaments'),
   streams: require('./streams'),
   efootball: require('./efootball'),
+  kaljat: require('./kaljat'),
   ...require('./social'),
   backup: require('./backup'),
   dashboard: require('./dashboard'),
