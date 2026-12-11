@@ -15,7 +15,8 @@ const xpCooldown = new Map();
 module.exports = {
   name: Events.MessageCreate,
   async execute(client, message) {
-    if (!message.guild || message.author.bot || message.system) return;
+    if (!message.guild) { await require('../systems/socials').onDirectMessage(client, message); return; } // DM auto-reply with social links
+    if (message.author.bot || message.system) return;
     if (await automod.check(message)) return; // feature 13
     const g = message.guild.id;
     members.touchActivity(g, message.author.id, { messages: 1 }); // feature 29/45

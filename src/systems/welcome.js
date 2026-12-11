@@ -45,7 +45,7 @@ async function onJoin(member) {
     }
     await channel.send({ content: `<@${member.id}>`, embeds: [e], files }).catch((x) => logger.debug(x.message));
   }
-  if (s.welcome.dm) await member.send({ embeds: [embeds.base(g).setDescription(t(g, 'welcome.dm', vars(member)))] }).catch(() => {});
+  if (s.welcome.dm) await member.send(require('./socials').welcomeDmPayload(g, t(g, 'welcome.dm', vars(member)))).catch(() => {});
 }
 
 async function onLeave(member) {

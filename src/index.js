@@ -19,6 +19,7 @@ const BASE_INTENTS = [
   GatewayIntentBits.GuildModeration,
   GatewayIntentBits.GuildMessageReactions,
   GatewayIntentBits.GuildInvites,
+  GatewayIntentBits.DirectMessages, // DM auto-reply with social links (not privileged)
 ];
 // Application flags (Developer Portal toggles) → privileged intents
 const APP_FLAGS = {
