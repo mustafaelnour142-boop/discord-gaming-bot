@@ -1,5 +1,5 @@
 'use strict';
-const { SlashCommandBuilder, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, SlashCommandSubcommandGroupBuilder, ChannelType } = require('discord.js');
 const fn = require('../../systems/fnvote');
 const reply = require('../../utils/reply');
 const embeds = require('../../utils/embeds');
@@ -9,6 +9,7 @@ const { UserError } = require('../../utils/errors');
 const VOTE_CHOICES = [{ name: '🎯 Best Aim', value: 'aim' }, { name: '⚡ Best Edit', value: 'edit' }];
 const ALL_CHOICES = [{ name: '🏆 All', value: 'all' }, ...VOTE_CHOICES];
 const STAFF_SUBS = new Set(['setup', 'reset']);
+const STAFF_PLAYER_SUBS = new Set(['add', 'remove']);
 
 /** Fortnite server voting: 🎯 Best Aim and ⚡ Best Edit, live leaderboard + champion roles. */
 module.exports = {
@@ -24,21 +25,36 @@ module.exports = {
       .addChannelOption((o) => o.setName('channel').setDescription('قناة لوحة المتصدرين').setRequired(true).addChannelTypes(ChannelType.GuildText))
       .addRoleOption((o) => o.setName('aim_role').setDescription('رتبة أفضل أيم (فارغ = إنشاء 🎯 Fortnite Best Aim)'))
       .addRoleOption((o) => o.setName('edit_role').setDescription('رتبة أفضل إيديت (فارغ = إنشاء ⚡ Fortnite Best Edit)')))
+    .addSubcommandGroup(new SlashCommandSubcommandGroupBuilder().setName('player').setDescription('قائمة اللاعبين في لوحة التصويت')
+      .addSubcommand((s) => s.setName('add').setDescription('أضف لاعب للوحة التصويت (للإدارة)')
+        .addUserOption((o) => o.setName('user').setDescription('اللاعب').setRequired(true)))
+      .addSubcommand((s) => s.setName('remove').setDescription('شيل لاعب من لوحة التصويت (للإدارة)')
+        .addUserOption((o) => o.setName('user').setDescription('اللاعب').setRequired(true)))
+      .addSubcommand((s) => s.setName('list').setDescription('اللاعبين اللي في لوحة التصويت')))
     .addSubcommand((s) => s.setName('reset').setDescription('صفّر الأصوات لجولة جديدة (للإدارة)')
       .addStringOption((o) => o.setName('category').setDescription('الفئة (الافتراضي: الكل)').addChoices(...ALL_CHOICES))),
   cooldown: 5,
   async execute(interaction) {
     const g = interaction.guildId;
     const sub = interaction.options.getSubcommand();
+    if (interaction.options.getSubcommandGroup?.() === 'player') {
+      if (STAFF_PLAYER_SUBS.has(sub) && !fn.isStaff(interaction.member)) throw new UserError('fnvote.staffOnly');
+      if (sub === 'list') return reply.embed(interaction, fn.playersEmbed(g, interaction.guild), true, { allowedMentions: { parse: [] } });
+      await interaction.deferReply({ flags: reply.Ephemeral });
+      const user = interaction.options.getUser('user');
+      if (sub === 'add') {
+        const res = await fn.addPlayer(interaction.guild, user, interaction.user.id);
+        return interaction.editReply({ embeds: [embeds.success(g, t(g, 'fnvote.playerAdded', { player: `<@${user.id}>`, n: res.count }))], allowedMentions: { parse: [] } });
+      }
+      const res = await fn.removePlayer(interaction.guild, user);
+      return interaction.editReply({ embeds: [embeds.success(g, t(g, res.viaRole ? 'fnvote.playerExcluded' : 'fnvote.playerRemoved', { player: `<@${user.id}>`, n: res.count, votes: res.votesRemoved }))], allowedMentions: { parse: [] } });
+    }
     if (STAFF_SUBS.has(sub) && !fn.isStaff(interaction.member)) throw new UserError('fnvote.staffOnly');
 
     if (sub === 'vote') {
       await interaction.deferReply({ flags: reply.Ephemeral });
       const res = await fn.vote(interaction, { category: interaction.options.getString('category'), user: interaction.options.getUser('player') });
-      const cat = fn.CATEGORIES[res.category];
-      const vars = { emoji: cat.emoji, category: t(g, `fnvote.${res.category}Name`), player: `<@${res.target}>`, previous: res.previous ? `<@${res.previous}>` : '', votes: res.votes, rank: res.rank };
-      const key = res.same ? 'fnvote.votedSame' : (res.changed ? 'fnvote.votedChanged' : 'fnvote.voted');
-      return interaction.editReply({ embeds: [embeds.success(g, t(g, key, vars))] });
+      return interaction.editReply({ embeds: [fn.voteEmbed(g, res)] });
     }
     if (sub === 'top') {
       const ids = fn.categoriesOf(interaction.options.getString('category'));

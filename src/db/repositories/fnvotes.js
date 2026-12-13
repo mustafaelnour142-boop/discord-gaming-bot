@@ -26,6 +26,13 @@ module.exports = {
   reset: (g, category = null) => (category
     ? run('DELETE FROM fortnite_votes WHERE guild_id = ? AND category = ?', g, category).changes
     : run('DELETE FROM fortnite_votes WHERE guild_id = ?', g).changes),
+  /** Staff candidate overrides: [{ user_id, mode: 'include' | 'exclude' }]. */
+  players: (g) => all('SELECT user_id, mode FROM fortnite_players WHERE guild_id = ? ORDER BY added_at ASC, user_id ASC', g),
+  player: (g, u) => one('SELECT user_id, mode, added_by, added_at FROM fortnite_players WHERE guild_id = ? AND user_id = ?', g, u),
+  setPlayer: (g, u, mode, by = null) => run('INSERT INTO fortnite_players (guild_id, user_id, mode, added_by, added_at) VALUES (?,?,?,?,?) ON CONFLICT(guild_id, user_id) DO UPDATE SET mode = excluded.mode, added_by = excluded.added_by, added_at = excluded.added_at', g, u, mode, by, now()).changes,
+  deletePlayer: (g, u) => run('DELETE FROM fortnite_players WHERE guild_id = ? AND user_id = ?', g, u).changes,
+  /** Drop only the votes RECEIVED by a member (used when staff remove them from the candidate list). */
+  purgeTarget: (g, u) => run('DELETE FROM fortnite_votes WHERE guild_id = ? AND target_id = ?', g, u).changes,
   /** Remove every vote cast by or for a member (when they leave). */
-  purgeUser: (g, userId) => run('DELETE FROM fortnite_votes WHERE guild_id = ? AND (voter_id = ? OR target_id = ?)', g, userId, userId).changes,
+  purgeUser: (g, userId) => run('DELETE FROM fortnite_votes WHERE guild_id = ? AND (voter_id = ? OR target_id = ?)', g, userId, userId).changes + run('DELETE FROM fortnite_players WHERE guild_id = ? AND user_id = ?', g, userId).changes,
 };

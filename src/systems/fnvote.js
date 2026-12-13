@@ -121,29 +121,114 @@ async function syncChampion(guild, categoryId) {
   return result;
 }
 
-// ---------- Persistent leaderboard ----------
-/** Edit (or create + pin) the persistent leaderboard message. Never throws. */
-async function refreshLeaderboard(guild) {
+// ---------- Voting panel (no typing: one button per player) ----------
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags } = require('discord.js');
+const BUTTON_MAX = 25; // 5 rows x 5 buttons
+const SELECT_SIZE = 25; // options per select menu
+const PANEL_MAX = SELECT_SIZE * 5; // 5 select menus per message
+const MSG_KEY = { aim: 'messageId', edit: 'editMessageId' };
+
+/**
+ * Candidates for the panel: members with the Fortnite game role (unless settings.fnvote.useGameRole is false) plus the staff-managed
+ * "include" list, minus the "exclude" list. Bots and people who left are never candidates. Sorted by display name.
+ * Returns [{ id, name }].
+ */
+function candidates(guild) {
+  const s = settings.get(guild.id);
+  const found = new Map();
+  const put = (m) => { if (m && !m.user?.bot) found.set(m.id, m.displayName || m.user?.username || m.id); };
+  const roleId = s.gameRoles?.fortnite;
+  if (s.fnvote.useGameRole !== false && roleId) { const role = guild.roles.cache.get(roleId); if (role?.members) for (const m of role.members.values()) put(m); }
+  for (const row of repo.players(guild.id)) {
+    if (row.mode === 'exclude') { found.delete(row.user_id); continue; }
+    put(guild.members.cache.get(row.user_id));
+  }
+  return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar') || a.id.localeCompare(b.id));
+}
+
+const clip = (str, n) => (str.length > n ? str.slice(0, n - 1) + '…' : str);
+
+/** Pure: the component rows for one category. ≤ 25 players → buttons; more → select menus of 25 (max 125 players). */
+function panelComponents(cat, players, votesById, championId) {
+  if (!players.length) return [];
+  if (players.length <= BUTTON_MAX) {
+    const rows = [];
+    for (let i = 0; i < players.length; i += 5) {
+      rows.push(new ActionRowBuilder().addComponents(players.slice(i, i + 5).map((p) => {
+        const n = votesById.get(p.id) || 0;
+        return new ButtonBuilder().setCustomId(`fnv:v:${cat.id}:${p.id}`).setEmoji(cat.emoji).setLabel(clip(n ? `${p.name} • ${n}` : p.name, 80))
+          .setStyle(championId === p.id ? ButtonStyle.Success : ButtonStyle.Secondary);
+      })));
+    }
+    return rows;
+  }
+  const rows = [];
+  const shown = players.slice(0, PANEL_MAX);
+  for (let i = 0; i < shown.length; i += SELECT_SIZE) {
+    const part = shown.slice(i, i + SELECT_SIZE);
+    rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`fnv:sel:${cat.id}:${i / SELECT_SIZE}`)
+      .setPlaceholder(clip(`${cat.emoji} ${part[0].name} … ${part[part.length - 1].name}`, 150))
+      .addOptions(part.map((p) => { const n = votesById.get(p.id) || 0; return { label: clip(p.name, 100), value: p.id, description: `${n}`, emoji: cat.emoji }; }))));
+  }
+  return rows;
+}
+
+/** The panel embed of one category: how to vote + live top 5. */
+function panelEmbed(g, cat, rows, playersCount) {
+  const field = categoryField(g, cat, rows, 5);
+  const e = embeds.base(g).setColor(cat.color).setTitle(t(g, `fnvote.panel${cat.id === 'aim' ? 'Aim' : 'Edit'}Title`))
+    .setDescription(playersCount ? t(g, 'fnvote.panelHow') : t(g, 'fnvote.panelEmpty'))
+    .addFields({ name: t(g, 'fnvote.panelTop'), value: field.value, inline: false });
+  if (playersCount > PANEL_MAX) e.addFields({ name: '\u200b', value: t(g, 'fnvote.panelMore', { max: PANEL_MAX }) });
+  e.setFooter({ text: t(g, 'fnvote.panelFooter', { total: repo.total(g, cat.id), players: playersCount }) });
+  return e;
+}
+
+/** Post/edit the panel messages once. Never throws. Returns [aimMessage, editMessage] (null where unavailable). */
+async function renderPanel(guild) {
   try {
     const s = settings.get(guild.id).fnvote;
     const channel = s.channelId && (guild.channels.cache.get(s.channelId) || await guild.channels.fetch(s.channelId).catch(() => null));
-    if (!channel?.isTextBased()) return null;
-    const payload = { embeds: [leaderboardEmbed(guild.id, { persistent: true })], allowedMentions: { parse: [] } };
-    const old = s.messageId && await channel.messages.fetch(s.messageId).catch(() => null);
-    if (old && old.editable !== false) return await old.edit(payload);
-    const msg = await channel.send(payload);
-    settings.set(guild.id, 'fnvote.messageId', msg.id);
-    await msg.pin?.().catch((e) => logger.warn('[fnvote] pin', e.message));
-    return msg;
-  } catch (e) { logger.warn('[fnvote] refreshLeaderboard', e.message); return null; }
+    if (!channel?.isTextBased()) return [null, null];
+    const players = candidates(guild);
+    const out = [];
+    for (const id of IDS) {
+      const cat = CATEGORIES[id];
+      const rows = rowsFor(guild.id, id);
+      const votes = new Map(rows.map((r) => [r.target_id, r.votes]));
+      const payload = { embeds: [panelEmbed(guild.id, cat, rows, players.length)], components: panelComponents(cat, players, votes, championOf(rows)), allowedMentions: { parse: [] } };
+      const key = MSG_KEY[id];
+      const old = settings.get(guild.id).fnvote[key] && await channel.messages.fetch(settings.get(guild.id).fnvote[key]).catch(() => null);
+      if (old && old.editable !== false) { out.push(await old.edit(payload)); continue; }
+      const msg = await channel.send(payload);
+      settings.set(guild.id, `fnvote.${key}`, msg.id);
+      await msg.pin?.().catch((e) => logger.warn('[fnvote] pin', e.message));
+      out.push(msg);
+    }
+    return out;
+  } catch (e) { logger.warn('[fnvote] refreshPanel', e.message); return [null, null]; }
 }
 
-/** Refresh champions + the live board after any change. */
+const inflight = new Map();
+/** Refresh the panel. Overlapping calls are coalesced: a call during a refresh triggers exactly one more render afterwards. Never throws. */
+function refreshPanel(guild) {
+  const cur = inflight.get(guild.id);
+  if (cur) { cur.dirty = true; return cur.promise; }
+  const state = { dirty: false, promise: null };
+  state.promise = (async () => {
+    try { let result; do { state.dirty = false; result = await renderPanel(guild); } while (state.dirty); return result; } finally { inflight.delete(guild.id); }
+  })();
+  inflight.set(guild.id, state);
+  return state.promise;
+}
+const refreshLeaderboard = refreshPanel; // backwards-compatible name
+
+/** Refresh champions + the live panel after any change. */
 async function afterChange(guild) {
   const champions = {};
   for (const id of IDS) champions[id] = await syncChampion(guild, id);
-  const message = await refreshLeaderboard(guild);
-  return { champions, message };
+  const messages = await refreshPanel(guild);
+  return { champions, message: messages[0], messages };
 }
 
 // ---------- Voting ----------
@@ -187,9 +272,12 @@ async function setup(guild, channel, { aimRole = null, editRole = null } = {}) {
     } else roles[cat.id] = await ensureRole(guild, cat);
   }
   const prev = settings.get(g).fnvote;
-  if (prev.channelId !== channel.id) settings.set(g, 'fnvote.messageId', null); // new channel → new board message
+  if (prev.channelId !== channel.id) for (const key of Object.values(MSG_KEY)) settings.set(g, `fnvote.${key}`, null); // new channel → new panel messages
   settings.set(g, 'fnvote.channelId', channel.id);
-  if (settings.get(g).fnvote.messageId && !(await channel.messages.fetch(settings.get(g).fnvote.messageId).catch(() => null))) settings.set(g, 'fnvote.messageId', null);
+  for (const key of Object.values(MSG_KEY)) { // an existing message (e.g. the old pinned leaderboard) is edited into the panel; a deleted one is re-posted
+    const id = settings.get(g).fnvote[key];
+    if (id && !(await channel.messages.fetch(id).catch(() => null))) settings.set(g, `fnvote.${key}`, null);
+  }
   const { champions, message } = await afterChange(guild);
   return { roles, champions, message };
 }
@@ -203,14 +291,91 @@ async function reset(guild, category) {
   return { deleted, categories: ids, ...res };
 }
 
-/** A member left: drop their votes (cast and received) and refresh. */
+/** A member left: drop their votes (cast and received) and candidate override, then refresh champions + panel. */
 async function onMemberLeave(member) {
   const g = member.guild.id;
-  if (!repo.purgeUser(g, member.id)) return;
-  await afterChange(member.guild);
+  const purged = repo.purgeUser(g, member.id);
+  if (purged) await afterChange(member.guild);
+  else if (settings.get(g).fnvote.channelId) await refreshPanel(member.guild);
+}
+
+/** Role / nickname changes that alter the candidate list or a button label → refresh the panel. Never throws. */
+async function onMemberUpdate(oldMember, newMember) {
+  try {
+    const guild = newMember.guild; const s = settings.get(guild.id);
+    if (!s.fnvote.channelId || newMember.user?.bot) return false;
+    const roleId = s.gameRoles?.fortnite;
+    const roleChanged = Boolean(roleId) && oldMember.roles.cache.has(roleId) !== newMember.roles.cache.has(roleId);
+    const nameChanged = oldMember.nickname !== newMember.nickname && candidates(guild).some((p) => p.id === newMember.id);
+    if (!roleChanged && !nameChanged) return false;
+    await refreshPanel(guild);
+    return true;
+  } catch (e) { logger.warn('[fnvote] onMemberUpdate', e.message); return false; }
+}
+
+/** The ephemeral confirmation embed for a cast vote (shared by /fnvote vote and the panel). */
+function voteEmbed(g, res) {
+  const cat = CATEGORIES[res.category];
+  const vars = { emoji: cat.emoji, category: t(g, `fnvote.${res.category}Name`), player: `<@${res.target}>`, previous: res.previous ? `<@${res.previous}>` : '', votes: res.votes, rank: res.rank };
+  return embeds.success(g, t(g, res.same ? 'fnvote.votedSame' : (res.changed ? 'fnvote.votedChanged' : 'fnvote.voted'), vars));
+}
+
+// ---------- Candidate list (staff) ----------
+/** Staff: make a member a candidate (also undoes an earlier removal of a game-role holder). */
+async function addPlayer(guild, user, by) {
+  const { UserError } = require('../utils/errors');
+  if (!user) throw new UserError('fnvote.noPlayer');
+  if (user.bot) throw new UserError('fnvote.botTarget');
+  const member = guild.members.cache.get(user.id) || await guild.members.fetch(user.id).catch(() => null);
+  if (!member) throw new UserError('fnvote.notMember');
+  if (candidates(guild).some((p) => p.id === user.id)) throw new UserError('fnvote.alreadyPlayer', { player: `<@${user.id}>` });
+  repo.setPlayer(guild.id, user.id, 'include', by);
+  await refreshPanel(guild);
+  return { count: candidates(guild).length };
+}
+
+/** Staff: take a member off the panel (their received votes are deleted). Game-role holders are put on the exclude list instead. */
+async function removePlayer(guild, user) {
+  const { UserError } = require('../utils/errors');
+  if (!user) throw new UserError('fnvote.noPlayer');
+  if (!candidates(guild).some((p) => p.id === user.id)) throw new UserError('fnvote.notPlayer', { player: `<@${user.id}>` });
+  const roleId = settings.get(guild.id).gameRoles?.fortnite;
+  const member = guild.members.cache.get(user.id);
+  const viaRole = settings.get(guild.id).fnvote.useGameRole !== false && Boolean(roleId) && Boolean(member?.roles.cache.has(roleId));
+  if (viaRole) repo.setPlayer(guild.id, user.id, 'exclude', null); else repo.deletePlayer(guild.id, user.id);
+  const votesRemoved = repo.purgeTarget(guild.id, user.id);
+  await afterChange(guild);
+  return { viaRole, votesRemoved, count: candidates(guild).length };
+}
+
+function playersEmbed(g, guild) {
+  const list = candidates(guild);
+  const manual = new Set(repo.players(g).filter((r) => r.mode === 'include').map((r) => r.user_id));
+  const lines = list.slice(0, 60).map((p) => `• <@${p.id}>${manual.has(p.id) ? ' ✋' : ''}`);
+  return embeds.base(g).setColor(games.get('fortnite').color).setTitle(t(g, 'fnvote.playersTitle', { n: list.length }))
+    .setDescription(lines.length ? lines.join('\n') + (list.length > 60 ? `\n… +${list.length - 60}` : '') : t(g, 'fnvote.panelEmpty'))
+    .setFooter({ text: t(g, 'fnvote.playersFooter') });
+}
+
+// ---------- Panel clicks ----------
+/** Buttons `fnv:v:<category>:<userId>` and select menus `fnv:sel:<category>:<n>`. Ids carry all data, so the panel survives restarts. */
+async function handleComponent(interaction, { action, args }) {
+  const { UserError, safeReply } = require('../utils/errors');
+  const g = interaction.guildId;
+  const category = args[0];
+  const targetId = action === 'sel' ? interaction.values?.[0] : args[1];
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  if (!CATEGORIES[category] || !targetId) throw new UserError('fnvote.badCategory');
+  const guild = interaction.guild;
+  if (!candidates(guild).some((p) => p.id === targetId)) { refreshPanel(guild); throw new UserError('fnvote.notCandidate'); }
+  const member = guild.members.cache.get(targetId) || await guild.members.fetch(targetId).catch(() => null);
+  if (!member) throw new UserError('fnvote.notMember');
+  const res = await vote(interaction, { category, user: member.user });
+  await safeReply(interaction, { embeds: [voteEmbed(g, res)] });
 }
 
 module.exports = {
+  customIdPrefix: 'fnv', handleComponent, candidates, panelComponents, panelEmbed, renderPanel, refreshPanel, onMemberUpdate, voteEmbed, addPlayer, removePlayer, playersEmbed, BUTTON_MAX, PANEL_MAX,
   CATEGORIES, IDS, isStaff, categoriesOf, positionOf, championOf, leaderboardEmbed, statusEmbed,
   ensureRole, syncChampion, refreshLeaderboard, afterChange, vote, setup, reset, onMemberLeave,
 };

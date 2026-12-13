@@ -291,7 +291,22 @@
     "botCantPost": "I cannot post in {channel}. Make sure I can view it and send messages and embeds.",
     "staffOnly": "This command is for staff only (Manage Server or Administrator).",
     "setupDone": "Fortnite voting is set up ✅\nLive board in {channel} (pinned)\nRoles: {aim} • {edit}",
-    "resetDone": "Votes reset for a new round ✅ (**{n}** votes deleted) and the champion roles were removed."
+    "resetDone": "Votes reset for a new round ✅ (**{n}** votes deleted) and the champion roles were removed.",
+    "panelAimTitle": "🎯 Best Aim — vote with one click",
+    "panelEditTitle": "⚡ Best Edit — vote with one click",
+    "panelHow": "Click the name of the player you think is the best 👇 One vote per category; click another player to change it. You cannot vote for yourself. The leader (by at least one vote) gets the champion role 👑.",
+    "panelEmpty": "No players on the panel yet. Get the 🎮│Fortnite role or ask staff to add you.",
+    "panelTop": "🏆 Current ranking (top 5)",
+    "panelMore": "The panel shows the first {max} players only. Use `/fnvote vote` for the others.",
+    "panelFooter": "Total votes: {total} • Players: {players}",
+    "notCandidate": "That player is not on the panel anymore. I refreshed it, please try again 🔄",
+    "alreadyPlayer": "{player} is already on the panel 👍",
+    "notPlayer": "{player} is not on the panel.",
+    "playerAdded": "Added {player} to the voting panel ✅ (players now: **{n}**)",
+    "playerRemoved": "Removed {player} from the voting panel ✅ and deleted their votes ({votes}). Players now: **{n}**",
+    "playerExcluded": "Excluded {player} from the panel ✅ (they have the Fortnite role, so this is stored as an exception) and deleted their votes ({votes}). Players now: **{n}**",
+    "playersTitle": "🪂 Voting panel players ({n})",
+    "playersFooter": "✋ = added manually • the rest have the Fortnite role"
   },
   "birthday": {
     "months": {

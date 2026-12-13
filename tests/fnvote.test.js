@@ -21,18 +21,26 @@ function world() {
   guild.members.me = { id: '0', permissions: { has: () => true }, roles: { highest: { position: 50 } } };
   const board = M.makeChannel(guild, 'fortnite'); const chat = M.makeChannel(guild, 'general');
   board.permissionsFor = () => ({ has: () => true });
-  const posted = []; const edits = []; let pinned = 0;
-  const boardMsg = M.makeMessage(board); boardMsg.editable = true;
-  boardMsg.edit = async (p) => { edits.push(p); return boardMsg; }; boardMsg.pin = async () => { pinned++; };
-  board.send = async (p) => { posted.push(p); return boardMsg; };
-  board.messages = { fetch: async (id) => (id === boardMsg.id ? boardMsg : null) };
+  const posted = []; const edits = []; const msgs = new Map(); let pinned = 0;
+  board.send = async (p) => {
+    const m = M.makeMessage(board); m.editable = true; m.payload = p; msgs.set(m.id, m); posted.push(p);
+    m.edit = async (np) => { edits.push(np); m.payload = np; return m; }; m.pin = async () => { pinned++; };
+    return m;
+  };
+  board.messages = { fetch: async (id) => msgs.get(id) || null };
   const client = M.makeClient(new Collection());
   const member = (id, name, flags = []) => { const u = M.makeUser(id, name); const m = M.makeMember(guild, u); m.permissions = perms(...flags); return m; };
-  return { guild, board, chat, posted, edits, boardMsg, pins: () => pinned, client, member };
+  const fortniteRole = M.makeRole(guild, '🎮│Fortnite');
+  settings.set(guild.id, 'gameRoles.fortnite', fortniteRole.id);
+  /** A member that is a panel candidate through the Fortnite game role. */
+  const player = (id, name) => { const m = member(id, name); m.roles.cache.set(fortniteRole.id, fortniteRole); fortniteRole.members.set(id, m); return m; };
+  const panel = (key = 'messageId') => msgs.get(settings.get(guild.id).fnvote[key]);
+  return { guild, board, chat, posted, edits, msgs, pins: () => pinned, client, member, player, fortniteRole, panel };
 }
 
-function run(w, member, sub, values = {}) {
-  const i = M.makeInteraction({ client: w.client, guild: w.guild, member, channel: w.chat, commandName: 'fnvote', options: M.makeOptions({ sub, values }) });
+const fieldsText = (m) => m.payload.embeds[0].data.fields.map((f) => f.value).join('\n');
+function run(w, member, sub, values = {}, group = null) {
+  const i = M.makeInteraction({ client: w.client, guild: w.guild, member, channel: w.chat, commandName: 'fnvote', options: M.makeOptions({ sub, group, values }) });
   return { i, exec: () => cmd.execute(i) };
 }
 const text = (i) => i.replies.map((r) => (r.embeds || []).map((e) => `${e.data.title || ''} ${e.data.description || ''} ${(e.data.fields || []).map((f) => `${f.name} ${f.value}`).join(' ')}`).join(' ')).join(' ');
@@ -42,7 +50,8 @@ test('/fnvote is loaded with the five subcommands and the two category choices',
   const c = loadCommands().get('fnvote');
   assert.ok(c);
   const json = c.data.toJSON();
-  assert.deepStrictEqual(json.options.map((o) => o.name), ['vote', 'top', 'status', 'setup', 'reset']);
+  assert.deepStrictEqual(json.options.map((o) => o.name), ['vote', 'top', 'status', 'setup', 'player', 'reset']);
+  assert.deepStrictEqual(json.options.find((o) => o.name === 'player').options.map((o) => o.name), ['add', 'remove', 'list']);
   const voteOpts = json.options[0].options;
   assert.deepStrictEqual(voteOpts.map((o) => o.name), ['category', 'player']);
   assert.deepStrictEqual(voteOpts[0].choices.map((x) => x.value), ['aim', 'edit']);
@@ -178,15 +187,15 @@ test('setup: staff only, creates the two champion roles, posts + pins the board,
   const admin = w.member('11', 'admin', [PermissionFlagsBits.ManageGuild]);
   const r = run(w, admin, 'setup', { channel: w.board }); await r.exec();
   const s = settings.get(g).fnvote;
-  assert.strictEqual(s.channelId, w.board.id); assert.strictEqual(s.messageId, w.boardMsg.id);
+  assert.strictEqual(s.channelId, w.board.id); assert.ok(s.messageId && s.editMessageId && s.messageId !== s.editMessageId);
   assert.strictEqual(w.guild.roles.cache.get(s.aimRoleId).name, '🎯 Fortnite Best Aim');
   assert.strictEqual(w.guild.roles.cache.get(s.editRoleId).name, '⚡ Fortnite Best Edit');
-  assert.strictEqual(w.posted.length, 1); assert.strictEqual(w.pins(), 1);
-  assert.match(w.posted[0].embeds[0].data.title, /فورت نايت/);
+  assert.strictEqual(w.posted.length, 2, 'one panel message per category'); assert.strictEqual(w.pins(), 2);
+  assert.match(w.posted[0].embeds[0].data.title, /أفضل أيم/); assert.match(w.posted[1].embeds[0].data.title, /أفضل إيديت/);
   assert.ok(text(r.i).includes(`<#${w.board.id}>`));
   // run again: roles are reused, board edited instead of reposted
   await run(w, admin, 'setup', { channel: w.board }).exec();
-  assert.strictEqual(w.posted.length, 1); assert.strictEqual(w.guild.roles.cache.filter((x) => x.name.includes('Fortnite Best')).size, 2);
+  assert.strictEqual(w.posted.length, 2); assert.strictEqual(w.guild.roles.cache.filter((x) => x.name.includes('Fortnite Best')).size, 2);
   assert.ok(w.edits.length >= 1);
 });
 
@@ -219,8 +228,7 @@ test('voting updates the live board and moves the champion role so only the curr
   assert.ok(a.roles.cache.has(aimRole) && !b.roles.cache.has(aimRole), 'role moved with the lead');
   await castVote(w, v[3], 'edit', b);
   assert.ok(b.roles.cache.has(editRole));
-  const last = w.edits.at(-1).embeds[0].data.fields.map((f) => f.value).join('\n');
-  assert.ok(last.includes('<@201>') && last.includes('<@202>'));
+  assert.ok(fieldsText(w.panel()).includes('<@201>') && fieldsText(w.panel('editMessageId')).includes('<@202>'));
   assert.strictEqual(settings.get(g).fnvote.aimUser, '201');
 });
 
@@ -241,7 +249,7 @@ test('reset: staff only, clears votes (all or one category), removes champion ro
   r = run(w, admin, 'reset', {}); await r.exec();
   assert.strictEqual(repo.fnvotes.total(g), 0);
   assert.ok(!b.roles.cache.has(editRoleId));
-  const board = w.edits.at(-1).embeds[0].data.fields.map((f) => f.value).join('\n');
+  const board = fieldsText(w.panel()) + fieldsText(w.panel('editMessageId'));
   assert.ok(!board.includes('<@202>'));
   assert.match(board, /ما فيه أصوات/);
 });
@@ -264,4 +272,162 @@ test('leaderboard embed renders both categories, how-to and total; empty state; 
 test('defaults: fnvote settings exist and migration 8 is registered', () => {
   assert.deepStrictEqual(Object.keys(settings.get('g-fn-defaults').fnvote).slice(0, 4), ['channelId', 'messageId', 'aimRoleId', 'editRoleId']);
   assert.ok(require('../src/db/migrations').some((m) => m.version === 8));
+  assert.ok(require('../src/db/migrations').some((m) => m.version === 10));
+  const d = settings.get('g-fn-defaults').fnvote; assert.strictEqual(d.editMessageId, null); assert.strictEqual(d.useGameRole, true);
+});
+
+// ---------- Voting panel (buttons / select menus) ----------
+const { parseCid } = require('../src/utils/helpers');
+const click = async (w, voter, customId, values = null) => {
+  const i = M.makeInteraction({ client: w.client, guild: w.guild, member: voter, channel: w.board, commandName: undefined, options: M.makeOptions({}) });
+  i.customId = customId; i.values = values; i.isButton = () => !values; i.isAnySelectMenu = () => Boolean(values);
+  await fn.handleComponent(i, parseCid(customId));
+  return i;
+};
+const buttons = (msg) => msg.payload.components.flatMap((r) => r.toJSON().components);
+const setupPanel = async (w) => { const admin = w.member('11', 'admin', [PermissionFlagsBits.ManageGuild]); await run(w, admin, 'setup', { channel: w.board }).exec(); return admin; };
+
+test('panel: the fnv component prefix is registered (persistent ids survive restarts)', () => {
+  const comps = require('../src/handlers/loader').loadComponentHandlers(loadCommands());
+  assert.ok(comps.has('fnv')); assert.strictEqual(comps.get('fnv').handleComponent, fn.handleComponent);
+});
+
+test('candidates: Fortnite-role holders + staff "include" list − "exclude" list; bots never; sorted by name', async () => {
+  const w = world(); const g = w.guild.id;
+  w.player('301', 'Zed'); w.player('302', 'amr'); const bot = w.player('303', 'RoleBot'); bot.user.bot = true;
+  w.member('304', 'Manual');
+  repo.fnvotes.setPlayer(g, '304', 'include', 'x');
+  w.player('305', 'Excluded'); repo.fnvotes.setPlayer(g, '305', 'exclude', 'x');
+  assert.deepStrictEqual(fn.candidates(w.guild).map((p) => p.name), ['amr', 'Manual', 'Zed']);
+  settings.set(g, 'fnvote.useGameRole', false);
+  assert.deepStrictEqual(fn.candidates(w.guild).map((p) => p.name), ['Manual'], 'game role ignored when useGameRole is off');
+});
+
+test('panel: setup posts one pinned message per category with a button per player (5 per row), live counts and the champion highlighted', async () => {
+  const w = world(); const g = w.guild.id;
+  const ps = [['301', 'Alpha'], ['302', 'Bravo'], ['303', 'Charlie'], ['304', 'Delta'], ['305', 'Echo'], ['306', 'Foxtrot']].map(([id, n]) => w.player(id, n));
+  await setupPanel(w);
+  const aim = w.panel(); const edit = w.panel('editMessageId');
+  assert.strictEqual(w.pins(), 2);
+  let b = buttons(aim);
+  assert.deepStrictEqual(b.map((x) => x.custom_id), ps.map((p) => `fnv:v:aim:${p.id}`));
+  assert.deepStrictEqual(aim.payload.components.map((r) => r.toJSON().components.length), [5, 1]);
+  assert.ok(buttons(edit).every((x) => x.custom_id.startsWith('fnv:v:edit:')));
+  assert.ok(b.every((x) => x.style === 2 && x.emoji.name === '🎯'));
+  assert.match(aim.payload.embeds[0].data.title, /🎯/); assert.match(edit.payload.embeds[0].data.title, /⚡/);
+  const voter = w.member('900', 'voter');
+  await click(w, voter, 'fnv:v:aim:301');
+  b = buttons(w.panel());
+  assert.strictEqual(b[0].label, 'Alpha • 1'); assert.strictEqual(b[0].style, 3, 'clear #1 is green'); assert.strictEqual(b[1].label, 'Bravo');
+  assert.ok(fieldsText(w.panel()).includes('<@301>'));
+  assert.strictEqual(buttons(w.panel('editMessageId'))[0].label, 'Alpha', 'other category untouched');
+  assert.strictEqual(w.posted.length, 2, 'edited, not re-posted');
+});
+
+test('panel: clicking casts / changes the vote with an ephemeral confirmation; self-vote and stale buttons are rejected', async () => {
+  const w = world(); const g = w.guild.id;
+  const a = w.player('301', 'Alpha'); const b = w.player('302', 'Bravo');
+  await setupPanel(w);
+  const voter = w.member('900', 'voter');
+  let i = await click(w, voter, 'fnv:v:aim:301');
+  assert.match(text(i), /تم تسجيل صوتك/); assert.ok(i.deferred);
+  i = await click(w, voter, 'fnv:v:aim:302');
+  assert.match(text(i), /غيّرت صوتك/);
+  i = await click(w, voter, 'fnv:v:aim:302');
+  assert.match(text(i), /من قبل/);
+  assert.strictEqual(repo.fnvotes.total(g, 'aim'), 1, 'one vote per member per category');
+  await click(w, voter, 'fnv:v:edit:301');
+  assert.strictEqual(repo.fnvotes.total(g), 2, 'categories are independent');
+  await assert.rejects(click(w, a, 'fnv:v:aim:301'), (e) => e.key === 'fnvote.selfVote');
+  await assert.rejects(click(w, voter, 'fnv:v:aim:999'), (e) => e.key === 'fnvote.notCandidate', 'not on the panel (stale button)');
+  await assert.rejects(click(w, voter, 'fnv:v:nope:301'), (e) => e.key === 'fnvote.badCategory');
+  assert.strictEqual(repo.fnvotes.total(g), 2);
+  assert.ok(b.roles.cache.has(settings.get(g).fnvote.aimRoleId), 'champion role follows the panel votes');
+});
+
+test('panel: more than 25 players → select menus of 25 (max 125, with a note when truncated); selecting votes', async () => {
+  const w = world(); const g = w.guild.id;
+  for (let n = 0; n < 60; n++) w.player(String(1000 + n), `P${String(n).padStart(2, '0')}`);
+  await setupPanel(w);
+  const rows = w.panel().payload.components.map((r) => r.toJSON().components[0]);
+  assert.strictEqual(rows.length, 3); assert.ok(rows.every((c) => c.type === 3));
+  assert.deepStrictEqual(rows.map((c) => c.options.length), [25, 25, 10]);
+  assert.deepStrictEqual(rows.map((c) => c.custom_id), ['fnv:sel:aim:0', 'fnv:sel:aim:1', 'fnv:sel:aim:2']);
+  assert.strictEqual(rows[1].options[0].value, '1025');
+  const voter = w.member('900', 'voter');
+  const i = await click(w, voter, 'fnv:sel:aim:1', ['1030']);
+  assert.match(text(i), /<@1030>/);
+  assert.strictEqual(repo.fnvotes.tally(g, 'aim')[0].target_id, '1030');
+  assert.strictEqual(w.panel().payload.components[1].toJSON().components[0].options[5].description, '1');
+  for (let n = 60; n < 140; n++) w.player(String(1000 + n), `P${n}`);
+  await fn.refreshPanel(w.guild);
+  assert.strictEqual(w.panel().payload.components.length, 5);
+  assert.match(JSON.stringify(w.panel().payload.embeds[0].data.fields), /125/);
+});
+
+test('player add / remove / list: staff only, panel refreshes, role holders are excluded instead of deleted, votes of removed players go', async () => {
+  const w = world(); const g = w.guild.id;
+  const admin = await setupPanel(w);
+  const holder = w.player('301', 'Holder'); const guest = w.member('302', 'Guest'); const plain = w.member('50', 'plain');
+  await fn.refreshPanel(w.guild);
+  assert.deepStrictEqual(buttons(w.panel()).map((x) => x.label), ['Holder']);
+  await assert.rejects(run(w, plain, 'add', { user: guest.user }, 'player').exec(), (e) => e.key === 'fnvote.staffOnly');
+  await run(w, admin, 'add', { user: guest.user }, 'player').exec();
+  assert.deepStrictEqual(buttons(w.panel()).map((x) => x.label), ['Guest', 'Holder']);
+  await assert.rejects(run(w, admin, 'add', { user: guest.user }, 'player').exec(), (e) => e.key === 'fnvote.alreadyPlayer');
+  await assert.rejects(run(w, admin, 'add', { user: { ...M.makeUser('77'), bot: true } }, 'player').exec(), (e) => e.key === 'fnvote.botTarget');
+  await assert.rejects(run(w, admin, 'add', { user: M.makeUser('888', 'ghost') }, 'player').exec(), (e) => e.key === 'fnvote.notMember');
+  const voter = w.member('900', 'voter');
+  await click(w, voter, 'fnv:v:aim:302'); await click(w, voter, 'fnv:v:edit:301');
+  const l = run(w, plain, 'list', {}, 'player'); await l.exec();
+  assert.ok(text(l.i).includes('<@302>') && text(l.i).includes('<@301>'));
+  let r = run(w, admin, 'remove', { user: guest.user }, 'player'); await r.exec();
+  assert.deepStrictEqual(buttons(w.panel()).map((x) => x.label), ['Holder'], 'guest gone');
+  assert.strictEqual(repo.fnvotes.total(g, 'aim'), 0, "removed player's votes deleted");
+  assert.strictEqual(repo.fnvotes.player(g, '302'), undefined);
+  await assert.rejects(run(w, admin, 'remove', { user: guest.user }, 'player').exec(), (e) => e.key === 'fnvote.notPlayer');
+  r = run(w, admin, 'remove', { user: holder.user }, 'player'); await r.exec();
+  assert.strictEqual(repo.fnvotes.player(g, '301').mode, 'exclude'); assert.match(text(r.i), /استبعاد/);
+  assert.deepStrictEqual(fn.candidates(w.guild), []);
+  assert.match(w.panel().payload.embeds[0].data.description, /ما فيه لاعبين/); assert.strictEqual(w.panel().payload.components.length, 0);
+  await run(w, admin, 'add', { user: holder.user }, 'player').exec();
+  assert.strictEqual(repo.fnvotes.player(g, '301').mode, 'include'); assert.deepStrictEqual(fn.candidates(w.guild).map((p) => p.id), ['301']);
+});
+
+test('panel auto-refreshes when a member gains/loses the Fortnite role or changes nickname; unrelated updates do nothing', async () => {
+  const w = world(); const g = w.guild.id;
+  await setupPanel(w);
+  const m = w.member('401', 'Newbie');
+  const before = w.edits.length;
+  const oldM = { roles: { cache: new Map() }, nickname: null, user: m.user };
+  m.roles.cache.set(w.fortniteRole.id, w.fortniteRole); w.fortniteRole.members.set('401', m);
+  assert.strictEqual(await fn.onMemberUpdate(oldM, m), true);
+  assert.ok(w.edits.length > before); assert.deepStrictEqual(buttons(w.panel()).map((x) => x.label), ['Newbie']);
+  const n2 = w.edits.length;
+  assert.strictEqual(await fn.onMemberUpdate({ roles: { cache: m.roles.cache }, nickname: null, user: m.user }, m), false, 'nothing relevant changed');
+  m.displayName = 'Renamed';
+  assert.strictEqual(await fn.onMemberUpdate({ roles: { cache: m.roles.cache }, nickname: 'old', user: m.user }, Object.assign(m, { nickname: 'Renamed' })), true);
+  assert.deepStrictEqual(buttons(w.panel()).map((x) => x.label), ['Renamed']);
+  m.roles.cache.delete(w.fortniteRole.id); w.fortniteRole.members.delete('401');
+  assert.strictEqual(await fn.onMemberUpdate({ roles: { cache: new Map([[w.fortniteRole.id, 1]]) }, nickname: 'Renamed', user: m.user }, m), true);
+  assert.strictEqual(w.panel().payload.components.length, 0);
+  assert.ok(w.edits.length > n2);
+});
+
+test('setup edits an existing pinned message into the panel (old leaderboard) and re-posts only the missing one; overlapping refreshes are coalesced', async () => {
+  const w = world(); const g = w.guild.id; w.player('301', 'Alpha');
+  const old = await w.board.send({ embeds: [{ title: 'old leaderboard' }] }); w.posted.length = 0;
+  settings.set(g, 'fnvote.channelId', w.board.id); settings.set(g, 'fnvote.messageId', old.id);
+  const admin = w.member('11', 'admin', [PermissionFlagsBits.ManageGuild]);
+  await run(w, admin, 'setup', { channel: w.board }).exec();
+  assert.strictEqual(settings.get(g).fnvote.messageId, old.id, 'old message kept as the Aim panel');
+  assert.strictEqual(w.posted.length, 1, 'only the Edit panel is new');
+  assert.match(old.payload.embeds[0].data.title, /أفضل أيم/); assert.strictEqual(old.payload.components.length, 1);
+  const edits = w.edits.length;
+  await Promise.all([1, 2, 3, 4, 5, 6].map(() => fn.refreshPanel(w.guild)));
+  assert.ok(w.edits.length - edits <= 4, 'six overlapping refreshes → at most one extra render (2 messages each)');
+  // deleted panel message → re-posted
+  w.msgs.delete(old.id);
+  await fn.refreshPanel(w.guild);
+  assert.notStrictEqual(settings.get(g).fnvote.messageId, old.id);
 });

@@ -7,6 +7,7 @@ module.exports = {
   async execute(client, oldM, newM) {
     if (oldM.partial) return;
     const g = newM.guild.id;
+    await require('../systems/fnvote').onMemberUpdate(oldM, newM).catch(() => {});
     const added = newM.roles.cache.filter((r) => !oldM.roles.cache.has(r.id));
     const removed = oldM.roles.cache.filter((r) => !newM.roles.cache.has(r.id));
     if (added.size || removed.size) {
