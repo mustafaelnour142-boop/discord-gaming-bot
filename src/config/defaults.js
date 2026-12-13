@@ -32,6 +32,13 @@ module.exports = {
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)
+  fnpack: { // Fortnite pack: item shop, weekly leaderboard, season countdown, kill races
+    channelId: null, // where the shop / weekly / season posts go (the Fortnite channel)
+    shop: { enabled: true, pingRoleId: null },
+    weekly: { enabled: true, hour: 20, timezone: 'Europe/Berlin', rewards: [500, 300, 200, 100, 50] },
+    season: { name: null, endsAt: null, reminded: false },
+    killrace: { maxReward: 5000 },
+  },
   socials: { tiktok: 'https://www.tiktok.com/@eln0ur_1', instagram: 'https://www.instagram.com/m_9_sta4a/' }, // social link buttons (welcome DM + DM auto-reply)
   news: { enabled: true, games: Object.fromEntries(gameRegistry.list().map((g) => [g.id, true])), pingRole: null },
   tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },

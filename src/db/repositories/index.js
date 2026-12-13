@@ -17,6 +17,7 @@ module.exports = {
   kaljat: require('./kaljat'),
   fnvotes: require('./fnvotes'),
   birthdays: require('./birthdays'),
+  fnpack: require('./fnpack'),
   freegames: require('./freegames'),
   ...require('./social'),
   backup: require('./backup'),

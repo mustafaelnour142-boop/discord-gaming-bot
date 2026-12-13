@@ -48,4 +48,29 @@ async function randomCosmetic() {
   return { name: it.name, description: it.description, rarity: it.rarity?.displayValue, image: it.images.featured || it.images.icon };
 }
 
-module.exports = { news, build, parseVersion, stats, randomCosmetic };
+/** Today's item shop (no key needed): { hash, date, entries: [...] }. */
+async function shop() {
+  const res = await fetchJson('https://fortnite-api.com/v2/shop');
+  return res?.data || null;
+}
+
+/** Search cosmetics by (English) name, contains-match. Returns [] when nothing matches. */
+async function searchCosmetics(name) {
+  try {
+    const res = await fetchJson(`https://fortnite-api.com/v2/cosmetics/br/search/all?name=${encodeURIComponent(name)}&matchMethod=contains&language=en`);
+    return Array.isArray(res?.data) ? res.data : [];
+  } catch (e) { if (e.status === 404) return []; throw e; }
+}
+
+/** One cosmetic by id (e.g. "Shoes_QuillJaxBray"), or null. */
+async function cosmeticById(id) {
+  try { const res = await fetchJson(`https://fortnite-api.com/v2/cosmetics/br/${encodeURIComponent(id)}?language=en`); return res?.data || null; } catch (e) { if (e.status === 404) return null; throw e; }
+}
+
+/** Lifetime wins / kills / matches from a stats() payload (all input, overall). */
+function totals(data) {
+  const o = data?.stats?.all?.overall || {};
+  return { wins: Number(o.wins) || 0, kills: Number(o.kills) || 0, matches: Number(o.matches) || 0 };
+}
+
+module.exports = { news, build, parseVersion, stats, randomCosmetic, shop, searchCosmetics, cosmeticById, totals };

@@ -11,6 +11,7 @@ module.exports = {
     await require('../systems/efootball').onMemberLeave(member).catch(() => {});
     await require('../systems/fnvote').onMemberLeave(member).catch(() => {});
     await require('../systems/birthdays').onMemberLeave(member).catch(() => {});
+    try { const fp = require('../db/repositories').fnpack; fp.wishlist.purgeUser(member.guild.id, member.id); fp.snapshots.purgeUser(member.guild.id, member.id); } catch { /* ignore */ }
     const g = member.guild.id;
     await logging.send(member.guild, 'members', logging.make(member.guild, 'warning', t(g, 'logs.memberLeave'))
       .setDescription(`<@${member.id}> (${member.user.tag})`)

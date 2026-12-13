@@ -199,7 +199,7 @@ async function renderPanel(guild) {
       const payload = { embeds: [panelEmbed(guild.id, cat, rows, players.length)], components: panelComponents(cat, players, votes, championOf(rows)), allowedMentions: { parse: [] } };
       const key = MSG_KEY[id];
       const old = settings.get(guild.id).fnvote[key] && await channel.messages.fetch(settings.get(guild.id).fnvote[key]).catch(() => null);
-      if (old && old.editable !== false) { out.push(await old.edit(payload)); continue; }
+      if (old) { try { out.push(await old.edit(payload)); continue; } catch (e) { logger.warn(`[fnvote] panel edit failed (${e.message}), re-posting`); } }
       const msg = await channel.send(payload);
       settings.set(guild.id, `fnvote.${key}`, msg.id);
       await msg.pin?.().catch((e) => logger.warn('[fnvote] pin', e.message));
