@@ -9,7 +9,6 @@ const { UserError } = require('../../utils/errors');
 const VOTE_CHOICES = [{ name: '🎯 Best Aim', value: 'aim' }, { name: '⚡ Best Edit', value: 'edit' }];
 const ALL_CHOICES = [{ name: '🏆 All', value: 'all' }, ...VOTE_CHOICES];
 const STAFF_SUBS = new Set(['setup', 'reset']);
-const STAFF_PLAYER_SUBS = new Set(['add', 'remove']);
 
 /** Fortnite server voting: 🎯 Best Aim and ⚡ Best Edit, live leaderboard + champion roles. */
 module.exports = {
@@ -38,16 +37,8 @@ module.exports = {
     const g = interaction.guildId;
     const sub = interaction.options.getSubcommand();
     if (interaction.options.getSubcommandGroup?.() === 'player') {
-      if (STAFF_PLAYER_SUBS.has(sub) && !fn.isStaff(interaction.member)) throw new UserError('fnvote.staffOnly');
-      if (sub === 'list') return reply.embed(interaction, fn.playersEmbed(g, interaction.guild), true, { allowedMentions: { parse: [] } });
-      await interaction.deferReply({ flags: reply.Ephemeral });
-      const user = interaction.options.getUser('user');
-      if (sub === 'add') {
-        const res = await fn.addPlayer(interaction.guild, user, interaction.user.id);
-        return interaction.editReply({ embeds: [embeds.success(g, t(g, 'fnvote.playerAdded', { player: `<@${user.id}>`, n: res.count }))], allowedMentions: { parse: [] } });
-      }
-      const res = await fn.removePlayer(interaction.guild, user);
-      return interaction.editReply({ embeds: [embeds.success(g, t(g, res.viaRole ? 'fnvote.playerExcluded' : 'fnvote.playerRemoved', { player: `<@${user.id}>`, n: res.count, votes: res.votesRemoved }))], allowedMentions: { parse: [] } });
+      // The staff player list is no longer needed: every server member can be voted for from the user select on the panel.
+      return reply.embed(interaction, embeds.info(g, t(g, 'fnvote.playerListObsolete')), true);
     }
     if (STAFF_SUBS.has(sub) && !fn.isStaff(interaction.member)) throw new UserError('fnvote.staffOnly');
 

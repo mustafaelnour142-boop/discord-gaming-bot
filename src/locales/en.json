@@ -294,11 +294,11 @@
     "resetDone": "Votes reset for a new round ✅ (**{n}** votes deleted) and the champion roles were removed.",
     "panelAimTitle": "🎯 Best Aim — vote with one click",
     "panelEditTitle": "⚡ Best Edit — vote with one click",
-    "panelHow": "Click the name of the player you think is the best 👇 One vote per category; click another player to change it. You cannot vote for yourself. The leader (by at least one vote) gets the champion role 👑.",
+    "panelHow": "Pick a player from the list below 👇 you can search by name, and every server member can be voted for. One vote per category; change it any time by picking someone else. No self-votes and no bots. The clear #1 gets the champion role 👑.",
     "panelEmpty": "No players on the panel yet. Get the 🎮│Fortnite role or ask staff to add you.",
     "panelTop": "🏆 Current ranking (top 5)",
     "panelMore": "The panel shows the first {max} players only. Use `/fnvote vote` for the others.",
-    "panelFooter": "Total votes: {total} • Players: {players}",
+    "panelFooter": "Total votes: {total} • every server member can be voted for",
     "notCandidate": "That player is not on the panel anymore. I refreshed it, please try again 🔄",
     "alreadyPlayer": "{player} is already on the panel 👍",
     "notPlayer": "{player} is not on the panel.",
@@ -306,7 +306,10 @@
     "playerRemoved": "Removed {player} from the voting panel ✅ and deleted their votes ({votes}). Players now: **{n}**",
     "playerExcluded": "Excluded {player} from the panel ✅ (they have the Fortnite role, so this is stored as an exception) and deleted their votes ({votes}). Players now: **{n}**",
     "playersTitle": "🪂 Voting panel players ({n})",
-    "playersFooter": "✋ = added manually • the rest have the Fortnite role"
+    "playersFooter": "✋ = added manually • the rest have the Fortnite role",
+    "panelPickAim": "🎯 Pick the player with the best aim",
+    "panelPickEdit": "⚡ Pick the player with the best edits",
+    "playerListObsolete": "The player list is no longer needed 👍 every server member can now be voted for from the dropdown on the voting panel."
   },
   "birthday": {
     "months": {

@@ -6,6 +6,10 @@ module.exports = {
   async execute(client) {
     logger.info(`[bot] ✅ ${client.user.tag} متصل — ${client.guilds.cache.size} سيرفر، ${client.commands.size} أمر`);
     for (const guild of client.guilds.cache.values()) await guild.members.fetch().catch(() => {});
+    // bring the fnvote panels up to date with the current code (e.g. after the switch to user selects)
+    for (const guild of client.guilds.cache.values()) {
+      try { if (require('../db/repositories/settings').get(guild.id).fnvote.channelId) await require('../systems/fnvote').refreshPanel(guild); } catch (e) { logger.warn('[fnvote] startup refresh', e.message); }
+    }
     require('../systems/scheduler').start(client);
   },
 };
