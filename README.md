@@ -177,6 +177,8 @@ sudo npm install -g pm2 && pm2 start ecosystem.config.js && pm2 save && pm2 star
 |---|---|
 | `/efootball link/submit/top/rank/setup/remove/unlink/relink` | تصنيف eFootball للسيرفر: ربط الاسم والـID (معرّف واحد = حساب واحد)، إرسال صورة الديفيجن والنقاط للمراجعة (قبول ✅ / رفض ❌ / 🎥 طلب إثبات)، لوحة متصدرين تتحدث تلقائياً، ولقب 👑 eFootball King للأول |
 | `/fnvote vote/top/status/setup/reset` | تصويت فورت نايت: 🎯 أفضل أيم و ⚡ أفضل إيديت (صوت واحد لكل فئة وتقدر تغيّره، بدون تصويت لنفسك أو لبوت)، لوحة متصدرين حية مثبّتة، ورتب الأبطال `🎯 Fortnite Best Aim` / `⚡ Fortnite Best Edit` للأول بفارق صوت |
+| `/birthday set/remove/view/list/set-user/remove-user/setup` | أعياد الميلاد 🎂: كل عضو يسجّل يوم وشهر ميلاده (السنة اختيارية وما تظهر لأحد)، والبوت ينشر تهنئة بالعربي في قناة التهاني، ويعطي رتبة `🎂│عيد ميلاد` لمدة 24 ساعة وهدية كوينز (مرة في السنة). المنطقة الزمنية الافتراضية Europe/Berlin وقابلة للتعديل |
+| `/freegames now/setup/sources/stores/check/status` | الألعاب المجانية 🎮: فحص كل 30 دقيقة لـ Epic Games Store (API رسمي) و GamerPower (Steam / GOG / Ubisoft / كونسول)، ونشر Embed عربي بصورة وتاريخ الانتهاء وزر رابط مع منع التكرار ومنشن رتبة اختياري (PS Plus غير مدعوم: ما فيه مصدر موثوق) |
 | `/games list/info` | الألعاب المدعومة وتفاصيل كل لعبة: الناشر، المنصات، الأوضاع، الرانكات، وميزاتها في البوت |
 | `/lfg create/list/close` | البحث عن لاعبين مع أزرار انضمام وانتهاء تلقائي (4) |
 | `/squad find/available/unavailable` | إيجاد سكواد/خصم حسب اللعبة والوقت والرتبة (25) |

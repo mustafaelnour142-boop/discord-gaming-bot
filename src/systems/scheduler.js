@@ -69,6 +69,11 @@ function start(client) {
   // Live-stream / upload alerts (YouTube RSS + optional Twitch Helix)
   every('streams', Math.max(2, config.streamPollMinutes) * 60_000, () => require('./streams').poll(client), true);
 
+  // Birthdays: congrats + 24h role + coin gift (guild timezone), expiring roles
+  every('birthdays', 10 * 60_000, () => require('./birthdays').tick(client), true);
+  // Free games: Epic Games Store API + GamerPower giveaways
+  every('freegames', 30 * 60_000, () => require('./freegames').poll(client), true);
+
   every('expiry', 10 * 60_000, async () => {
     for (const row of repo.members.expiredVip()) {
       repo.members.update(row.guild_id, row.user_id, { vip_tier: null, vip_expires: null, vip_source: null });

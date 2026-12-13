@@ -16,6 +16,8 @@ module.exports = {
   efootball: require('./efootball'),
   kaljat: require('./kaljat'),
   fnvotes: require('./fnvotes'),
+  birthdays: require('./birthdays'),
+  freegames: require('./freegames'),
   ...require('./social'),
   backup: require('./backup'),
   dashboard: require('./dashboard'),
