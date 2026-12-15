@@ -19,6 +19,7 @@ const { sessionMiddleware, csrfProtection, randomId, safeEqual } = require('./se
 const { canManage } = require('./discord');
 const { buildSchema, validatePatch, applyEntries, validateValue, ValidationError } = require('./schema');
 const pages = require('./pages');
+const { sanitizePrefs } = require('./prefs');
 
 const SNOWFLAKE = /^\d{17,20}$/;
 const GUILDS_TTL = 5 * 60_000;
@@ -144,6 +145,15 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
 
   const requireAuth = (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'AUTH', message: 'سجّل الدخول أولاً.' }));
   app.use('/api/guilds', requireAuth);
+
+  // personal dashboard preferences of the signed-in user (theme, language…) — synced across devices
+  app.get('/api/me/prefs', requireAuth, (req, res) => res.json({ prefs: repo.dashboard.getPrefs(req.session.user.id) }));
+  app.put('/api/me/prefs', requireAuth, (req, res) => {
+    const prefs = sanitizePrefs(req.body?.prefs);
+    if (!prefs) throw new HttpError(400, 'VALIDATION', 'بيانات غير صالحة.');
+    repo.dashboard.savePrefs(req.session.user.id, prefs);
+    res.json({ ok: true, prefs });
+  });
 
   /** Re-fetch the user's guild list (permissions) when stale; refreshes the OAuth token if needed. */
   async function userGuilds(req, force = false) {
@@ -377,8 +387,19 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
   app.use('/api', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'غير موجود.' }));
 
   // ---------------------------------------------------------------- static SPA
-  app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: '5m' }));
+  app.use(express.static(path.join(__dirname, 'public'), {
+    index: 'index.html', maxAge: '5m',
+    setHeaders: (res, file) => {
+      const name = path.basename(file);
+      if (name === 'sw.js') res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+      else if (name === 'index.html' || name === 'offline.html' || name === 'manifest.webmanifest') res.set('Cache-Control', 'no-cache');
+      else if (file.includes(`${path.sep}fonts${path.sep}`) || file.includes(`${path.sep}icons${path.sep}`)) res.set('Cache-Control', 'public, max-age=604800');
+    },
+  }));
   app.get('/login-not-configured', (req, res) => res.type('html').send(pages.notConfigured()));
+  app.get('/logout', (req, res) => res.redirect(302, '/#/logout'));
+  // friendly 404 page for unknown routes (API 404s stay JSON above)
+  app.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? res.status(404).type('html').send(pages.notFound()) : next()));
 
   // ---------------------------------------------------------------- errors
   // eslint-disable-next-line no-unused-vars

@@ -4,14 +4,107 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const num = (n) => Number(n || 0).toLocaleString('ar-EG');
+  const num = (n) => Number(n || 0).toLocaleString(I18N.locale());
   const getPath = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString(I18N.locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—');
   const CH_KINDS = { text: [0, 5, 15], voice: [2, 13], category: [4] };
 
   const S = { me: null, meta: null, gid: null, page: null, dc: null, settings: null, eff: null, draft: {}, fields: {}, cache: {} };
   const root = $('#root');
+
+  // ------------------------------------------------------------------ core: i18n, prefs, icons
+  const t = (k, v) => I18N.t(k, v);
+  const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+  const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+  const PAGE_IDS = ['overview', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
+  const DEF_PREFS = { theme: 'dark', accent: '#8b5cf6', lang: 'ar', toasts: true, alerts: true, saveGuard: true, defaultPage: 'overview', rememberServer: true, compact: false, reduceMotion: false, hideIds: false, sync: true, sidebarCollapsed: false, navClosed: [], updatedAt: 0 };
+  const PREF_KEYS = Object.keys(DEF_PREFS);
+  let prefs = { ...DEF_PREFS, ...readJSON('nx.prefs', {}) };
+  const ACCENTS = ['#8b5cf6', '#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#ec4899', '#f97316'];
+  const hexRgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return '139, 92, 246'; const n = parseInt(m[1], 16); return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`; };
+  const mqLight = window.matchMedia('(prefers-color-scheme: light)');
+  const resolvedTheme = () => (prefs.theme === 'system' ? (mqLight.matches ? 'light' : 'dark') : prefs.theme === 'light' ? 'light' : 'dark');
+  function applyPrefs() {
+    const d = document.documentElement; const th = resolvedTheme();
+    d.setAttribute('data-theme', th);
+    d.style.setProperty('--a1', /^#[0-9a-f]{6}$/i.test(prefs.accent) ? prefs.accent : DEF_PREFS.accent);
+    d.style.setProperty('--a1-rgb', hexRgb(prefs.accent));
+    document.body.classList.toggle('compact', !!prefs.compact);
+    document.body.classList.toggle('reduce-motion', !!prefs.reduceMotion);
+    document.body.classList.toggle('side-collapsed', !!prefs.sidebarCollapsed);
+    const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', th === 'light' ? '#f4f5fb' : '#05060d');
+    if (I18N.lang !== prefs.lang) I18N.setLang(prefs.lang);
+  }
+  let pushTimer = null;
+  function setPrefs(patch, { push = true } = {}) {
+    prefs = { ...prefs, ...patch, updatedAt: Date.now() };
+    writeJSON('nx.prefs', prefs); applyPrefs();
+    if (push && prefs.sync && S.me?.authenticated) { clearTimeout(pushTimer); pushTimer = setTimeout(pushPrefs, 700); }
+  }
+  const exportPrefs = () => Object.fromEntries(PREF_KEYS.map((k) => [k, prefs[k]]));
+  async function pushPrefs() {
+    try { await api('/api/me/prefs', { method: 'PUT', body: { prefs: exportPrefs() } }); } catch { toast(t('st.syncFail'), 'bad'); }
+  }
+  async function pullPrefs() {
+    try {
+      const r = await api('/api/me/prefs');
+      if (r.prefs && r.prefs.sync !== false && (r.prefs.updatedAt || 0) > (prefs.updatedAt || 0)) { prefs = { ...prefs, ...r.prefs }; writeJSON('nx.prefs', prefs); applyPrefs(); }
+      else if (prefs.sync && (!r.prefs || (prefs.updatedAt || 0) > (r.prefs.updatedAt || 0)) && prefs.updatedAt) pushPrefs();
+    } catch { /* offline or not signed in */ }
+  }
+  mqLight.addEventListener?.('change', () => { if (prefs.theme === 'system') applyPrefs(); });
+
+  const IC = {
+    grid: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+    sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+    power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+    hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+    message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+    userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+    gamepad: '<path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r=".6" fill="currentColor"/><circle cx="17.5" cy="13" r=".6" fill="currentColor"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59l-.9 7.6A3 3 0 0 0 4.8 19.5c1 0 1.9-.5 2.4-1.3L8.5 16h7l1.3 2.2c.5.8 1.4 1.3 2.4 1.3a3 3 0 0 0 3-3.3l-.9-7.6A4 4 0 0 0 17.32 5z"/>',
+    headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+    trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    ticket: '<path d="M2 9a3 3 0 0 0 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 0 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M13 5v2M13 17v2M13 11v2"/>',
+    scroll: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+    star: '<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+    coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
+    gem: '<path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3 8 9l4 13 4-13-3-6M2 9h20"/>',
+    radio: '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
+    database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>', chevR: '<path d="m9 18 6-6-6-6"/>', chevUpDown: '<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+    monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>', check: '<path d="M20 6 9 17l-5-5"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    keyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    panel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M16 15l-3-3 3-3"/>',
+    home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/>',
+    wifiOff: '<path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M2 8.82a15 15 0 0 1 4.17-2.65M10.66 5c4.01-.36 8.14.9 11.34 3.76M16.85 11.25a10 10 0 0 1 2.22 1.68M5 13a10 10 0 0 1 5.24-2.76M2 2l20 20"/>',
+    refresh: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    sparkle: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 17l.7 2.1 2.1.7-2.1.7L19 22.6l-.7-2.1-2.1-.7 2.1-.7z"/>',
+    palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20 2 2 0 0 0 2-2v-.5a2 2 0 0 1 2-2h1.5A4.5 4.5 0 0 0 22 13 10 10 0 0 0 12 2z"/>',
+    activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  };
+  const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.info}</svg>`;
+  let logoN = 0;
+  const logo = (cls = 'logo-mark') => { const id = `lg${++logoN}`; return `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><path d="M32 3 57 17.5v29L32 61 7 46.5v-29z" fill="url(#${id})"/><path d="M32 9.5 51.5 20.8v22.4L32 54.5 12.5 43.2V20.8z" fill="#0b0d1c"/><path d="M23.5 42V22l17 20V22" fill="none" stroke="url(#${id})" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`; };
+  const DISCORD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.27 18.27 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.07 0a.07.07 0 0 1 .08 0l.37.3a.08.08 0 0 1 0 .13c-.6.35-1.22.64-1.87.88a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .09.03 19.84 19.84 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>';
+  const mask = (id) => (prefs.hideIds && id ? `••••••••••${String(id).slice(-4)}` : id);
 
   // ------------------------------------------------------------------ API
   async function api(path, { method = 'GET', body } = {}) {
@@ -20,15 +113,23 @@
     if (method !== 'GET' && S.me?.csrf) headers['X-CSRF-Token'] = S.me.csrf;
     const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
     let data = null; try { data = await res.json(); } catch { /* not json */ }
-    if (res.status === 401) { S.me = { ...(S.me || {}), authenticated: false }; renderLogin(); throw new Error(data?.message || 'سجّل الدخول'); }
-    if (!res.ok) { const e = new Error(data?.message || `خطأ ${res.status}`); e.data = data; e.status = res.status; throw e; }
+    if (res.status === 401) { S.expired = Boolean(S.me?.authenticated); S.me = { ...(S.me || {}), authenticated: false, user: null, csrf: null }; renderWelcome({ expired: S.expired }); const e = new Error(I18N.tr(data?.message || 'سجّل الدخول')); e.status = 401; throw e; }
+    if (!res.ok) { const e = new Error(I18N.tr(data?.message || `خطأ ${res.status}`)); e.data = data; e.status = res.status; throw e; }
     return data;
   }
   function toast(msg, kind = 'ok') {
-    const t = document.createElement('div'); t.className = `toast ${kind}`; t.textContent = msg;
-    $('#toasts').appendChild(t); setTimeout(() => t.remove(), 3200);
+    const text = I18N.tr(String(msg)).replace(/^[\u2705\u274C\u{1F5D1}\u21A9\uFE0F\s]+/u, '');
+    logActivity(text, kind);
+    if (prefs.toasts === false && kind !== 'bad') return;
+    const el = document.createElement('div'); el.className = `toast ${kind}`; el.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
+    const dur = kind === 'bad' ? 5200 : 3200;
+    el.innerHTML = `<span class="ti">${icon(kind === 'bad' ? 'x' : kind === 'info' ? 'info' : 'check')}</span><span class="tm"></span><button class="tx" type="button" aria-label="×">${icon('x')}</button><i class="tp" style="animation-duration:${dur}ms"></i>`;
+    $('.tm', el).textContent = text;
+    const wrap = $('#toasts'); wrap.appendChild(el); while (wrap.children.length > 4) wrap.firstChild.remove();
+    const kill = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+    const tm = setTimeout(kill, dur); $('.tx', el).addEventListener('click', () => { clearTimeout(tm); kill(); });
   }
-  const loader = () => '<div class="loader"><div class="spin"></div>جارِ التحميل…</div>';
+  const loader = () => skeleton();
 
   // ------------------------------------------------------------------ helpers
   const guildIcon = (g, cls = 'gicon') => (g.icon ? `<img class="${cls}" src="https://cdn.discordapp.com/icons/${esc(g.id)}/${esc(g.icon)}.png?size=128" alt="">`
@@ -95,7 +196,7 @@
     return `<div class="field${stack ? ' stack' : ''}" data-field="${esc(d.path)}">${head}<div class="ctl">${ctl}</div></div>`;
   }
   const F = (type, path, label, extra = {}) => { const d = { type, path, label, ...extra }; S.fields[path] = d; return fieldHtml(d); };
-  function rerender(p) { const el = $(`[data-field="${CSS.escape(p)}"]`); if (el) el.outerHTML = fieldHtml(S.fields[p]); }
+  function rerender(p) { const sel = `[data-field="${CSS.escape(p)}"]`; const el = $(sel); if (el) { el.outerHTML = fieldHtml(S.fields[p]); I18N.translateDom($(sel)); } }
   const card = (title, body, desc = '') => `<section class="card"><div class="card-title">${title}${desc ? `<span class="desc">— ${esc(desc)}</span>` : ''}</div>${body}</section>`;
 
   root.addEventListener('change', (e) => {
@@ -136,14 +237,53 @@
   window.addEventListener('beforeunload', (e) => { if (Object.keys(S.draft).length) { e.preventDefault(); e.returnValue = ''; } });
 
   // ------------------------------------------------------------------ pages
+  // ------------------------------------------------------------------ overlays: toasts, dialogs, popovers
+  const overlays = [];
+  function pushOverlay(el, onClose) { const o = { el, onClose }; overlays.push(o); return () => { const i = overlays.indexOf(o); if (i >= 0) overlays.splice(i, 1); el.remove(); }; }
+  function closeTopOverlay() { const o = overlays[overlays.length - 1]; if (!o) return false; o.onClose ? o.onClose() : (overlays.pop(), o.el.remove()); return true; }
+  function closeOverlays() { while (overlays.length) closeTopOverlay(); }
+  function logActivity(msg, kind) { const a = readJSON('nx.activity', []); a.unshift({ m: String(msg).slice(0, 160), k: kind, at: Date.now() }); writeJSON('nx.activity', a.slice(0, 25)); }
+  function confirmDlg(message, { title, ok, danger = true, raw = false } = {}) {
+    const msg = raw ? message : I18N.tr(message);
+    const okLabel = ok || (/^حذف/.test(message) ? t('c.delete') : /^استعادة/.test(message) ? t('c.restore') : t('c.confirm'));
+    return new Promise((resolve) => {
+      const bg = document.createElement('div'); bg.className = 'modal-bg';
+      bg.innerHTML = `<div class="card modal dlg${danger ? ' danger' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="dlgT"><div class="dlg-ico">${icon(danger ? 'alert' : 'info')}</div><h3 id="dlgT">${esc(title || t('c.dangerT'))}</h3><p>${esc(msg)}</p><div class="row"><button class="btn btn-ghost" data-r="0">${esc(t('c.cancel'))}</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-r="1">${esc(okLabel)}</button></div></div>`;
+      let done = false; let close;
+      const finish = (v) => { if (done) return; done = true; close(); resolve(v); };
+      close = pushOverlay(bg, () => finish(false));
+      bg.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (b) finish(b.dataset.r === '1'); else if (e.target === bg) finish(false); });
+      document.body.appendChild(bg); $('[data-r="1"]', bg).focus();
+    });
+  }
+  function popover(anchor, html, cls = '') {
+    closeOverlays();
+    const pop = document.createElement('div'); pop.className = `popover ${cls}`; pop.innerHTML = html; pop.setAttribute('role', 'menu');
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect(); const rtl = document.documentElement.dir === 'rtl';
+    pop.style.top = `${Math.round(r.bottom + 8)}px`;
+    if (window.innerWidth < 600) { pop.style.left = '12px'; pop.style.right = '12px'; } else if (rtl) pop.style.left = `${Math.max(12, Math.round(r.left))}px`; else pop.style.right = `${Math.max(12, Math.round(window.innerWidth - r.right))}px`;
+    const close = pushOverlay(pop);
+    setTimeout(() => {
+      const off = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) { document.removeEventListener('pointerdown', off, true); close(); } };
+      document.addEventListener('pointerdown', off, true);
+    }, 0);
+    I18N.translateDom(pop);
+    return { pop, close };
+  }
+
+  // ------------------------------------------------------------------ navigation model (all original pages, regrouped)
   const NAV = [
-    ['عام', [['overview', '📊', 'نظرة عامة'], ['general', '⚙️', 'الإعدادات العامة'], ['systems', '🧩', 'تفعيل الأنظمة']]],
-    ['المجتمع', [['welcome', '👋', 'الترحيب والمغادرة'], ['channels', '🗂️', 'القنوات والرتب'], ['gameroles', '🎮', 'رتب الألعاب'], ['tempvoice', '🔊', 'الرومات المؤقتة']]],
-    ['الإدارة', [['moderation', '🛡️', 'الرقابة والفلتر'], ['tickets', '🎫', 'التذاكر'], ['logs', '📜', 'السجلات'], ['backups', '💾', 'النسخ الاحتياطي']]],
-    ['التفاعل', [['leveling', '⭐', 'المستويات'], ['economy', '🪙', 'الاقتصاد والمتجر'], ['vip', '💎', 'رتب VIP'], ['news', '📰', 'الأخبار والتحديثات'], ['activities', '🏆', 'البطولات والفعاليات']]],
-    ['متقدم', [['messages', '✍️', 'تخصيص الرسائل']]],
+    ['dashboard', [['overview', 'grid']]],
+    ['setup', [['general', 'sliders'], ['systems', 'power'], ['channels', 'hash'], ['messages', 'message']]],
+    ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy']]],
+    ['moderation', [['moderation', 'shield'], ['tickets', 'ticket'], ['logs', 'scroll']]],
+    ['engagement', [['leveling', 'star'], ['economy', 'coins'], ['vip', 'gem']]],
+    ['content', [['news', 'radio']]],
+    ['data', [['backups', 'database']]],
   ];
-  const PAGE_TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id, e, t]) => [id, `${e} ${t}`])));
+  const PAGE_GROUP = {}; const PAGE_ICON = {};
+  NAV.forEach(([g, items]) => items.forEach(([id, ic]) => { PAGE_GROUP[id] = g; PAGE_ICON[id] = ic; }));
 
   const P = {};
   P.overview = async () => {
@@ -253,7 +393,7 @@
   };
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-del-warn]'); if (!b) return;
-    if (!confirm('حذف هذا التحذير؟')) return;
+    if (!await confirmDlg('حذف هذا التحذير؟')) return;
     try { await api(`/api/guilds/${S.gid}/warns/${b.dataset.delWarn}`, { method: 'DELETE' }); toast('🗑️ تم حذف التحذير'); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); }
   });
 
@@ -287,7 +427,7 @@
     try {
       if (t.id === 'bkCreate') { t.disabled = true; await api(`/api/guilds/${S.gid}/backups`, { method: 'POST', body: {} }); toast('✅ تم إنشاء النسخة'); renderPage(true); }
       const r = t.closest('[data-restore]');
-      if (r && confirm(`استعادة النسخة #${r.dataset.restore}${settingsOnly ? ' (الإعدادات فقط)' : ''}؟ سيتم استبدال البيانات الحالية.`)) {
+      if (r && await confirmDlg(`استعادة النسخة #${r.dataset.restore}${settingsOnly ? ' (الإعدادات فقط)' : ''}؟ سيتم استبدال البيانات الحالية.`)) {
         const res = await api(`/api/guilds/${S.gid}/backups/restore`, { method: 'POST', body: { backupId: Number(r.dataset.restore), settingsOnly } });
         toast(`✅ تمت الاستعادة (${res.tables} جدول)`); await loadGuild(S.gid); renderPage(true);
       }
@@ -295,7 +435,7 @@
         const f = $('#bkFile').files[0]; if (!f) return toast('اختر ملفاً أولاً', 'bad');
         if (f.size > 8e6) return toast('الملف كبير جداً', 'bad');
         const data = JSON.parse(await f.text());
-        if (!confirm('استعادة البيانات من هذا الملف؟ سيتم استبدال البيانات الحالية.')) return;
+        if (!await confirmDlg('استعادة البيانات من هذا الملف؟ سيتم استبدال البيانات الحالية.')) return;
         const res = await api(`/api/guilds/${S.gid}/backups/restore`, { method: 'POST', body: { data, settingsOnly } });
         toast(`✅ تمت الاستعادة (${res.tables} جدول)`); await loadGuild(S.gid); renderPage(true);
       }
@@ -341,7 +481,7 @@
       <div class="field"><div><div class="lbl">المدة (أيام)</div><div class="help">فارغ = دائم</div></div><div class="ctl"><input type="number" id="si_days" min="1" inputmode="numeric" value="${i.duration_days ?? ''}"></div></div>
       <div class="field"><div><div class="lbl">المخزون</div><div class="help">فارغ = غير محدود</div></div><div class="ctl"><input type="number" id="si_stock" min="0" inputmode="numeric" value="${i.stock ?? ''}"></div></div>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn btn-ghost" id="si_cancel">إلغاء</button><button class="btn btn-primary" id="si_save">💾 حفظ</button></div></div>`;
-    document.body.appendChild(bg);
+    document.body.appendChild(bg); I18N.translateDom(bg);
     const sync = () => $$('[data-for-type]', bg).forEach((el) => { el.style.display = el.dataset.forType === $('#si_type', bg).value ? '' : 'none'; });
     sync(); $('#si_type', bg).addEventListener('change', sync);
     bg.addEventListener('click', (e) => { if (e.target === bg || e.target.id === 'si_cancel') bg.remove(); });
@@ -354,7 +494,7 @@
   root.addEventListener('click', async (e) => {
     const ed = e.target.closest('[data-shop-edit]'); const del = e.target.closest('[data-shop-del]');
     if (ed) { const id = ed.dataset.shopEdit; const it = id === 'new' ? null : S.cache.shop.find((x) => String(x.id) === id); if (it && typeof it.data === 'string') it.data = JSON.parse(it.data || '{}'); shopModal(it); }
-    if (del && confirm('حذف هذا العنصر من المتجر؟')) { try { await api(`/api/guilds/${S.gid}/shop/${del.dataset.shopDel}`, { method: 'DELETE' }); toast('🗑️ تم الحذف'); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); } }
+    if (del && await confirmDlg('حذف هذا العنصر من المتجر؟')) { try { await api(`/api/guilds/${S.gid}/shop/${del.dataset.shopDel}`, { method: 'DELETE' }); toast('🗑️ تم الحذف'); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); } }
   });
 
   P.vip = () => {
@@ -400,92 +540,497 @@
     el.innerHTML = shown.map((m) => `<div class="msg-item${m.custom != null ? ' custom' : ''}"><div class="row" style="justify-content:space-between"><span class="k">${esc(m.key)}</span>${m.custom != null ? '<span class="badge ok">مخصص</span>' : ''}</div>
       <textarea rows="2" data-msg="${esc(m.key)}" style="margin-top:6px;min-height:60px">${esc(msgVal(m))}</textarea><div class="small muted pv" style="margin:6px 0">${md(msgVal(m), previewVars())}</div>
       <div class="row"><button class="btn btn-sm btn-primary" data-msg-save="${esc(m.key)}">💾 حفظ</button>${m.custom != null ? `<button class="btn btn-sm btn-ghost" data-msg-reset="${esc(m.key)}">↩️ الافتراضي</button>` : ''}</div></div>`).join('')
-      + (list.length > 40 ? `<div class="empty">يظهر 40 من ${list.length} — استخدم البحث للتصفية</div>` : '') + (list.length ? '' : '<div class="empty">لا نتائج</div>');
+      + (list.length > 40 ? `<div class="empty">يظهر 40 من ${list.length} — استخدم البحث للتصفية</div>` : '') + (list.length ? '' : '<div class="empty">لا نتائج</div>'); I18N.translateDom(el);
   }
   root.addEventListener('input', (e) => { if (e.target.id === 'msgQ') { S.cache.msgFilter.q = e.target.value; renderMsgList(); } });
   root.addEventListener('change', (e) => { if (e.target.id === 'msgGroup') { S.cache.msgFilter.group = e.target.value; renderMsgList(); } if (e.target.id === 'msgCustom') { S.cache.msgFilter.customOnly = e.target.checked; renderMsgList(); } });
 
   // ------------------------------------------------------------------ shell / routing
-  function renderUserBox() {
-    const box = $('#userBox');
-    if (!S.me?.authenticated) { box.innerHTML = S.me?.loginConfigured ? `<a class="btn btn-sm btn-primary" href="/auth/login">تسجيل الدخول</a>` : ''; return; }
-    const u = S.me.user;
-    box.innerHTML = `<div class="user-chip"><span class="uname">${esc(u.globalName || u.username)}</span>${userAvatar(u)}<button class="icon-btn" id="logoutBtn" title="تسجيل الخروج" style="width:32px;height:32px;border-radius:50%">⎋</button></div>`;
-    $('#logoutBtn').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST', body: {} }); } catch { /* ignore */ } location.href = '/'; });
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const modKey = isMac ? '⌘' : 'Ctrl';
+  const skeleton = () => `<div class="skel" aria-busy="true" aria-label="${esc(t('m.loading'))}"><div class="row" style="gap:16px;flex-wrap:nowrap"><div class="sk" style="width:48px;height:48px;border-radius:15px;flex:none"></div><div style="flex:1;display:grid;gap:8px"><div class="sk" style="height:22px;width:40%;border-radius:8px"></div><div class="sk" style="height:14px;width:65%;border-radius:8px"></div></div></div><div class="grid g4">${'<div class="sk" style="height:96px"></div>'.repeat(4)}</div><div class="grid g2"><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div></div></div>`;
+  const avatarUrl = (u) => (u?.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128` : null);
+  const displayName = (u) => u?.globalName || u?.username || '';
+  function hideSplash() { const s = $('#splash'); if (s && !s.classList.contains('gone')) { s.classList.add('gone'); setTimeout(() => s.setAttribute('hidden', ''), 400); } }
+  function showSplash(text) { const s = $('#splash'); if (!s) return; s.removeAttribute('hidden'); $('.splash-sub', s).textContent = text || ''; requestAnimationFrame(() => s.classList.remove('gone')); }
+  const stateCard = (ico, title, desc, actions = '', extra = '') => `<div class="card state-card page-enter">${extra}<div class="state-ico">${icon(ico)}</div><h2>${esc(title)}</h2><p>${esc(desc)}</p><div class="row">${actions}</div></div>`;
+  const loginHref = (next) => `/auth/login?next=${encodeURIComponent(next || `/${location.hash && !/signed-out/.test(location.hash) ? location.hash : ''}`)}`;
+
+  function ensureShell() {
+    if ($('#content')) return;
+    document.body.classList.add('side-ready');
+    root.innerHTML = `<div class="app-shell"><aside class="sidebar" id="sidebar" aria-label="Sidebar"></aside><div class="scrim" id="scrim"></div>
+      <div class="main"><header class="topbar" id="topbar"></header><main class="content" id="content" tabindex="-1"></main></div></div>`;
+    $('#scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
+    enableSwipe($('#sidebar'));
+    renderSidebar(); renderTopbar();
   }
-  function renderLogin() {
-    $('#menuBtn').classList.add('hidden'); renderUserBox();
+  function leaveShell() { document.body.classList.remove('side-ready', 'nav-open'); }
+
+  function renderSidebar() {
+    const sb = $('#sidebar'); if (!sb) return;
+    const inGuild = Boolean(S.gid && S.dc);
+    const link = (href, id, ic, label) => `<a class="nav-link" href="${href}" data-nav="${id}" data-tip="${esc(label)}">${icon(ic)}<span class="lbl-t">${esc(label)}</span></a>`;
+    const sec = ([g, items]) => {
+      const closed = (prefs.navClosed || []).includes(g);
+      return `<div class="nav-sec${closed ? ' closed' : ''}" data-sec="${g}"><button class="nav-head" type="button" data-sec-toggle="${g}" aria-expanded="${!closed}"><span>${esc(t(`g.${g}`))}</span>${icon('chev', 'chev')}</button>
+        <div class="nav-items"><div>${items.map(([id, ic]) => link(`#/g/${S.gid}/${id}`, id, ic, t(`p.${id}`))).join('')}</div></div></div>`;
+    };
+    sb.innerHTML = `<a class="side-brand" href="#/" data-tip="Nexus">${logo()}<span class="bt"><b>NEXUS</b><small>${esc(t('app.tagline'))}</small></span></a>
+      <div class="side-scroll">
+        ${inGuild ? `<button class="guild-switch" type="button" id="guildSwitch" data-tip="${esc(S.dc.guild.name)}">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>${esc(t('s.switch'))}</small></span>${icon('chevUpDown')}</button>${NAV.map(sec).join('')}`
+          : `<div class="nav-sec"><div class="nav-items"><div>${link('#/', 'servers', 'server', t('p.servers'))}</div></div></div>`}
+      </div>
+      <div class="side-foot">${inGuild ? link('#/', 'servers', 'server', t('p.servers')) : ''}${link('#/settings', 'settings', 'settings', t('p.settings'))}
+        <button class="collapse-btn" type="button" id="collapseBtn" data-tip="${esc(t(prefs.sidebarCollapsed ? 'top.expand' : 'top.collapse'))}">${icon('panel')}<span>${esc(t('top.collapse'))}</span></button></div>`;
+    markActive();
+  }
+  function markActive() {
+    const cur = S.view === 'guild' ? S.page : S.view === 'settings' ? 'settings' : S.view === 'servers' ? 'servers' : '';
+    $$('[data-nav]').forEach((a) => { const on = a.dataset.nav === cur; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  }
+  function renderTopbar() {
+    const tb = $('#topbar'); if (!tb) return;
+    const u = S.me?.user;
+    tb.innerHTML = `<button class="icon-btn menu-btn" type="button" id="menuBtn" aria-label="${esc(t('top.menu'))}">${icon('menu')}</button>
+      <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <div class="top-actions">
+        <button class="search-trigger" type="button" id="searchBtn" aria-label="${esc(t('top.search'))}">${icon('search')}<span>${esc(t('top.search'))}…</span><kbd>${modKey} K</kbd></button>
+        <button class="icon-btn" type="button" id="themeBtn" data-tip="${esc(t('q.toggleTheme'))}" aria-label="${esc(t('q.toggleTheme'))}">${icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')}</button>
+        <button class="icon-btn" type="button" id="bellBtn" data-tip="${esc(t('top.notifications'))}" aria-label="${esc(t('top.notifications'))}">${icon('bell')}<span class="dot-badge hidden" id="bellBadge"></span></button>
+        <button class="profile-btn" type="button" id="profileBtn" aria-label="${esc(t('top.profile'))}" aria-haspopup="menu">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<span class="uname">${esc(displayName(u))}</span></button>
+      </div>`;
+    updateCrumbs(); updateBell();
+  }
+  function updateCrumbs() {
+    const c = $('#crumbs'); if (!c) return;
+    const sep = (last) => icon('chevR', `sep${last ? ' last' : ''}`);
+    const parts = [`<a href="#/" aria-label="${esc(t('top.home'))}">${icon('home')}</a>`];
+    if (S.view === 'guild' && S.dc) {
+      parts.push(sep(), `<a class="gname-c" href="#/g/${S.gid}/overview">${esc(S.dc.guild.name)}</a>`, sep(), `<span class="grp">${esc(t(`g.${PAGE_GROUP[S.page]}`))}</span>`, sep(true), `<span class="cur" aria-current="page">${esc(t(`p.${S.page}`))}</span>`);
+    } else if (S.view === 'settings') parts.push(sep(true), `<span class="cur">${esc(t('p.settings'))}</span>`);
+    else if (S.view === 'servers') parts.push(sep(true), `<span class="cur">${esc(t('p.servers'))}</span>`);
+    else if (S.view === 'notfound') parts.push(sep(true), `<span class="cur">404</span>`);
+    c.innerHTML = parts.join('');
+  }
+  const setTitle = (s) => { document.title = s ? `${s} · NEXUS` : t('app.title'); };
+  function enableSwipe(el) {
+    let x0 = null;
+    el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      const rtl = document.documentElement.dir === 'rtl';
+      if ((rtl && dx > 60) || (!rtl && dx < -60)) document.body.classList.remove('nav-open');
+    }, { passive: true });
+  }
+
+  // ------------------------------------------------------------------ notifications
+  const NT = { alerts: [], gid: null, at: 0, loading: false };
+  const readSet = () => new Set(readJSON('nx.read', []));
+  function updateBell() {
+    const b = $('#bellBadge'); if (!b) return;
+    const read = readSet(); const n = prefs.alerts ? NT.alerts.filter((a) => !read.has(a.id)).length : 0;
+    b.textContent = n > 9 ? '9+' : String(n); b.classList.toggle('hidden', n === 0);
+  }
+  async function loadAlerts(force = false) {
+    if (!S.gid || !prefs.alerts) { NT.alerts = []; updateBell(); return; }
+    if (!force && NT.gid === S.gid && Date.now() - NT.at < 120_000) return;
+    const gid = S.gid; NT.loading = true;
+    try {
+      const o = await api(`/api/guilds/${gid}/overview`);
+      if (gid !== S.gid) return;
+      const list = [];
+      const off = (o.modules || []).filter((m) => !m.enabled).length;
+      if (o.counts?.openReports) list.push({ id: `${gid}:r:${o.counts.openReports}`, k: 'bad', ic: 'alert', text: t('n.reports', { n: num(o.counts.openReports) }), href: `#/g/${gid}/moderation` });
+      if (o.tickets?.open) list.push({ id: `${gid}:t:${o.tickets.open}`, k: 'warn', ic: 'ticket', text: t('n.tickets', { n: num(o.tickets.open) }), href: `#/g/${gid}/tickets` });
+      if (off) list.push({ id: `${gid}:m:${off}`, k: 'info', ic: 'power', text: t('n.modulesOff', { n: num(off) }), href: `#/g/${gid}/systems` });
+      NT.alerts = list; NT.gid = gid; NT.at = Date.now();
+    } catch { /* keep previous */ } finally { NT.loading = false; updateBell(); }
+  }
+  const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? t('m.justNow') : m < 60 ? t('m.minAgo', { n: m }) : t('m.hAgo', { n: Math.round(m / 60) }); };
+  function openNotifications(anchor) {
+    const render = () => {
+      const read = readSet(); const act = readJSON('nx.activity', []).slice(0, 8);
+      const alerts = !prefs.alerts ? '' : !S.gid ? `<div class="np-item"><div class="ni">${icon('server')}</div><div class="nt muted">${esc(t('n.pickServer'))}</div></div>`
+        : NT.loading && !NT.alerts.length ? `<div class="np-item"><div class="ni">${icon('refresh')}</div><div class="nt muted">${esc(t('n.loading'))}</div></div>`
+        : NT.alerts.map((a) => `<a class="np-item ${a.k}${read.has(a.id) ? '' : ' unread'}" href="${a.href}" data-alert="${esc(a.id)}"><div class="ni">${icon(a.ic)}</div><div><div class="nt">${esc(a.text)}</div><div class="nm">${esc(S.dc?.guild.name || '')}</div></div></a>`).join('');
+      const acts = act.map((a) => `<div class="np-item ${a.k === 'bad' ? 'bad' : 'ok'}"><div class="ni">${icon(a.k === 'bad' ? 'x' : 'check')}</div><div><div class="nt">${esc(a.m)}</div><div class="nm">${esc(ago(a.at))}</div></div></div>`).join('');
+      const empty = !alerts.trim() && !acts ? `<div class="np-empty">${icon('bell')}<div>${esc(t('top.noNotif'))}</div></div>` : '';
+      return `<div class="np-head"><b>${esc(t('top.notifications'))}</b><div class="row" style="gap:4px"><button class="btn btn-sm btn-ghost" type="button" id="npRead">${esc(t('top.markRead'))}</button></div></div>
+        <div class="np-body">${alerts.trim() ? `<div class="np-sec">${esc(t('top.alerts'))}</div>${alerts}` : ''}${acts ? `<div class="np-sec">${esc(t('top.activity'))}</div>${acts}` : ''}${empty}</div>`;
+    };
+    const { pop, close } = popover(anchor, render(), 'notif-panel');
+    const markAll = () => { writeJSON('nx.read', [...new Set([...readSet(), ...NT.alerts.map((a) => a.id)])].slice(-200)); updateBell(); };
+    pop.addEventListener('click', (e) => {
+      if (e.target.closest('#npRead')) { markAll(); pop.innerHTML = render(); return; }
+      const a = e.target.closest('[data-alert]'); if (a) { writeJSON('nx.read', [...readSet(), a.dataset.alert].slice(-200)); updateBell(); close(); }
+    });
+    if (S.gid && prefs.alerts) loadAlerts().then(() => { if (pop.isConnected) pop.innerHTML = render(); });
+  }
+  function openProfileMenu(anchor) {
+    const u = S.me?.user; if (!u) return;
+    const { pop, close } = popover(anchor, `<div class="menu-user">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<div style="min-width:0"><b>${esc(displayName(u))}</b><small>${esc(u.username)} · <span dir="ltr">${esc(mask(u.id))}</span></small></div></div><div class="menu-sep"></div>
+      <button class="menu-item" type="button" data-act="settings">${icon('settings')}${esc(t('p.settings'))}</button>
+      <button class="menu-item" type="button" data-act="servers">${icon('server')}${esc(t('q.servers2'))}</button>
+      <button class="menu-item" type="button" data-act="shortcuts">${icon('keyboard')}${esc(t('top.shortcuts'))}</button>
+      ${S.installEvt ? `<button class="menu-item" type="button" data-act="install">${icon('download')}${esc(t('w.install'))}</button>` : ''}
+      <div class="menu-sep"></div><button class="menu-item danger" type="button" data-act="logout">${icon('logout')}${esc(t('lo.btn'))}</button>`);
+    pop.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-act]'); if (!a) return; close();
+      ({ settings: () => { location.hash = '#/settings'; }, servers: () => { location.hash = '#/'; }, shortcuts: showShortcuts, install: promptInstall, logout })[a.dataset.act]();
+    });
+  }
+  function showShortcuts() {
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    const row = (k, d) => `<div><span>${esc(d)}</span><span>${k.map((x) => `<kbd>${x}</kbd>`).join(' ')}</span></div>`;
+    bg.innerHTML = `<div class="card modal dlg" role="dialog" aria-modal="true"><div class="dlg-ico">${icon('keyboard')}</div><h3>${esc(t('k.title'))}</h3><div class="shortcuts" style="margin:14px 0 20px">
+      ${row([modKey, 'K'], t('k.palette'))}${row(['/'], t('k.palette'))}${row([modKey, 'S'], t('k.save'))}${row([modKey, 'B'], t('k.sidebar'))}${row([modKey, '⇧', 'L'], t('k.theme'))}${row(['?'], t('k.help'))}${row(['Esc'], t('k.close'))}</div>
+      <div class="row"><button class="btn btn-primary" type="button" data-close>${esc(t('c.close'))}</button></div></div>`;
+    const close = pushOverlay(bg);
+    bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) close(); });
+    document.body.appendChild(bg);
+  }
+
+  // ------------------------------------------------------------------ global search (command palette)
+  const norm = (s) => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  function paletteItems() {
+    const items = [];
+    const enT = (k) => I18N.UI.en[k] || ''; const arT = (k) => I18N.UI.ar[k] || ''; const deT = (k) => I18N.UI.de[k] || '';
+    if (S.gid && S.dc) NAV.forEach(([g, list]) => list.forEach(([id, ic]) => items.push({ sec: t('q.pages'), ic, label: t(`p.${id}`), hint: t(`g.${g}`), keys: [enT(`p.${id}`), arT(`p.${id}`), deT(`p.${id}`), t(`d.${id}`), id].join(' '), run: () => { location.hash = `#/g/${S.gid}/${id}`; } })));
+    [['appearance', 'palette', 'st.appearance'], ['language', 'globe', 'st.language'], ['general', 'sliders', 'st.general'], ['account', 'user', 'st.account']].forEach(([id, ic, k]) =>
+      items.push({ sec: t('p.settings'), ic, label: t(k), hint: t('p.settings'), keys: [enT(k), arT(k), deT(k), 'settings'].join(' '), run: () => { location.hash = `#/settings/${id}`; } }));
+    if (S.gid) Object.values(S.fields || {}).forEach((f) => { if (f.label) items.push({ sec: t('q.fields'), ic: 'sliders', label: I18N.tr(String(f.label)), keys: String(f.label) + ' ' + f.path, run: () => focusField(f.path) }); });
+    items.push({ sec: t('q.actions'), ic: resolvedTheme() === 'dark' ? 'sun' : 'moon', label: t('q.toggleTheme'), keys: 'theme dark light ثيم داكن فاتح dunkel hell', run: toggleTheme });
+    Object.entries(I18N.LANGS).forEach(([code, l]) => items.push({ sec: t('q.actions'), ic: 'globe', label: t('q.lang', { name: l.name }), keys: `language لغة sprache ${code} ${l.name}`, run: () => setLanguage(code) }));
+    items.push({ sec: t('q.actions'), ic: 'server', label: t('q.servers2'), keys: 'server servers سيرفر', run: () => { location.hash = '#/'; } });
+    items.push({ sec: t('q.actions'), ic: 'keyboard', label: t('top.shortcuts'), keys: 'keyboard shortcuts اختصارات', run: showShortcuts });
+    items.push({ sec: t('q.actions'), ic: 'logout', label: t('q.logout'), keys: 'logout sign out خروج abmelden', run: logout });
+    (S.guilds || []).filter((g) => g.botIn).forEach((g) => items.push({ sec: t('q.servers'), ic: 'server', label: g.name, keys: g.name, run: () => { location.hash = `#/g/${g.id}/${prefs.defaultPage || 'overview'}`; } }));
+    return items;
+  }
+  function openPalette() {
+    if (!S.me?.authenticated) return;
+    closeOverlays();
+    if (!S.guilds) api('/api/guilds').then((r) => { S.guilds = r.guilds; }).catch(() => {});
+    const bg = document.createElement('div'); bg.className = 'modal-bg palette-bg';
+    bg.innerHTML = `<div class="card modal palette" role="dialog" aria-modal="true" aria-label="${esc(t('top.search'))}"><div class="pal-in">${icon('search')}<input type="search" id="palQ" placeholder="${esc(t('top.searchPh'))}" autocomplete="off" spellcheck="false" aria-controls="palList"><kbd>Esc</kbd></div><div class="pal-list" id="palList" role="listbox"></div><div class="pal-foot">${esc(t('q.hint'))}</div></div>`;
+    const close = pushOverlay(bg);
+    document.body.appendChild(bg);
+    const input = $('#palQ', bg); const list = $('#palList', bg);
+    let shown = []; let sel = 0;
+    const draw = () => {
+      const q = norm(input.value.trim()); const all = paletteItems();
+      shown = q ? all.filter((it) => { const hay = norm(`${it.label} ${it.keys} ${it.hint || ''}`); return q.split(/\s+/).every((w) => hay.includes(w)); }).slice(0, 40) : all.filter((it) => it.sec !== t('q.fields')).slice(0, 40);
+      sel = Math.min(sel, Math.max(0, shown.length - 1));
+      if (!shown.length) { list.innerHTML = `<div class="pal-empty">${esc(t('q.none', { q: input.value.trim() }))}</div>`; return; }
+      let last = ''; list.innerHTML = shown.map((it, i) => { const h = it.sec !== last ? `<div class="pal-sec">${esc(it.sec)}</div>` : ''; last = it.sec; return `${h}<div class="pal-item${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-i="${i}">${icon(it.ic)}<span>${esc(it.label)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</div>`; }).join('');
+      list.querySelector('.pal-item.on')?.scrollIntoView({ block: 'nearest' });
+    };
+    const run = (i) => { const it = shown[i]; if (!it) return; close(); it.run(); };
+    input.addEventListener('input', () => { sel = 0; draw(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(shown.length - 1, sel + 1); draw(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
+    });
+    list.addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) run(Number(it.dataset.i)); });
+    list.addEventListener('mousemove', (e) => { const it = e.target.closest('[data-i]'); if (it && Number(it.dataset.i) !== sel) { sel = Number(it.dataset.i); list.querySelectorAll('.pal-item').forEach((x) => x.classList.toggle('on', Number(x.dataset.i) === sel)); } });
+    bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+    draw(); setTimeout(() => input.focus(), 10);
+  }
+  function focusField(p) {
+    const el = $(`[data-field="${CSS.escape(p)}"]`); if (!el) return;
+    el.scrollIntoView({ behavior: prefs.reduceMotion ? 'auto' : 'smooth', block: 'center' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    el.querySelector('input,select,textarea')?.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------------ actions
+  function toggleTheme() { setPrefs({ theme: resolvedTheme() === 'dark' ? 'light' : 'dark' }); renderTopbar(); if (S.view === 'settings') renderSettings(); }
+  function setLanguage(code) {
+    if (!I18N.LANGS[code]) return;
+    setPrefs({ lang: code }); I18N.setLang(code);
+    rerenderView(); toast(t('st.langSet'), 'info');
+  }
+  function localizeStatic() { $('#saveBar .msg span').textContent = t('sb.unsaved'); $('#discardBtn').textContent = t('sb.discard'); $('#saveBtn').textContent = t('sb.save'); $('#splash .splash-title').textContent = 'NEXUS'; }
+  function rerenderView() {
+    localizeStatic();
+    if (S.view === 'welcome') return renderWelcome(S.welcomeOpts || {});
+    if (S.view === 'signedout') return renderSignedOut();
+    if (!$('#content')) return route();
+    renderSidebar(); renderTopbar();
+    if (S.view === 'guild') return renderPage(true);
+    if (S.view === 'settings') return renderSettings();
+    if (S.view === 'servers') return renderGuildList(true);
+    if (S.view === 'notfound') return renderNotFound();
+    return undefined;
+  }
+  async function logout() {
+    const ok = await confirmDlg(t('lo.confirmD'), { title: t('lo.confirmT'), ok: t('lo.btn'), raw: true });
+    if (!ok) return;
+    try { await api('/auth/logout', { method: 'POST', body: {} }); } catch { /* session may already be gone */ }
+    S.me = { ...(S.me || {}), authenticated: false, user: null, csrf: null }; S.gid = null; S.dc = null; S.guilds = null; S.draft = {}; NT.alerts = [];
+    $('#saveBar').classList.remove('show');
+    location.hash = '#/signed-out';
+  }
+  function promptInstall() { const ev = S.installEvt; if (!ev) return; ev.prompt(); ev.userChoice?.finally(() => { S.installEvt = null; }); }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; });
+
+  // ------------------------------------------------------------------ public screens
+  function langPill() { return `<div class="lang-pill" role="group" aria-label="Language">${Object.entries(I18N.LANGS).map(([c, l]) => `<button type="button" data-lang="${c}" class="${I18N.lang === c ? 'on' : ''}" lang="${c}">${c === 'ar' ? 'ع' : c.toUpperCase()}</button>`).join('')}</div>`; }
+  function renderWelcome(opts = {}) {
+    S.view = 'welcome'; S.welcomeOpts = opts; leaveShell(); closeOverlays(); setTitle('');
     const notConf = !S.me?.loginConfigured;
-    const next = encodeURIComponent(`/${location.hash || ''}`);
-    root.innerHTML = `<div class="hero"><div class="hero-emoji" style="font-size:4rem">🎮</div><h1>لوحة تحكم <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">بوت الألعاب</span></h1>
-      <p>تحكم في كل أنظمة البوت لسيرفرك — فورت نايت، eFootball، EA FC، GTA، سكيت وفري فاير — من أي جهاز، حتى من جوالك.</p>
-      ${notConf ? '<div class="card" style="max-width:520px;margin:0 auto"><h3>🔐 تسجيل الدخول غير مُعدّ بعد</h3><p class="muted">يحتاج المالك إلى إضافة Client Secret للتطبيق. <a href="/login-not-configured">التفاصيل</a></p></div>'
-        : `<a class="btn btn-discord" href="/auth/login?next=${next}">تسجيل الدخول عبر ديسكورد</a><p class="small dim" style="margin-top:14px">نطلب فقط: اسمك وقائمة سيرفراتك (identify, guilds)</p>`}
-      ${/login=cancelled/.test(location.hash) ? '<p class="small" style="color:#fca5a5">تم إلغاء تسجيل الدخول.</p>' : ''}</div>
-      <div class="guild-grid">${[['🛡️', 'رقابة وفلتر ذكي'], ['⭐', 'مستويات واقتصاد ومتجر'], ['🏆', 'بطولات وكلانات'], ['📰', 'أخبار تلقائية']].map(([e, t]) => `<div class="card guild-card"><div style="font-size:2rem">${e}</div><b>${t}</b></div>`).join('')}</div>`;
+    const last = readJSON('nx.user', null);
+    const cancelled = /login=cancelled/.test(location.hash);
+    const feat = [['shield', 'w.f1'], ['star', 'w.f2'], ['trophy', 'w.f3'], ['radio', 'w.f4']];
+    const cta = notConf
+      ? `<div class="card" style="max-width:520px"><h3>${icon('lock')} ${esc(t('w.notConf'))}</h3><p class="muted" style="margin:0">${esc(t('w.notConfD'))} <a href="/login-not-configured">${esc(t('w.details'))}</a></p></div>`
+      : last && (opts.expired || !cancelled)
+        ? `<div class="w-cta"><a class="btn btn-discord" data-login href="${loginHref()}">${last.avatar ? `<img class="avatar" src="${esc(last.avatar)}" alt="" style="width:26px;height:26px">` : DISCORD_SVG}${esc(t('w.continueAs', { name: last.name }))}</a><button class="btn btn-ghost" type="button" id="otherAcct">${esc(t('w.otherAccount'))}</button></div>`
+        : `<div class="w-cta"><a class="btn btn-discord" data-login href="${loginHref()}">${DISCORD_SVG}${esc(t('w.login'))}</a>${S.installEvt ? `<button class="btn btn-ghost" type="button" id="installBtn">${icon('download')}${esc(t('w.install'))}</button>` : ''}</div>`;
+    root.innerHTML = `<div class="welcome">
+      <header class="w-top"><div class="w-brand">${logo()}<span>NEXUS</span></div><div class="row" style="gap:8px">${langPill()}<button class="icon-btn" type="button" id="wTheme" aria-label="${esc(t('q.toggleTheme'))}">${icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')}</button></div></header>
+      <section class="w-hero page-enter">
+        <div>
+          <div class="w-badge"><i></i>${esc(t('w.badge'))}</div>
+          <h1 class="w-title">${esc(t('w.title1'))}<br><span class="grad-text">${esc(t('w.title2'))}</span></h1>
+          <p class="w-sub">${esc(t('w.sub'))}</p>
+          ${cta}
+          ${opts.expired ? `<div class="w-alert info">${esc(t('w.expired'))}</div>` : ''}
+          ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
+          ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
+        </div>
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div>${logo()}
+          <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
+          <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
+          <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
+      </section>
+      <section class="w-features">${feat.map(([ic, k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(`${k}d`))}</span></div>`).join('')}</section></div>`;
+    $('#otherAcct')?.addEventListener('click', () => { localStorage.removeItem('nx.user'); renderWelcome({}); });
+    $('#installBtn')?.addEventListener('click', promptInstall);
+    $('#wTheme').addEventListener('click', () => { setPrefs({ theme: resolvedTheme() === 'dark' ? 'light' : 'dark' }); renderWelcome(opts); });
+    hideSplash();
   }
-  async function renderGuildList() {
-    $('#menuBtn').classList.add('hidden');
-    root.innerHTML = loader();
-    const { guilds } = await api('/api/guilds');
-    const ready = guilds.filter((g) => g.botIn); const others = guilds.filter((g) => !g.botIn);
-    const cardG = (g) => `<div class="card guild-card">${guildIcon(g)}<div class="gname">${esc(g.name)}</div>${g.botIn ? `<a class="btn btn-primary" href="#/g/${g.id}/overview">⚙️ إدارة</a>` : `<a class="btn" href="${esc(g.inviteUrl)}" target="_blank" rel="noopener">➕ إضافة البوت</a>`}</div>`;
-    root.innerHTML = `<div class="hero" style="padding-bottom:10px"><h1>اختر السيرفر</h1><p>تظهر السيرفرات التي تملك فيها صلاحية <b>إدارة السيرفر</b>.</p><button class="btn btn-sm btn-ghost" id="refreshGuilds">🔄 تحديث القائمة</button></div>
-      ${ready.length ? `<div class="guild-grid">${ready.map(cardG).join('')}</div>` : ''}
-      ${others.length ? `<h3 style="text-align:center;margin:10px 0 16px" class="muted">سيرفرات بدون البوت</h3><div class="guild-grid">${others.map(cardG).join('')}</div>` : ''}
-      ${!guilds.length ? '<div class="empty">لا توجد سيرفرات تملك فيها صلاحية الإدارة.</div>' : ''}`;
-    $('#refreshGuilds').addEventListener('click', async () => { await api('/api/guilds?refresh=1'); renderGuildList(); });
+  function renderSignedOut() {
+    S.view = 'signedout'; leaveShell(); setTitle(t('p.signedout'));
+    root.innerHTML = `<div class="center-page"><div class="card state-card page-enter">${logo()}<h2>${esc(t('lo.title'))}</h2><p>${esc(t('lo.desc'))}</p>
+      <div class="row"><a class="btn btn-discord" data-login href="${loginHref('/')}">${DISCORD_SVG}${esc(t('lo.again'))}</a></div><div style="margin-top:18px">${langPill()}</div></div></div>`;
+    hideSplash();
+  }
+  function renderNotFound() {
+    S.view = 'notfound'; setTitle(t('p.notfound'));
+    const html = `<div class="card state-card page-enter"><div class="big-404 grad-text">404</div><h2>${esc(t('e.nfT'))}</h2><p>${esc(t('e.nfD'))}</p><div class="row"><a class="btn btn-primary" href="#/">${icon('home')}${esc(t('e.home'))}</a></div></div>`;
+    if (S.me?.authenticated) { ensureShell(); renderSidebar(); updateCrumbs(); $('#content').innerHTML = `<div class="center-page" style="min-height:60vh">${html}</div>`; }
+    else { leaveShell(); root.innerHTML = `<div class="center-page">${html}</div>`; }
+    hideSplash();
+  }
+
+  // ------------------------------------------------------------------ servers
+  async function renderGuildList(quiet = false) {
+    S.view = 'servers'; S.gid = null; S.dc = null; setTitle(t('p.servers'));
+    ensureShell(); renderSidebar(); updateCrumbs(); updateBell();
+    const content = $('#content');
+    if (!quiet || !S.guilds) content.innerHTML = `<div class="skel"><div class="sk" style="height:60px;width:50%;margin:0 auto;border-radius:12px"></div><div class="guild-grid">${'<div class="sk" style="height:200px"></div>'.repeat(4)}</div></div>`;
+    hideSplash();
+    try {
+      const { guilds } = await api('/api/guilds'); S.guilds = guilds;
+      if (S.view !== 'servers') return;
+      const ready = guilds.filter((g) => g.botIn); const others = guilds.filter((g) => !g.botIn);
+      const cardG = (g) => `<div class="card guild-card">${guildIcon(g)}<div class="gname" title="${esc(g.name)}">${esc(g.name)}</div><div class="gmeta">${g.botIn ? `<span class="badge ok">${esc(t('s.ready'))}</span>` : ''} ${g.owner ? `<span class="badge">${esc(t('s.owner'))}</span>` : ''}</div>
+        ${g.botIn ? `<a class="btn btn-primary" href="#/g/${g.id}/${prefs.defaultPage || 'overview'}">${icon('settings')}${esc(t('s.manage'))}</a>` : `<a class="btn" href="${esc(g.inviteUrl)}" target="_blank" rel="noopener">${icon('plus')}${esc(t('s.addBot'))}</a>`}</div>`;
+      content.innerHTML = `<div class="page-enter"><div class="page-head"><div class="ph-ico">${icon('server')}</div><div class="ph-t"><h1>${esc(t('s.choose'))}</h1><div class="sub">${esc(t('s.chooseD'))}</div></div><button class="btn btn-sm" type="button" id="refreshGuilds">${icon('refresh')}${esc(t('s.refresh'))}</button></div>
+        ${ready.length ? `<div class="guild-grid">${ready.map(cardG).join('')}</div>` : ''}
+        ${others.length ? `<div class="sec-title">${esc(t('s.without'))}</div><div class="guild-grid">${others.map(cardG).join('')}</div>` : ''}
+        ${!guilds.length ? `<div class="card"><div class="empty">${esc(t('s.none'))}</div></div>` : ''}</div>`;
+      $('#refreshGuilds').addEventListener('click', async (e) => { e.currentTarget.classList.add('loading'); try { await api('/api/guilds?refresh=1'); } catch { /* shown below */ } renderGuildList(true); });
+    } catch (e) {
+      content.innerHTML = `<div class="card error-card"><div class="state-ico">${icon('alert')}</div><h3>${esc(t('e.load'))}</h3><p class="muted">${esc(e.message)}</p><button class="btn" type="button" id="retryBtn">${icon('refresh')}${esc(t('e.retry'))}</button></div>`;
+      $('#retryBtn').addEventListener('click', () => renderGuildList());
+    }
   }
   async function loadGuild(gid) {
     const [dc, st] = await Promise.all([api(`/api/guilds/${gid}/discord`), api(`/api/guilds/${gid}/settings`)]);
     S.gid = gid; S.dc = dc; S.settings = st.settings; S.eff = st; S.draft = {}; S.cache = {};
     $('#saveBar').classList.remove('show');
   }
-  function renderShell() {
-    $('#menuBtn').classList.remove('hidden');
-    root.innerHTML = `<div class="shell"><aside class="sidebar" id="sidebar"><div class="guild-head">${guildIcon(S.dc.guild)}<div style="min-width:0"><div class="name">${esc(S.dc.guild.name)}</div><a class="small" href="#/">↩ تغيير السيرفر</a></div></div>
-      <nav class="nav">${NAV.map(([g, items]) => `<div class="nav-group">${g}</div>${items.map(([id, e, t]) => `<a href="#/g/${S.gid}/${id}" data-nav="${id}"><span class="e">${e}</span>${t}</a>`).join('')}`).join('')}</nav></aside>
-      <div class="scrim" id="scrim"></div><main class="content" id="content"></main></div>`;
-    $('#scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
-  }
+  const pageHead = (id) => `<div class="page-head"><div class="ph-ico">${icon(PAGE_ICON[id])}</div><div class="ph-t"><h1>${esc(t(`p.${id}`))}</h1><div class="sub">${esc(t(`d.${id}`))}</div></div></div>`;
   async function renderPage(keepScroll = false) {
     const content = $('#content'); if (!content) return;
-    const y = window.scrollY;
-    S.fields = {}; S.onDraft = null;
-    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === S.page));
-    content.innerHTML = loader();
+    const y = window.scrollY; const id = S.page;
+    S.fields = {}; S.onDraft = null; markActive(); updateCrumbs();
+    setTitle(`${t(`p.${id}`)} · ${S.dc?.guild?.name || ''}`);
+    if (!keepScroll) content.innerHTML = skeleton();
     try {
-      const html = await P[S.page]();
-      content.innerHTML = `<div class="page-head"><h1>${PAGE_TITLES[S.page]}</h1></div>${html}`;
-      if (S.page === 'messages') renderMsgList();
-      if (S.page === 'welcome') updateWelcomePreview();
+      const html = await P[id]();
+      if (S.page !== id || S.view !== 'guild') return;
+      content.innerHTML = `<div class="${keepScroll ? '' : 'page-enter'}">${pageHead(id)}${html}</div>`;
+      if (id === 'messages') renderMsgList();
+      if (id === 'welcome') updateWelcomePreview();
+      I18N.translateDom(content);
       if (keepScroll) window.scrollTo(0, y);
-    } catch (e) { content.innerHTML = `<div class="card"><h3>⚠️ تعذّر التحميل</h3><p class="muted">${esc(e.message)}</p><button class="btn" id="retryBtn">إعادة المحاولة</button></div>`; $('#retryBtn')?.addEventListener('click', () => renderPage()); }
+    } catch (e) {
+      content.innerHTML = `${pageHead(id)}<div class="card error-card"><div class="state-ico">${icon('alert')}</div><h3>${esc(t('e.load'))}</h3><p class="muted">${esc(e.message)}</p><button class="btn" type="button" id="retryBtn">${icon('refresh')}${esc(t('e.retry'))}</button></div>`;
+      $('#retryBtn')?.addEventListener('click', () => renderPage());
+    }
+    hideSplash();
   }
 
+  // ------------------------------------------------------------------ personal settings
+  function renderSettings(section) {
+    S.view = 'settings'; setTitle(t('p.settings'));
+    ensureShell(); renderSidebar(); updateCrumbs();
+    const u = S.me.user;
+    const sw = (key, title, desc) => `<div class="field inline-sw"><div><div class="lbl">${esc(t(title))}</div><div class="help">${esc(t(desc))}</div></div><label class="switch"><input class="sw-in" type="checkbox" data-pref="${key}"${prefs[key] ? ' checked' : ''}><span></span></label></div>`;
+    const themeBtn = (v, ic) => `<button type="button" data-theme-set="${v}" class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}">${icon(ic)}${esc(t(`st.${v}`))}</button>`;
+    const customAccent = !ACCENTS.includes(String(prefs.accent).toLowerCase());
+    const secs = [['appearance', 'palette'], ['language', 'globe'], ['general', 'sliders'], ['account', 'user']];
+    $('#content').innerHTML = `<div class="page-enter"><div class="page-head"><div class="ph-ico">${icon('settings')}</div><div class="ph-t"><h1>${esc(t('p.settings'))}</h1><div class="sub">${esc(t('d.settings'))}</div></div></div>
+      <div class="set-layout"><nav class="set-nav" aria-label="${esc(t('p.settings'))}">${secs.map(([id, ic]) => `<a href="#/settings/${id}" data-set-nav="${id}">${icon(ic)}${esc(t(`st.${id}`))}</a>`).join('')}</nav>
+      <div>
+        <section class="card set-sec" id="set-appearance"><h2>${icon('palette')}${esc(t('st.appearance'))}</h2><p class="muted">${esc(t('st.appearanceD'))}</p>
+          <div class="field stack"><div class="lbl">${esc(t('st.theme'))}</div><div class="seg" role="group">${themeBtn('dark', 'moon')}${themeBtn('light', 'sun')}${themeBtn('system', 'monitor')}</div></div>
+          <div class="field stack"><div class="lbl">${esc(t('st.accent'))}</div><div class="swatches">${ACCENTS.map((c) => `<button type="button" class="swatch${String(prefs.accent).toLowerCase() === c ? ' on' : ''}" style="background:${c}" data-accent="${c}" aria-label="${c}"></button>`).join('')}
+            <label class="swatch-custom"><input type="color" id="accentCustom" value="${esc(/^#[0-9a-f]{6}$/i.test(prefs.accent) ? prefs.accent : '#8b5cf6')}"${customAccent ? ' class="on"' : ''}>${esc(t('st.custom'))}</label></div></div></section>
+        <section class="card set-sec" id="set-language"><h2>${icon('globe')}${esc(t('st.language'))}</h2><p class="muted">${esc(t('st.languageD'))}</p>
+          <div class="lang-cards">${Object.entries(I18N.LANGS).map(([c, l]) => `<button type="button" class="lang-card${I18N.lang === c ? ' on' : ''}" data-lang="${c}" aria-pressed="${I18N.lang === c}" lang="${c}" dir="${l.dir}"><span class="lc-code">${c.toUpperCase()}</span><span><b>${esc(l.name)}</b><small>${l.dir.toUpperCase()}</small></span></button>`).join('')}</div>
+          <div class="notice" style="margin:14px 0 0">${esc(t('st.langNote'))}</div></section>
+        <section class="card set-sec" id="set-general"><h2>${icon('sliders')}${esc(t('st.general'))}</h2><p class="muted">${esc(t('st.generalD'))}</p>
+          <div class="card-title" style="margin:14px 0 0">${icon('bell')}${esc(t('st.notif'))}</div>
+          ${sw('toasts', 'st.toasts', 'st.toastsD')}${sw('alerts', 'st.alerts', 'st.alertsD')}${sw('saveGuard', 'st.saveRemind', 'st.saveRemindD')}
+          <div class="card-title" style="margin:18px 0 0">${icon('sparkle')}${esc(t('st.prefs'))}</div>
+          <div class="field"><div class="lbl">${esc(t('st.defaultPage'))}</div><div class="ctl"><select id="defaultPage">${PAGE_IDS.map((p) => `<option value="${p}"${prefs.defaultPage === p ? ' selected' : ''}>${esc(t(`p.${p}`))}</option>`).join('')}</select></div></div>
+          ${sw('rememberServer', 'st.remember', 'st.rememberD')}${sw('compact', 'st.compact', 'st.compactD')}${sw('reduceMotion', 'st.motion', 'st.motionD')}
+          <div class="card-title" style="margin:18px 0 0">${icon('lock')}${esc(t('st.privacy'))}</div>
+          ${sw('hideIds', 'st.hideIds', 'st.hideIdsD')}
+          <div class="field"><div><div class="lbl">${esc(t('st.clear'))}</div><div class="help">${esc(t('st.clearD'))}</div></div><button class="btn btn-danger btn-sm" type="button" id="clearLocal">${esc(t('st.clearBtn'))}</button></div>
+          <div class="card-title" style="margin:18px 0 0">${icon('user')}${esc(t('st.accountPrefs'))}</div>
+          ${sw('sync', 'st.sync', 'st.syncD')}</section>
+        <section class="card set-sec" id="set-account"><h2>${icon('user')}${esc(t('st.account'))}</h2><p class="muted">${esc(t('st.accountD'))}</p>
+          <div class="acct">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<div><b>${esc(displayName(u))}</b><span class="status-dot">${esc(t('st.signedIn'))}</span></div></div>
+          <div class="kv" style="margin-top:16px">
+            <span class="k2">${esc(t('st.name'))}</span><span class="v2" dir="auto">${esc(displayName(u))}</span><span></span>
+            <span class="k2">${esc(t('st.username'))}</span><span class="v2">${esc(u.username)}</span><span></span>
+            <span class="k2">${esc(t('st.id'))}</span><span class="v2" id="uidV">${esc(mask(u.id))}</span><button class="btn btn-sm" type="button" id="copyId">${icon('copy')}${esc(t('st.copy'))}</button>
+            <span class="k2">${esc(t('st.status'))}</span><span class="v2"><span class="status-dot">OAuth2</span></span><span></span>
+          </div>
+          <div class="row" style="margin-top:18px"><button class="btn btn-danger" type="button" id="settingsLogout">${icon('logout')}${esc(t('lo.btn'))}</button></div></section>
+      </div></div></div>`;
+    const target = section && $(`#set-${section}`);
+    if (target) setTimeout(() => target.scrollIntoView({ behavior: 'auto', block: 'start' }), 0);
+    $$('[data-set-nav]').forEach((a) => a.classList.toggle('on', a.dataset.setNav === (section || 'appearance')));
+    hideSplash();
+  }
+  const prefSaved = () => toast(prefs.sync ? t('st.saved') : t('st.savedLocal'), 'info');
+  root.addEventListener('click', async (e) => {
+    const th = e.target.closest('[data-theme-set]'); if (th) { setPrefs({ theme: th.dataset.themeSet }); renderTopbar(); renderSettings('appearance'); return; }
+    const ac = e.target.closest('[data-accent]'); if (ac) { setPrefs({ accent: ac.dataset.accent }); $$('[data-accent]').forEach((x) => x.classList.toggle('on', x === ac)); return; }
+    const lg = e.target.closest('[data-lang]'); if (lg) { setLanguage(lg.dataset.lang); return; }
+    const sn = e.target.closest('[data-set-nav]'); if (sn) { e.preventDefault(); history.replaceState(null, '', sn.getAttribute('href')); lastHash = location.hash; $(`#set-${sn.dataset.setNav}`)?.scrollIntoView({ behavior: prefs.reduceMotion ? 'auto' : 'smooth', block: 'start' }); $$('[data-set-nav]').forEach((a) => a.classList.toggle('on', a === sn)); return; }
+    if (e.target.closest('#copyId')) { try { await navigator.clipboard.writeText(S.me.user.id); toast(t('st.copied'), 'info'); } catch { /* clipboard blocked */ } return; }
+    if (e.target.closest('#settingsLogout')) { logout(); return; }
+    if (e.target.closest('#clearLocal')) {
+      if (!(await confirmDlg(t('st.clearD'), { title: t('st.clear'), ok: t('st.clearBtn'), raw: true }))) return;
+      ['nx.prefs', 'nx.activity', 'nx.read', 'nx.last', 'nx.user'].forEach((k) => localStorage.removeItem(k));
+      prefs = { ...DEF_PREFS, lang: prefs.lang, updatedAt: 0 }; applyPrefs(); rerenderView(); toast(t('st.cleared'), 'info'); return;
+    }
+    const st = e.target.closest('[data-sec-toggle]');
+    if (st) { const g = st.dataset.secToggle; const set = new Set(prefs.navClosed || []); set.has(g) ? set.delete(g) : set.add(g); setPrefs({ navClosed: [...set] }); const sec = st.closest('.nav-sec'); sec.classList.toggle('closed', set.has(g)); st.setAttribute('aria-expanded', String(!set.has(g))); return; }
+    if (e.target.closest('#guildSwitch')) { location.hash = '#/'; return; }
+    if (e.target.closest('#collapseBtn')) { setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed }); renderSidebar(); return; }
+    if (e.target.closest('#menuBtn')) { document.body.classList.toggle('nav-open'); return; }
+    if (e.target.closest('#searchBtn')) { openPalette(); return; }
+    if (e.target.closest('#themeBtn')) { toggleTheme(); return; }
+    const bell = e.target.closest('#bellBtn'); if (bell) { openNotifications(bell); return; }
+    const pb = e.target.closest('#profileBtn'); if (pb) { openProfileMenu(pb); return; }
+    const login = e.target.closest('[data-login]'); if (login) { try { sessionStorage.setItem('nx.login', '1'); } catch { /* ignore */ } showSplash(t('w.connecting')); }
+  });
+  root.addEventListener('change', (e) => {
+    const p = e.target.dataset?.pref;
+    if (p) { setPrefs({ [p]: e.target.checked }); if (p === 'alerts') { updateBell(); if (prefs.alerts) loadAlerts(true); } if (p === 'hideIds') { const v = $('#uidV'); if (v) v.textContent = mask(S.me.user.id); } if (p === 'sync' && prefs.sync) pushPrefs(); prefSaved(); return; }
+    if (e.target.id === 'defaultPage') { setPrefs({ defaultPage: e.target.value }); prefSaved(); return; }
+    if (e.target.id === 'accentCustom') { setPrefs({ accent: e.target.value }); $$('[data-accent]').forEach((x) => x.classList.remove('on')); }
+  });
+  root.addEventListener('input', (e) => { if (e.target.id === 'accentCustom') { document.documentElement.style.setProperty('--a1', e.target.value); document.documentElement.style.setProperty('--a1-rgb', hexRgb(e.target.value)); } });
+
+  // ------------------------------------------------------------------ router
   let lastHash = location.hash;
   async function route() {
-    if (Object.keys(S.draft).length && !confirm('لديك تغييرات غير محفوظة. المتابعة بدون حفظ؟')) { history.replaceState(null, '', lastHash || '#/'); return; }
-    lastHash = location.hash;
+    const hash = location.hash || '#/';
+    const [hpath] = hash.split('?');
+    if (Object.keys(S.draft).length && prefs.saveGuard && hash !== lastHash) {
+      const ok = await confirmDlg(t('c.unsavedD'), { title: t('c.unsavedT'), ok: t('c.leave'), raw: true });
+      if (!ok) { history.replaceState(null, '', lastHash || '#/'); return; }
+    }
+    lastHash = hash; closeOverlays();
     document.body.classList.remove('nav-open');
     S.draft = {}; $('#saveBar').classList.remove('show');
-    if (!S.me) S.me = await api('/api/me');
+    if (!S.me) {
+      S.me = await api('/api/me');
+      if (!S.me.authenticated) { try { sessionStorage.removeItem('nx.login'); } catch { /* ignore */ } }
+      if (S.me.authenticated) {
+        const u = S.me.user; writeJSON('nx.user', { name: displayName(u), avatar: avatarUrl(u) });
+        if (!S.metaPrefs) { S.metaPrefs = true; await pullPrefs(); }
+        let fresh = false; try { fresh = sessionStorage.getItem('nx.login') === '1'; sessionStorage.removeItem('nx.login'); } catch { /* ignore */ }
+        if (fresh) setTimeout(() => toast(t('w.hello', { name: displayName(u) }), 'info'), 400);
+        const last = localStorage.getItem('nx.last');
+        if ((hpath === '#/' || hpath === '#') && prefs.rememberServer && last && /^#\/g\/\d{17,20}\/\w+$/.test(last)) { history.replaceState(null, '', last); lastHash = last; return route(); }
+      }
+    }
     if (!S.meta) S.meta = await api('/api/meta');
-    renderUserBox();
-    if (!S.me.authenticated) return renderLogin();
-    const m = location.hash.match(/^#\/g\/(\d{17,20})(?:\/(\w+))?/);
+    if (hpath === '#/signed-out') return renderSignedOut();
+    if (hpath === '#/logout') { if (!S.me.authenticated) return renderSignedOut(); history.replaceState(null, '', '#/'); lastHash = '#/'; renderGuildList(); logout(); return undefined; }
+    if (!S.me.authenticated) return hpath === '#/' || hpath === '#' || hpath.startsWith('#/g/') || hpath.startsWith('#/settings') ? renderWelcome({ expired: S.expired }) : renderNotFound();
+    ensureShell();
+    if (hpath === '#/' || hpath === '#') return renderGuildList();
+    const sm = hpath.match(/^#\/settings(?:\/(appearance|language|general|account))?\/?$/);
+    if (sm) return renderSettings(sm[1]);
+    const m = hpath.match(/^#\/g\/(\d{17,20})(?:\/(\w+))?\/?$/);
+    if (!m || (m[2] && !P[m[2]])) return renderNotFound();
+    const [, gid, page] = m;
     try {
-      if (!m) { S.gid = null; return await renderGuildList(); }
-      const [, gid, page] = m;
-      if (S.gid !== gid || !$('#content')) { root.innerHTML = loader(); await loadGuild(gid); renderShell(); }
-      S.page = P[page] ? page : 'overview';
+      if (S.gid !== gid || !S.dc) {
+        S.view = 'guild'; S.page = page || prefs.defaultPage || 'overview';
+        $('#content').innerHTML = skeleton(); updateCrumbs();
+        await loadGuild(gid); renderSidebar(); NT.alerts = []; updateBell();
+        setTimeout(() => loadAlerts(true), 1500);
+      }
+      S.view = 'guild'; S.page = page && P[page] ? page : (P[prefs.defaultPage] ? prefs.defaultPage : 'overview');
+      if (prefs.rememberServer) localStorage.setItem('nx.last', `#/g/${gid}/${S.page}`);
       window.scrollTo(0, 0);
       await renderPage();
+      $('#content').focus({ preventScroll: true });
     } catch (e) {
-      root.innerHTML = `<div class="hero"><div class="hero-emoji">🚫</div><h1>${e.status === 404 ? 'البوت غير موجود في هذا السيرفر' : e.status === 403 ? 'لا تملك صلاحية' : 'حدث خطأ'}</h1><p>${esc(e.message)}</p><a class="btn" href="#/">↩ العودة للسيرفرات</a></div>`;
+      S.gid = null; S.dc = null; S.view = 'servers'; renderSidebar(); updateCrumbs();
+      if (e.status === 401) return;
+      if (e.status === 404 || e.status === 403) localStorage.removeItem('nx.last');
+      $('#content').innerHTML = `<div class="center-page" style="min-height:60vh">${stateCard(e.status === 403 ? 'lock' : 'alert', e.status === 404 ? t('e.noBot') : e.status === 403 ? t('e.noPerm') : t('e.generic'), e.message, `<a class="btn btn-primary" href="#/">${icon('server')}${esc(t('e.servers'))}</a>`)}</div>`;
+      hideSplash();
     }
   }
-  $('#menuBtn').addEventListener('click', () => document.body.classList.toggle('nav-open'));
-  window.addEventListener('hashchange', route);
-  route().catch((e) => { root.innerHTML = `<div class="hero"><h1>⚠️ تعذّر الاتصال</h1><p>${esc(e.message)}</p></div>`; });
+
+  // ------------------------------------------------------------------ global keys, connectivity, boot
+  const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  document.addEventListener('keydown', (e) => {
+    const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
+    if (e.key === 'Escape') { if (closeTopOverlay()) { e.preventDefault(); return; } if (document.body.classList.contains('nav-open')) document.body.classList.remove('nav-open'); return; }
+    if (mod && k === 'k') { e.preventDefault(); overlays.length ? closeOverlays() : openPalette(); return; }
+    if (mod && k === 's') { if (Object.keys(S.draft).length) { e.preventDefault(); saveDraft(); } return; }
+    if (mod && k === 'b' && $('#sidebar')) { e.preventDefault(); setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed }); renderSidebar(); return; }
+    if (mod && e.shiftKey && k === 'l') { e.preventDefault(); toggleTheme(); return; }
+    if (typing(e.target) || overlays.length || mod || e.altKey) return;
+    if (e.key === '/') { e.preventDefault(); openPalette(); } else if (e.key === '?') { e.preventDefault(); showShortcuts(); }
+  });
+  let offBar = null;
+  window.addEventListener('offline', () => { if (offBar) return; offBar = document.createElement('div'); offBar.className = 'offline-bar'; offBar.setAttribute('role', 'status'); offBar.innerHTML = `${icon('wifiOff')}<span>${esc(t('e.offline'))}</span>`; document.body.appendChild(offBar); });
+  window.addEventListener('online', () => { if (offBar) { offBar.remove(); offBar = null; toast(t('e.online'), 'info'); } });
+  window.addEventListener('hashchange', () => { route().catch(fatal); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) hideSplash(); });
+  function fatal(e) {
+    hideSplash(); leaveShell();
+    root.innerHTML = `<div class="center-page"><div class="card state-card"><div class="state-ico">${icon('wifiOff')}</div><h2>${esc(t('e.conn'))}</h2><p>${esc(e?.message || '')}</p><div class="row"><button class="btn btn-primary" type="button" id="fatalRetry">${icon('refresh')}${esc(t('e.retry'))}</button></div></div></div>`;
+    $('#fatalRetry').addEventListener('click', () => { S.me = null; S.meta = null; showSplash(t('m.loading')); route().catch(fatal); });
+  }
+  applyPrefs(); localizeStatic();
+  route().catch(fatal);
 })();

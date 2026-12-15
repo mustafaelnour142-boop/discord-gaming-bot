@@ -255,3 +255,69 @@ test('messages, level roles, shop CRUD, warns, backups', async () => {
   assert.strictEqual((await req('POST', '/auth/logout', { body: {}, csrf })).status, 200);
   assert.strictEqual((await req('GET', '/api/guilds')).status, 401);
 });
+
+
+// ---------------------------------------------------------------- redesigned web app (PWA shell, prefs, i18n, 404)
+test('personal preferences: login + CSRF required, whitelisted keys only, stored per user', async () => {
+  const { req, login } = await start();
+  assert.strictEqual((await req('GET', '/api/me/prefs')).status, 401);
+  const csrf = await login();
+  assert.deepStrictEqual((await req('GET', '/api/me/prefs')).json, { prefs: null });
+  const body = { prefs: { theme: 'light', lang: 'de', accent: '#10b981', compact: true, navClosed: ['setup', 'setup', 'evil'], defaultPage: 'economy', evil: '<script>', toasts: 'yes', updatedAt: 123 } };
+  assert.strictEqual((await req('PUT', '/api/me/prefs', { body })).status, 403, 'missing CSRF');
+  assert.strictEqual((await req('PUT', '/api/me/prefs', { body, csrf, origin: 'https://evil.example' })).status, 403, 'cross-origin');
+  const ok = await req('PUT', '/api/me/prefs', { body, csrf, origin: PUBLIC });
+  assert.strictEqual(ok.status, 200, ok.text);
+  assert.deepStrictEqual(ok.json.prefs, { theme: 'light', accent: '#10b981', lang: 'de', defaultPage: 'economy', updatedAt: 123, compact: true });
+  body.prefs.navClosed = ['setup', 'data'];
+  assert.deepStrictEqual((await req('PUT', '/api/me/prefs', { body, csrf, origin: PUBLIC })).json.prefs.navClosed, ['setup', 'data']);
+  assert.strictEqual((await req('GET', '/api/me/prefs')).json.prefs.lang, 'de');
+  assert.strictEqual((await req('PUT', '/api/me/prefs', { body: { prefs: [1, 2] }, csrf, origin: PUBLIC })).status, 400);
+});
+
+test('web app shell: PWA files, cache headers, friendly 404 and logout shortcut', async () => {
+  const { req } = await start();
+  const home = await req('GET', '/');
+  assert.strictEqual(home.status, 200);
+  for (const f of ['/boot.js', '/i18n.js', '/app.js', '/app.css']) assert.match(home.text, new RegExp(f.replace('.', '\\.')), f);
+  assert.doesNotMatch(home.text, /<script>(?!<)/, 'no inline scripts (CSP)');
+  const sw = await req('GET', '/sw.js');
+  assert.strictEqual(sw.status, 200); assert.match(sw.headers.get('cache-control'), /no-cache/); assert.strictEqual(sw.headers.get('service-worker-allowed'), '/');
+  assert.doesNotMatch(sw.text, /caches\.match\(['"]\/api/, 'API responses are never cached');
+  const mf = await req('GET', '/manifest.webmanifest');
+  const manifest = JSON.parse(mf.text);
+  assert.strictEqual(manifest.display, 'standalone'); assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+  for (const i of manifest.icons) assert.strictEqual((await req('GET', i.src)).status, 200, i.src);
+  for (const f of ['/offline.html', '/fonts/inter.woff2', '/fonts/cairo.woff2', '/icons/apple-touch-icon.png']) assert.strictEqual((await req('GET', f)).status, 200, f);
+  const nf = await req('GET', '/does-not-exist');
+  assert.strictEqual(nf.status, 404); assert.match(nf.text, /404/); assert.match(nf.headers.get('content-type'), /html/);
+  const api404 = await req('GET', '/api/nope');
+  assert.strictEqual(api404.status, 404); assert.strictEqual(api404.json.error, 'NOT_FOUND');
+  const lo = await req('GET', '/logout');
+  assert.strictEqual(lo.status, 302); assert.strictEqual(lo.headers.get('location'), '/#/logout');
+});
+
+test('dashboard i18n: every interface string exists in ar/en/de, every original page is still in the menu', () => {
+  const vm = require('node:vm');
+  const pub = path.join(__dirname, '../src/dashboard/public');
+  const sandbox = { window: {}, document: { documentElement: {} }, NodeFilter: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(pub, 'i18n.js'), 'utf8'), sandbox);
+  const I = sandbox.window.I18N;
+  const keys = Object.keys(I.UI.en);
+  for (const l of Object.keys(I.LANGS)) assert.deepStrictEqual(keys.filter((k) => !(k in I.UI[l])), [], `missing ${l} keys`);
+  for (const row of I.CONTENT) assert.strictEqual(row.length, 3, row[0]);
+  I.setLang('en');
+  assert.strictEqual(I.tr('🏅 لوحة الصدارة (XP)'), '🏅 Leaderboard (XP)');
+  assert.strictEqual(I.tr('3 فائز'), '3 winner(s)');
+  assert.strictEqual(sandbox.document.documentElement.dir, 'ltr');
+  I.setLang('ar');
+  assert.strictEqual(I.tr('حذف'), 'حذف'); assert.strictEqual(sandbox.document.documentElement.dir, 'rtl');
+  const js = fs.readFileSync(path.join(pub, 'app.js'), 'utf8');
+  const pages = [...js.matchAll(/^\s*P\.(\w+) = /gm)].map((m) => m[1]);
+  assert.ok(pages.length >= 17, 'all original pages still defined');
+  const navBlock = js.slice(js.indexOf('const NAV = ['), js.indexOf('const PAGE_GROUP'));
+  for (const p of pages) {
+    assert.match(navBlock, new RegExp(`\\['${p}'`), `page ${p} missing from the menu`);
+    assert.ok(I.UI.en[`p.${p}`] && I.UI.en[`d.${p}`], `title/description for ${p}`);
+  }
+});

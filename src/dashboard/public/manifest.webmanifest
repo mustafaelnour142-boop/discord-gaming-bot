@@ -1,2 +1,57 @@
-{ "name": "لوحة تحكم البوت", "short_name": "لوحة البوت", "start_url": "/", "display": "standalone", "dir": "rtl", "lang": "ar",
-  "background_color": "#0a0c16", "theme_color": "#0a0c16", "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{
+  "name": "Nexus — Bot Control Center",
+  "short_name": "Nexus",
+  "description": "Control center for your Discord gaming bot",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#05060d",
+  "theme_color": "#05060d",
+  "lang": "ar",
+  "dir": "auto",
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Servers",
+      "short_name": "Servers",
+      "url": "/#/"
+    },
+    {
+      "name": "Settings",
+      "short_name": "Settings",
+      "url": "/#/settings"
+    }
+  ]
+}
