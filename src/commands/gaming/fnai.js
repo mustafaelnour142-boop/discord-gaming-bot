@@ -12,15 +12,15 @@ const ok = (i, text) => reply.embed(i, embeds.success(i.guildId, text), true);
 
 /** Staff settings of the AI Fortnite helper (members just mention the bot — no command). */
 module.exports = {
-  data: new SlashCommandBuilder().setName('fnai').setDescription('مساعد فورتنايت الذكي 🤖 (إعدادات الإدارة) — الأعضاء يمنشنون البوت ويسألون')
+  data: new SlashCommandBuilder().setName('fnai').setDescription('مساعد فورتنايت الذكي 🤖 (إعدادات الإدارة) — الأعضاء يكتبون أسئلتهم في قناة المساعد')
     .addSubcommand((s) => s.setName('status').setDescription('حالة المساعد: المفتاح والقنوات والاستخدام اليوم'))
     .addSubcommand((s) => s.setName('enable').setDescription('تشغيل أو إيقاف المساعد')
       .addBooleanOption((o) => o.setName('on').setDescription('تشغيل؟').setRequired(true)))
-    .addSubcommand((s) => s.setName('channel-add').setDescription('اسمح للمساعد بالرد في قناة (أول قناة تحدد = يقتصر عليها فقط)')
-      .addChannelOption((o) => o.setName('channel').setDescription('القناة').setRequired(true).addChannelTypes(...TEXT)))
-    .addSubcommand((s) => s.setName('channel-remove').setDescription('شيل قناة من القنوات المسموحة')
-      .addChannelOption((o) => o.setName('channel').setDescription('القناة').setRequired(true).addChannelTypes(...TEXT)))
-    .addSubcommand((s) => s.setName('channel-all').setDescription('اسمح للمساعد بالرد في كل القنوات النصية (الافتراضي)'))
+    .addSubcommandGroup((gr) => gr.setName('channel').setDescription('قناة المساعد المخصصة (يرد فيها على كل رسالة)')
+      .addSubcommand((s) => s.setName('set').setDescription('حدّد قناة المساعد')
+        .addChannelOption((o) => o.setName('channel').setDescription('القناة').setRequired(true).addChannelTypes(...TEXT)))
+      .addSubcommand((s) => s.setName('clear').setDescription('ألغِ قناة المساعد (يتوقف المساعد لين تحدد قناة)'))
+      .addSubcommand((s) => s.setName('show').setDescription('اعرض قناة المساعد الحالية')))
     .addSubcommand((s) => s.setName('limits').setDescription('الحدود: انتظار بين الأسئلة وحد يومي لكل عضو وللسيرفر')
       .addIntegerOption((o) => o.setName('cooldown').setDescription('ثواني الانتظار بين سؤالين (0-600)').setMinValue(0).setMaxValue(600))
       .addIntegerOption((o) => o.setName('user_daily').setDescription('أسئلة كل عضو باليوم (1-200)').setMinValue(1).setMaxValue(200))
@@ -34,12 +34,12 @@ module.exports = {
     const cfg = () => settings.get(g).fnai;
     if (sub === 'status') {
       const c = cfg(); const u = ai.usageToday(g);
-      const chans = c.channels.length ? c.channels.map((id) => '<#' + id + '>').join(' ') : 'كل القنوات النصية';
+      const chans = c.channelId ? '<#' + c.channelId + '> (يرد على كل رسالة)' : '❌ غير محددة — المساعد متوقف';
       const lines = [
         '**المفتاح GEMINI_API_KEY:** ' + (ai.isEnabled() ? '✅ موجود' : '❌ ناقص — بدونه المساعد مطفي'),
         '**النموذج:** ' + ai.modelName(),
         '**الحالة:** ' + (c.enabled ? '✅ شغّال' : '⛔ مطفي'),
-        '**القنوات:** ' + chans,
+        '**قناة المساعد:** ' + chans,
         '**الحدود:** انتظار ' + c.cooldownSeconds + ' ث • ' + c.userDaily + ' سؤال/عضو باليوم • ' + c.guildDaily + ' للسيرفر',
         '**اليوم:** ' + u.guild + ' سؤال من ' + u.users + ' عضو',
         '**القوانين:** ' + (c.rulesText ? 'نص كتبته الإدارة ✅' : 'تنقرأ من قناة القوانين إن وُجدت'),
@@ -47,13 +47,17 @@ module.exports = {
       return reply.embed(interaction, embeds.info(g, lines.join('\n'), '🤖 مساعد فورتنايت'), true);
     }
     if (sub === 'enable') { settings.set(g, 'fnai.enabled', o.getBoolean('on')); return ok(interaction, o.getBoolean('on') ? 'تم تشغيل المساعد 🤖' : 'تم إيقاف المساعد ⛔'); }
-    if (sub === 'channel-add' || sub === 'channel-remove') {
-      const ch = o.getChannel('channel'); const list = new Set(cfg().channels);
-      if (sub === 'channel-add') list.add(ch.id); else list.delete(ch.id);
-      settings.set(g, 'fnai.channels', [...list]);
-      return ok(interaction, list.size ? 'المساعد يرد الحين في: ' + [...list].map((id) => '<#' + id + '>').join(' ') : 'القائمة فاضية، فالمساعد يرد في كل القنوات النصية.');
+    if (o.getSubcommandGroup(false) === 'channel') {
+      const invalidate = () => require('../../systems/fnaiServer').invalidate(g);
+      if (sub === 'set') {
+        const ch = o.getChannel('channel');
+        settings.set(g, 'fnai.channelId', ch.id); settings.set(g, 'fnai.channels', []); invalidate();
+        return ok(interaction, 'قناة المساعد صارت <#' + ch.id + '> 🤖 يرد فيها على كل رسالة بدون منشن، وفي باقي القنوات يوجّه الأعضاء لها.');
+      }
+      if (sub === 'clear') { settings.set(g, 'fnai.channelId', null); invalidate(); return ok(interaction, 'ألغيت قناة المساعد، وتوقف لين تحدد قناة بـ /fnai channel set.'); }
+      const id = cfg().channelId;
+      return reply.embed(interaction, embeds.info(g, id ? 'قناة المساعد: <#' + id + '>' : 'ما فيه قناة مساعد محددة.'), true);
     }
-    if (sub === 'channel-all') { settings.set(g, 'fnai.channels', []); return ok(interaction, 'المساعد يرد الحين في كل القنوات النصية ✅'); }
     if (sub === 'limits') {
       if (o.getInteger('cooldown') !== null) settings.set(g, 'fnai.cooldownSeconds', o.getInteger('cooldown'));
       if (o.getInteger('user_daily') !== null) settings.set(g, 'fnai.userDaily', o.getInteger('user_daily'));

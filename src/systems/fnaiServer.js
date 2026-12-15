@@ -131,8 +131,8 @@ function featuresBlock(guild) {
   add('Level-up announcements', s.channels?.levelUp);
   add('Giveaways', s.channels?.giveaways);
   add('Temporary voice rooms: join this voice channel to get your own room', s.tempVoice?.hubChannel);
-  const ai = s.fnai?.channels || [];
-  L.push('This AI helper (mention the bot, or reply to it): ' + (ai.length ? ai.map(ref).filter(Boolean).join(', ') : 'works in every text channel') + '.');
+  const aiCh = ref(s.fnai?.channelId);
+  L.push('This AI helper answers questions about Fortnite and the server ONLY in its own channel ' + (aiCh || '(not set up yet)') + ': members just write their question there, no command and no mention needed.');
   return L.join('\n');
 }
 

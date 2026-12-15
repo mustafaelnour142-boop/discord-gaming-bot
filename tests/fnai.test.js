@@ -21,6 +21,8 @@ function world() {
   const guild = M.makeGuild(); guild.name = 'TEAM FALCONS'; guild.ownerId = '1'; guild.memberCount = 42;
   const owner = M.makeMember(guild, M.makeUser('1', 'Boss')); owner.permissions = noPerms;
   const chat = M.makeChannel(guild, 'general'); chat.topic = 'دردشة عامة';
+  const aiCh = M.makeChannel(guild, 'ask-bot');
+  settings.set(guild.id, 'fnai.channelId', aiCh.id); // dedicated AI channel
   const fn = M.makeChannel(guild, 'fortnite'); fn.topic = 'كل شي عن فورتنايت';
   const secret = M.makeChannel(guild, 'staff-only'); secret.permissionsFor = () => ({ has: () => false });
   const voice = M.makeChannel(guild, 'Squad', ChannelType.GuildVoice);
@@ -34,8 +36,8 @@ function world() {
   const client = M.makeClient(new Collection(loadCommands()));
   client.user = { id: BOT };
   const member = (id, flags = false) => { const m = M.makeMember(guild, M.makeUser(id, 'u' + id)); m.permissions = noPerms; return m; };
-  /** a discord.js-like message that mentions the bot */
-  const msg = ({ content = '<@' + BOT + '> وين أنزل؟', channel = chat, author = member('10'), mention = true, reply = false, extra = {} } = {}) => {
+  /** a discord.js-like message (default: plain text inside the AI channel, no mention) */
+  const msg = ({ content = 'وين أنزل؟', channel = aiCh, mention = false, author = member('10'), reply = false, extra = {} } = {}) => {
     const sent = []; const reacted = [];
     const m = {
       id: 'm' + Math.random(), guild, channel, author: author.user, member: author, content, webhookId: null, system: false, reference: null,
@@ -45,7 +47,7 @@ function world() {
     channel.sendTyping = async () => {};
     return m;
   };
-  return { guild, chat, fn, secret, voice, rules, client, member, msg, owner, rulesFetches: () => rulesFetches };
+  return { guild, aiCh, chat, fn, secret, voice, rules, client, member, msg, owner, rulesFetches: () => rulesFetches };
 }
 
 const realFetch = global.fetch;
@@ -72,7 +74,7 @@ function reset() { ai._reset(); server.invalidate(); delete process.env.GEMINI_A
 
 test('isTrigger: mention or reply yes; bots, webhooks, @everyone, plain messages no', () => {
   reset(); const w = world();
-  assert.ok(ai.isTrigger(w.msg(), w.client));
+  assert.ok(ai.isTrigger(w.msg({ mention: true }), w.client));
   assert.ok(ai.isTrigger(w.msg({ mention: false, reply: true }), w.client));
   assert.ok(!ai.isTrigger(w.msg({ mention: false }), w.client));
   const bot = w.member('20'); bot.user.bot = true;
@@ -122,14 +124,52 @@ test('limits: cooldown, per-user daily cap, server cap, staff exempt, new day re
   settings.set(g, 'fnai.guildDaily', 300);
 });
 
-test('channel allow-list: default every text channel, restricted list, thread parent, voice never', () => {
-  reset(); const w = world(); const g = w.guild.id;
-  assert.ok(ai.channelAllowed(g, w.chat));
-  assert.ok(!ai.channelAllowed(g, w.voice));
-  settings.set(g, 'fnai.channels', [w.fn.id]);
-  assert.ok(!ai.channelAllowed(g, w.chat)); assert.ok(ai.channelAllowed(g, w.fn));
-  assert.ok(ai.channelAllowed(g, { id: 't1', type: ChannelType.PublicThread, parentId: w.fn.id }));
-  settings.set(g, 'fnai.channels', []);
+test('dedicated channel: inAiChannel is the AI channel or a thread in it, nothing else', () => {
+  reset(); const w = world(); const cfg = settings.get(w.guild.id).fnai;
+  assert.ok(ai.inAiChannel(cfg, w.aiCh));
+  assert.ok(!ai.inAiChannel(cfg, w.chat));
+  assert.ok(ai.inAiChannel(cfg, { id: 't1', type: ChannelType.PublicThread, parentId: w.aiCh.id }));
+  assert.ok(!ai.inAiChannel(cfg, w.voice));
+  assert.ok(!ai.inAiChannel({ channelId: null }, w.aiCh));
+});
+
+test('AI channel: EVERY member message is answered, no mention needed; bots, webhooks, @everyone and empty messages are not', async () => {
+  reset(); stubFortnite(); process.env.GEMINI_API_KEY = 'k'; process.env.GEMINI_SEARCH = 'off';
+  const w = world(); const calls = stubGemini(() => okJson('جواب'));
+  const m = w.msg({ content: 'وين أنزل اليوم؟' });
+  assert.strictEqual(await ai.handleMessage(w.client, m), 'answered');
+  assert.strictEqual(calls.length, 1); assert.strictEqual(calls[0].body.contents.at(-1).parts[0].text, 'وين أنزل اليوم؟');
+  assert.strictEqual(m.sent[0].content, 'جواب');
+  const bot = w.member('20'); bot.user.bot = true;
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ author: bot })), 'ignored');
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ extra: { webhookId: '5' } })), 'ignored');
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ content: '@everyone سؤال' })), 'ignored');
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ content: '', author: w.member('21') })), 'empty');
+  assert.strictEqual(calls.length, 1);
+  settings.set(w.guild.id, 'fnai.enabled', false);
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ author: w.member('22') })), 'disabled');
+  settings.set(w.guild.id, 'fnai.enabled', true);
+  global.fetch = realFetch;
+});
+
+test('other channels: mentions/replies get ONE pointer to the AI channel per 10 min per member, plain messages are ignored, no AI call', async () => {
+  reset(); process.env.GEMINI_API_KEY = 'k';
+  const w = world(); const g = w.guild.id; const calls = stubGemini(() => okJson('x'));
+  const a = w.member('30');
+  const m1 = w.msg({ channel: w.chat, mention: true, content: '<@' + BOT + '> وين أنزل؟', author: a });
+  assert.strictEqual(await ai.handleMessage(w.client, m1), 'pointer');
+  assert.match(m1.sent[0].content, new RegExp('اسألني.*<#' + w.aiCh.id + '>'));
+  assert.deepStrictEqual(m1.sent[0].allowedMentions.parse, []);
+  const m2 = w.msg({ channel: w.fn, mention: false, reply: true, author: a });
+  assert.strictEqual(await ai.handleMessage(w.client, m2), 'pointer-cooldown'); assert.strictEqual(m2.sent.length, 0);
+  const m3 = w.msg({ channel: w.chat, mention: true, author: w.member('31') });
+  assert.strictEqual(await ai.handleMessage(w.client, m3), 'pointer', 'another member gets their own pointer');
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ channel: w.chat, mention: false, content: 'كلام عادي' })), 'ignored');
+  assert.strictEqual(calls.length, 0);
+  settings.set(g, 'fnai.channelId', null);
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ channel: w.chat, mention: true, author: w.member('32') })), 'no-channel');
+  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ author: w.member('33') })), 'no-channel');
+  global.fetch = realFetch;
 });
 
 test('no GEMINI_API_KEY: no AI call, ONE short Arabic setup note (rate limited)', async () => {
@@ -218,16 +258,6 @@ test('cooldown reacts instead of calling Gemini; failures answer with a short ap
   global.fetch = realFetch;
 });
 
-test('empty question after the mention gets a friendly hello without calling Gemini; disabled and wrong channel are silent', async () => {
-  reset(); process.env.GEMINI_API_KEY = 'k'; const w = world(); const calls = stubGemini(() => okJson('x'));
-  const m = w.msg({ content: '<@' + BOT + '>' }); assert.strictEqual(await ai.handleMessage(w.client, m), 'hello'); assert.match(m.sent[0].content, /فورتنايت/);
-  settings.set(w.guild.id, 'fnai.enabled', false); assert.strictEqual(await ai.handleMessage(w.client, w.msg()), 'disabled');
-  settings.set(w.guild.id, 'fnai.enabled', true); settings.set(w.guild.id, 'fnai.channels', [w.fn.id]);
-  assert.strictEqual(await ai.handleMessage(w.client, w.msg({ author: w.member('40') })), 'channel');
-  assert.strictEqual(calls.length, 0);
-  settings.set(w.guild.id, 'fnai.channels', []); global.fetch = realFetch;
-});
-
 test('server context: name, members, owner, admin role, public channels with topics, hidden channels excluded, rules, roles, features, commands; bounded + cached', async () => {
   reset(); const w = world(); const g = w.guild.id;
   settings.set(g, 'fnpack.channelId', w.fn.id); settings.set(g, 'playing.channelId', w.fn.id); settings.set(g, 'fnvote.channelId', w.fn.id);
@@ -265,16 +295,24 @@ test('/fnai staff command: registered, staff only, channels, limits, rules, stat
   reset(); process.env.GEMINI_API_KEY = 'super-secret-key';
   const w = world(); const g = w.guild.id;
   const json = cmd.data.toJSON();
-  assert.deepStrictEqual(json.options.map((o) => o.name), ['status', 'enable', 'channel-add', 'channel-remove', 'channel-all', 'limits', 'rules']);
+  assert.deepStrictEqual(json.options.map((o) => o.name), ['status', 'enable', 'channel', 'limits', 'rules']);
   const run = async (sub, values, staff = true) => {
     const mem = w.member(staff ? '77' : '78'); mem.permissions = { has: () => staff, any: () => staff };
     const i = M.makeInteraction({ client: w.client, guild: w.guild, member: mem, channel: w.chat, commandName: 'fnai', options: M.makeOptions({ sub, values }) });
     await cmd.execute(i); return i;
   };
   await assert.rejects(() => run('status', {}, false), (e) => e.isUserError);
-  await run('channel-add', { channel: w.fn }); assert.deepStrictEqual(settings.get(g).fnai.channels, [w.fn.id]);
-  await run('channel-remove', { channel: w.fn }); assert.deepStrictEqual(settings.get(g).fnai.channels, []);
-  await run('channel-add', { channel: w.fn }); await run('channel-all', {}); assert.deepStrictEqual(settings.get(g).fnai.channels, []);
+  const runG = async (sub, values, staff = true) => {
+    const mem = w.member(staff ? '77' : '78'); mem.permissions = { has: () => staff, any: () => staff };
+    const i = M.makeInteraction({ client: w.client, guild: w.guild, member: mem, channel: w.chat, commandName: 'fnai', options: M.makeOptions({ sub, group: 'channel', values }) });
+    await cmd.execute(i); return i;
+  };
+  assert.deepStrictEqual(json.options.find((o) => o.name === 'channel').options.map((o) => o.name), ['set', 'clear', 'show']);
+  await assert.rejects(() => runG('set', { channel: w.fn }, false), (e) => e.isUserError);
+  await runG('set', { channel: w.fn }); assert.strictEqual(settings.get(g).fnai.channelId, w.fn.id);
+  assert.match(JSON.stringify((await runG('show', {})).replies), new RegExp(w.fn.id));
+  await runG('clear', {}); assert.strictEqual(settings.get(g).fnai.channelId, null);
+  await runG('set', { channel: w.aiCh });
   await run('limits', { cooldown: 30, user_daily: 9 }); assert.strictEqual(settings.get(g).fnai.cooldownSeconds, 30); assert.strictEqual(settings.get(g).fnai.userDaily, 9);
   await run('rules', { text: 'قانون 1' }); assert.strictEqual(settings.get(g).fnai.rulesText, 'قانون 1');
   await run('rules', {}); assert.strictEqual(settings.get(g).fnai.rulesText, null);

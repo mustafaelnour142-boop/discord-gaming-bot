@@ -30,7 +30,7 @@ module.exports = {
   efootball: { enabled: true, leaderboardChannel: null, reviewChannel: null, leaderboardMessage: null, kingRole: null, kingUser: null, staffRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
-  fnai: { enabled: true, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null }, // AI Fortnite helper (mention the bot); channels [] = every text channel
+  fnai: { enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null }, // AI Fortnite helper (mention the bot); channels [] = every text channel
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)

@@ -263,14 +263,45 @@ async function safeReply(message, content) {
   try { return await message.reply({ content, allowedMentions: { parse: [], repliedUser: true } }); } catch (e) { logger.warn('[fnai] reply failed: ' + e.message); return null; }
 }
 
-/** Entry point from messageCreate. Never throws. Returns a short status string. */
+const POINTER_COOLDOWN = 10 * 60_000;
+const pointerAt = new Map(); // guild:user -> ms of the last "ask me in #channel" pointer
+
+/** The dedicated AI channel (or a thread inside it). */
+function inAiChannel(cfg, channel) {
+  if (!cfg.channelId || !ALLOWED_TYPES.has(channel.type)) return false;
+  return channel.id === cfg.channelId || channel.parentId === cfg.channelId;
+}
+
+/** Pure: a normal member message worth answering (not a bot/webhook/system message, not @everyone/@here). */
+function isHumanMessage(message) {
+  if (!message.guild || !message.channel) return false;
+  if (message.author?.bot || message.webhookId || message.system) return false;
+  if (message.mentions?.everyone || EVERYONE.test(message.content || '')) return false;
+  return true;
+}
+
+/**
+ * Entry point from messageCreate. Never throws. Returns a short status string.
+ * - In the dedicated AI channel (fnai.channelId): EVERY non-bot message is a question, no mention needed.
+ * - Elsewhere: mentions/replies get a short pointer "اسألني في <#channel>", at most once per 10 min per member.
+ * - While no AI channel is configured, the helper stays silent.
+ */
 async function handleMessage(client, message) {
   try {
-    if (!isTrigger(message, client)) return 'ignored';
+    if (!isHumanMessage(message)) return 'ignored';
     const g = message.guild.id;
     const cfg = settings.get(g).fnai;
     if (!cfg.enabled) return 'disabled';
-    if (!channelAllowed(g, message.channel)) return 'channel';
+    if (!cfg.channelId) return 'no-channel';
+    if (!inAiChannel(cfg, message.channel)) {
+      if (!isTrigger(message, client)) return 'ignored';
+      const key = g + ':' + message.author.id;
+      if (Date.now() - (pointerAt.get(key) || 0) < POINTER_COOLDOWN) return 'pointer-cooldown';
+      pointerAt.set(key, Date.now());
+      if (pointerAt.size > 5000) for (const [k, v] of pointerAt) if (Date.now() - v > POINTER_COOLDOWN) pointerAt.delete(k);
+      await safeReply(message, '🤖 اسألني عن فورتنايت أو السيرفر في <#' + cfg.channelId + '> — هناك أرد على كل رسالة بدون منشن.');
+      return 'pointer';
+    }
     if (!isEnabled()) {
       if (Date.now() - (noteAt.get(g) || 0) < NOTE_EVERY) return 'off';
       noteAt.set(g, Date.now());
@@ -278,6 +309,7 @@ async function handleMessage(client, message) {
       return 'needs-setup';
     }
     const question = cleanQuestion(message.content, client.user.id);
+    if (!question) return 'empty'; // image/sticker only, or just the bot mention
     const perms = require('../utils/permissions');
     const staff = perms.hasLevel(message.member, 'mod');
     const limit = checkLimits({ guildId: g, userId: message.author.id, staff });
@@ -287,7 +319,6 @@ async function handleMessage(client, message) {
       if (!capNotified.has(key)) { capNotified.add(key); await safeReply(message, T[limit.reason]); }
       return limit.reason;
     }
-    if (!question) { consume({ guildId: g, userId: message.author.id }); await safeReply(message, T.hello); return 'hello'; }
     if (inflight >= MAX_INFLIGHT) { await safeReply(message, T.busy); return 'busy'; }
     inflight++;
     let typing = null;
@@ -296,9 +327,9 @@ async function handleMessage(client, message) {
       message.channel.sendTyping?.().catch(() => {});
       typing = setInterval(() => message.channel.sendTyping?.().catch(() => {}), 8_000);
       let previousBotText = null;
-      if (message.mentions.repliedUser?.id === client.user.id && message.reference?.messageId) {
+      if (message.mentions?.repliedUser?.id === client.user.id && message.reference?.messageId) {
         const ref = await message.fetchReference().catch(() => null);
-        if (ref?.author?.id === client.user.id && ref.content) previousBotText = ref.content;
+        if (ref?.author?.id === client.user.id) previousBotText = ref.content || ref.embeds?.[0]?.description || null;
       }
       const grounding = await fortniteContext(g, question);
       const server = await require('./fnaiServer').serverContext(message.guild, client);
@@ -314,9 +345,9 @@ async function handleMessage(client, message) {
   } catch (e) { logger.error('[fnai] handler', e); return 'error'; }
 }
 
-function _reset() { lastAsk.clear(); dayCounts.clear(); capNotified.clear(); noteAt.clear(); statsCache.clear(); ctxCache = { at: 0, text: '' }; inflight = 0; searchBlockedUntil = 0; }
+function _reset() { pointerAt.clear(); lastAsk.clear(); dayCounts.clear(); capNotified.clear(); noteAt.clear(); statsCache.clear(); ctxCache = { at: 0, text: '' }; inflight = 0; searchBlockedUntil = 0; }
 
 module.exports = {
-  isEnabled, modelName, isTrigger, channelAllowed, cleanQuestion, extractPlayerName, shopLine, statsLine, checkLimits, consume, usageToday, dayKey, limitReply, systemPrompt,
+  isEnabled, modelName, isTrigger, isHumanMessage, inAiChannel, channelAllowed, cleanQuestion, extractPlayerName, shopLine, statsLine, checkLimits, consume, usageToday, dayKey, limitReply, systemPrompt,
   fortniteContext, callGemini, ask, handleMessage, T, DEFAULT_MODEL, MAX_REPLY_CHARS, _reset,
 };
