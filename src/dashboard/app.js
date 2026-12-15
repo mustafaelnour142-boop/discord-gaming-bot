@@ -384,6 +384,9 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     res.json({ ok: true, tables: n });
   });
 
+  // ---------------------------------------------------------------- AI Intelligence page
+  require('./aiRoutes').mountAi(guild, { wrap, HttpError });
+
   app.use('/api', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'غير موجود.' }));
 
   // ---------------------------------------------------------------- static SPA

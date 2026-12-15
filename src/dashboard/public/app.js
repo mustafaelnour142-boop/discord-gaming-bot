@@ -17,7 +17,7 @@
   const t = (k, v) => I18N.t(k, v);
   const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
-  const PAGE_IDS = ['overview', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
+  const PAGE_IDS = ['overview', 'ai', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
   const DEF_PREFS = { theme: 'dark', accent: '#8b5cf6', lang: 'ar', toasts: true, alerts: true, saveGuard: true, defaultPage: 'overview', rememberServer: true, compact: false, reduceMotion: false, hideIds: false, sync: true, sidebarCollapsed: false, navClosed: [], updatedAt: 0 };
   const PREF_KEYS = Object.keys(DEF_PREFS);
   let prefs = { ...DEF_PREFS, ...readJSON('nx.prefs', {}) };
@@ -275,6 +275,7 @@
   // ------------------------------------------------------------------ navigation model (all original pages, regrouped)
   const NAV = [
     ['dashboard', [['overview', 'grid']]],
+    ['ai', [['ai', 'sparkle']]],
     ['setup', [['general', 'sliders'], ['systems', 'power'], ['channels', 'hash'], ['messages', 'message']]],
     ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy']]],
     ['moderation', [['moderation', 'shield'], ['tickets', 'ticket'], ['logs', 'scroll']]],
@@ -440,6 +441,181 @@
         toast(`✅ تمت الاستعادة (${res.tables} جدول)`); await loadGuild(S.gid); renderPage(true);
       }
     } catch (err) { toast(`❌ ${err.message}`, 'bad'); if (t.id === 'bkCreate') t.disabled = false; }
+  });
+
+  // ------------------------------------------------------------------ AI Intelligence page
+  const L = (ar, en, de) => (I18N.lang === 'en' ? en : I18N.lang === 'de' ? (de || en) : ar);
+  const aiHelp = (h) => (h ? `<div class="help">${esc(h)}</div>` : '');
+  const aiSw = (path, on, label, help = '') => `<div class="field inline-sw"><div><div class="lbl">${esc(label)}</div>${aiHelp(help)}</div><label class="switch"><input type="checkbox" data-ai="${path}"${on ? ' checked' : ''}><span></span></label></div>`;
+  const aiRow = (label, ctl, help = '') => `<div class="field"><div><div class="lbl">${esc(label)}</div>${aiHelp(help)}</div><div class="ctl">${ctl}</div></div>`;
+  const aiNum = (path, v, min, max, step = 1) => `<input type="number" inputmode="decimal" data-ai="${path}" data-num="1" value="${esc(v ?? '')}" min="${min}" max="${max}" step="${step}">`;
+  const aiSel = (path, v, opts, id = '') => `<select data-ai="${path}"${id ? ` id="${id}"` : ''}>${opts.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(v ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const AI_TOOL = {
+    search_knowledge: ['البحث في معرفة السيرفر والبوت', 'Search server & bot knowledge', 'Server- & Bot-Wissen durchsuchen'],
+    server_info: ['نظرة عامة على السيرفر', 'Server overview', 'Serverübersicht'], find_channel: ['البحث عن قناة', 'Find channel', 'Kanal finden'],
+    role_info: ['معلومات رتبة', 'Role info', 'Rolleninfo'], find_command: ['البحث عن أمر', 'Find command', 'Befehl finden'], read_rules: ['قراءة القوانين', 'Read rules', 'Regeln lesen'],
+    member_info: ['معلومات عضو (عامة فقط)', 'Member info (public only)', 'Mitgliederinfo (nur öffentlich)'], ticket_status: ['حالة التذاكر (العضو: تذاكره فقط)', 'Ticket status (members: own only)', 'Ticketstatus (Mitglieder: nur eigene)'],
+    shop_info: ['متجر السيرفر والرصيد', 'Server shop & balance', 'Server-Shop & Guthaben'], server_stats: ['إحصائيات مسموحة', 'Allowed stats', 'Erlaubte Statistiken'],
+    mod_logs: ['سجل الإشراف (للطاقم)', 'Moderation log (staff)', 'Moderationslog (Team)'], web_search: ['بحث الويب المباشر', 'Live web search', 'Live-Websuche'], fetch_url: ['قراءة صفحة ويب', 'Read a web page', 'Webseite lesen'],
+    search_cosmetic: ['سكنات فورتنايت وسجل المتجر', 'Fortnite cosmetics & shop history', 'Fortnite-Cosmetics & Shop-Historie'], current_shop: ['متجر فورتنايت اليوم', "Today's Fortnite shop", 'Heutiger Fortnite-Shop'], player_stats: ['إحصائيات لاعب', 'Player stats', 'Spielerstatistiken'],
+  };
+  const AI_SRC = { kb: ['قاعدة المعرفة', 'Knowledge base', 'Wissensbasis'], commands: ['أوامر البوت', 'Bot commands', 'Bot-Befehle'], systems: ['أنظمة البوت', 'Bot systems', 'Bot-Systeme'], server: ['معلومات السيرفر', 'Server info', 'Serverinfo'] };
+  const AI_KIND = { server: ['السيرفر', 'Server', 'Server'], bot: ['البوت', 'Bot', 'Bot'], general: ['عام', 'General', 'Allgemein'], current: ['معلومات حالية', 'Current info', 'Aktuell'], mixed: ['مختلط', 'Mixed', 'Gemischt'] };
+  const Ln = (arr) => L(arr[0], arr[1], arr[2]);
+  const aiWhen = (ms) => (ms ? fmtDate(ms) : '—');
+
+  P.ai = async () => {
+    const [d, kbl] = await Promise.all([api(`/api/guilds/${S.gid}/ai`), api(`/api/guilds/${S.gid}/ai/kb`)]);
+    S.ai = d; const c = d.config; const u = d.usage.today || {}; const fb = d.feedback.last30 || {}; const ws = d.search || {};
+    const stat = (ico, v, l) => `<div class="card stat"><span class="ico">${ico}</span><span class="v">${v}</span><span class="l">${esc(l)}</span></div>`;
+    const keyBadge = d.status.keySet ? `<span class="badge ok">${esc(L('المفتاح مضبوط', 'API key set', 'API-Schlüssel gesetzt'))}</span>` : `<span class="badge bad">${esc(L('GEMINI_API_KEY غير مضبوط في الاستضافة', 'GEMINI_API_KEY missing on the host', 'GEMINI_API_KEY fehlt beim Hoster'))}</span>`;
+    const textChannels = channelOptions('text', c.channelId);
+    const defModel = d.status.envModel || d.status.defaultModel;
+    const modelOpts = [['', L('تلقائي', 'Automatic', 'Automatisch') + ' (' + defModel + ' + ' + L('بدائل', 'fallbacks', 'Fallbacks') + ')'], ...[...new Set([c.model, ...d.status.chain].filter(Boolean))].map((m) => [m, m])];
+
+    const head = `<div class="grid g4">
+      ${stat('🤖', c.enabled && d.status.keySet ? L('يعمل', 'On', 'An') : (d.status.keySet ? L('متوقف', 'Off', 'Aus') : L('بدون مفتاح', 'No key', 'Kein Schlüssel')), L('حالة المساعد', 'Assistant status', 'Assistent-Status'))}
+      ${stat('💬', num(u.requests || 0), L('أسئلة اليوم', 'Questions today', 'Fragen heute'))}
+      ${stat('🔎', num(ws.today || 0) + ' / ' + num(c.webSearch?.dailyCap || 0), L('عمليات بحث اليوم', 'Web searches today', 'Websuchen heute'))}
+      ${stat('🧮', num((u.tokens_in || 0) + (u.tokens_out || 0)), L('توكنز اليوم', 'Tokens today', 'Tokens heute'))}</div>
+      <div class="grid g4" style="margin-top:16px">
+      ${stat('👍', num(fb.up || 0), L('تقييم إيجابي (30 يوم)', 'Thumbs up (30 days)', 'Daumen hoch (30 Tage)'))}
+      ${stat('👎', num(fb.down || 0), L('تقييم سلبي (30 يوم)', 'Thumbs down (30 days)', 'Daumen runter (30 Tage)'))}
+      ${stat('🚩', num(fb.reports || 0), L('بلاغات إجابة خاطئة', 'Wrong-answer reports', 'Meldungen falscher Antworten'))}
+      ${stat('📚', num(d.index.kbEntries), L('مدخلات قاعدة المعرفة', 'Knowledge entries', 'Wissenseinträge'))}</div>`;
+
+    const general = card('🧠 ' + L('Gemini والإعدادات العامة', 'Gemini & general settings', 'Gemini & allgemeine Einstellungen'), `
+      <div class="row" style="margin-bottom:10px">${keyBadge} <button class="btn btn-sm" type="button" id="aiTest">🔌 ${esc(L('اختبار الاتصال', 'Test connection', 'Verbindung testen'))}</button> <span id="aiTestOut" class="small muted"></span></div>
+      ${aiSw('enabled', c.enabled, L('تفعيل المساعد الذكي', 'Enable the AI assistant', 'KI-Assistent aktivieren'))}
+      ${aiRow(L('قناة المساعد', 'Assistant channel', 'Assistent-Kanal'), `<select data-ai="channelId"><option value="">— ${esc(L('بدون', 'none', 'keiner'))} —</option>${textChannels}</select>`, L('يرد على كل رسالة في هذي القناة بدون منشن', 'Answers every message in this channel, no mention needed', 'Antwortet auf jede Nachricht in diesem Kanal'))}
+      ${aiSw('generalKnowledge', c.generalKnowledge !== false, L('أسئلة المعرفة العامة', 'General-knowledge questions', 'Allgemeinwissen-Fragen'), L('علوم، تاريخ، برمجة، كورة، أنمي، ترجمة... وليس فقط السيرفر', 'Science, history, coding, football, anime, translation… not only the server', 'Wissenschaft, Geschichte, Coding, Fußball, Anime, Übersetzung …'))}
+      ${aiRow(L('النموذج', 'Model', 'Modell'), aiSel('model', c.model || '', modelOpts, 'aiModel'), L('عند الضغط على الحد أو التعطل ينتقل تلقائياً للنموذج التالي', 'On quota/overload it falls back to the next model automatically', 'Bei Limit/Überlast automatisch zum nächsten Modell'))}
+      ${aiRow(L('لغة الرد', 'Answer language', 'Antwortsprache'), aiSel('language', c.language, [['auto', L('تلقائي (لغة العضو)', 'Automatic (member language)', 'Automatisch (Sprache des Mitglieds)')], ['ar', 'العربية'], ['en', 'English'], ['de', 'Deutsch']]))}
+      ${aiRow(L('طول الإجابة', 'Answer length', 'Antwortlänge'), aiSel('answerLength', c.answerLength, [['short', L('قصيرة', 'Short', 'Kurz')], ['normal', L('متوسطة', 'Normal', 'Normal')], ['long', L('مفصّلة', 'Detailed', 'Ausführlich')]]))}
+      ${aiRow(L('الإبداع (Temperature)', 'Creativity (temperature)', 'Kreativität (Temperatur)'), aiNum('temperature', c.temperature, 0, 1.5, 0.1), L('0 = دقيق وثابت، 1 = أكثر إبداعاً', '0 = precise, 1 = more creative', '0 = präzise, 1 = kreativer'))}
+      ${aiRow(L('مهلة بين الأسئلة (ثانية)', 'Cooldown between questions (s)', 'Abklingzeit (s)'), aiNum('cooldownSeconds', c.cooldownSeconds, 0, 600))}
+      ${aiRow(L('حد العضو اليومي', 'Daily limit per member', 'Tageslimit pro Mitglied'), aiNum('userDaily', c.userDaily, 1, 500))}
+      ${aiRow(L('حد السيرفر اليومي', 'Daily limit per server', 'Tageslimit pro Server'), aiNum('guildDaily', c.guildDaily, 1, 5000))}
+      ${aiSw('feedbackButtons', c.feedbackButtons !== false, L('أزرار التقييم 👍 👎 🚩 تحت الإجابات', 'Feedback buttons 👍 👎 🚩 under answers', 'Feedback-Buttons 👍 👎 🚩'))}`);
+
+    const prov = Object.entries(ws.providers || {});
+    const search = card('🌐 ' + L('بحث الويب المباشر', 'Live web search', 'Live-Websuche'), `
+      ${aiSw('webSearch.enabled', c.webSearch?.enabled !== false, L('تفعيل بحث الويب', 'Enable web search', 'Websuche aktivieren'), L('للأخبار والإصدارات الجديدة والأسعار والنتائج، مع روابط المصادر', 'For news, new releases, prices and scores, with source links', 'Für News, Neuerscheinungen, Preise, Ergebnisse – mit Quellen'))}
+      ${aiRow(L('أقصى عمليات بحث لكل سؤال', 'Max searches per question', 'Max. Suchen pro Frage'), aiNum('webSearch.perQuestion', c.webSearch?.perQuestion, 1, 5))}
+      ${aiRow(L('الحد اليومي للسيرفر', 'Daily server cap', 'Tageslimit des Servers'), aiNum('webSearch.dailyCap', c.webSearch?.dailyCap, 0, 2000))}
+      ${aiRow(L('مدة الكاش (دقيقة)', 'Cache (minutes)', 'Cache (Minuten)'), aiNum('webSearch.cacheMinutes', c.webSearch?.cacheMinutes, 5, 180))}
+      <div class="small muted" style="margin:10px 0">${esc(L('آخر مزوّد نجح', 'Last provider that worked', 'Zuletzt erfolgreicher Anbieter'))}: <b dir="ltr">${esc(ws.lastProvider || '—')}</b> · Google grounding: ${ws.groundingAvailable ? '<span class="badge ok">OK</span>' : `<span class="badge warn">${esc(L('موقوف مؤقتاً (حد الخطة المجانية)', 'paused (free-tier quota)', 'pausiert (Free-Tier-Limit)'))}</span>`} · ${esc(L('عناصر الكاش', 'Cache entries', 'Cache-Einträge'))}: ${num(ws.dbCache || 0)}</div>
+      ${prov.length ? `<div class="table-wrap"><table><thead><tr><th>${esc(L('المزوّد', 'Provider', 'Anbieter'))}</th><th>✅</th><th>❌</th><th>${esc(L('آخر خطأ', 'Last error', 'Letzter Fehler'))}</th></tr></thead><tbody>${prov.map(([n, s]) => `<tr><td dir="ltr">${esc(n)}</td><td>${s.ok}</td><td>${s.fail}</td><td class="small muted" dir="ltr">${esc(s.lastError || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="row" style="margin-top:12px"><input type="text" id="aiSearchQ" maxlength="200" placeholder="${esc(L('جرّب بحثاً، مثال: آخر أخبار فورتنايت', 'Try a search, e.g. latest Fortnite news', 'Teste eine Suche, z. B. Fortnite News'))}" style="flex:1;min-width:200px"><button class="btn btn-sm" type="button" id="aiSearchTest">🔎 ${esc(L('بحث', 'Search', 'Suchen'))}</button><button class="btn btn-sm btn-ghost" type="button" id="aiSearchClear">🧹 ${esc(L('مسح الكاش', 'Clear cache', 'Cache leeren'))}</button></div>
+      <div id="aiSearchOut" class="small" style="margin-top:10px"></div>`);
+
+    const srcRows = (d.index.sources || []).map((s) => `<tr><td>${esc(Ln(AI_SRC[s.source] || [s.source, s.source]))}</td><td>${num(s.n)}</td><td>${num(s.embedded || 0)}</td><td class="small muted">${aiWhen(s.updated_at)}</td></tr>`).join('');
+    const kbRows = kbl.entries.map((e) => `<tr><td><b>${esc(e.title)}</b><div class="small muted">${esc(e.content.slice(0, 120))}${e.content.length > 120 ? '…' : ''}</div></td><td class="small">${esc(e.source)}${e.tags ? ` · ${esc(e.tags)}` : ''}</td><td class="small muted">${aiWhen(e.updated_at)}</td><td class="row"><button class="btn btn-sm" type="button" data-kb-edit="${e.id}">✏️</button><button class="btn btn-sm btn-danger" type="button" data-kb-del="${e.id}">🗑️</button></td></tr>`).join('');
+    const kb = card('📚 ' + L('قاعدة المعرفة (RAG)', 'Knowledge base (RAG)', 'Wissensbasis (RAG)'), `
+      <p class="small muted">${esc(L('المساعد يبحث هنا قبل ما يجاوب: وثائق أوامر البوت (من الكود)، إعدادات الأنظمة، معلومات السيرفر، وأي مدخلات تضيفها أنت (أسئلة شائعة، شروحات، قوانين).', 'The assistant searches here before answering: bot command docs (from the code), systems config, server info and your own entries (FAQ, guides, rules).', 'Der Assistent sucht hier vor jeder Antwort: Befehlsdoku (aus dem Code), Systemkonfiguration, Serverinfos und eigene Einträge.'))}</p>
+      ${aiSw('rag.enabled', c.rag?.enabled !== false, L('تفعيل الاسترجاع من قاعدة المعرفة', 'Enable knowledge retrieval', 'Wissensabruf aktivieren'))}
+      ${aiSw('rag.embeddings', c.rag?.embeddings !== false, L('بحث دلالي (Gemini embeddings)', 'Semantic search (Gemini embeddings)', 'Semantische Suche (Gemini Embeddings)'), L('بدونه يستخدم البحث بالكلمات فقط', 'Without it, keyword search only', 'Ohne: nur Stichwortsuche'))}
+      ${aiRow(L('عدد المقاطع المسترجعة', 'Retrieved chunks', 'Abgerufene Abschnitte'), aiNum('rag.topK', c.rag?.topK, 2, 12))}
+      <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>${esc(L('المصدر', 'Source', 'Quelle'))}</th><th>${esc(L('مقاطع', 'Chunks', 'Abschnitte'))}</th><th>Embeddings</th><th>${esc(L('آخر تحديث', 'Updated', 'Aktualisiert'))}</th></tr></thead><tbody>${srcRows || `<tr><td colspan="4" class="muted">${esc(L('لم تتم الفهرسة بعد', 'Not indexed yet', 'Noch nicht indexiert'))}</td></tr>`}</tbody></table></div>
+      <div class="row" style="margin:12px 0"><button class="btn btn-sm" type="button" id="aiReindex">♻️ ${esc(L('إعادة الفهرسة الآن', 'Re-index now', 'Jetzt neu indexieren'))}</button><input type="text" id="aiRagQ" maxlength="300" placeholder="${esc(L('اختبر الاسترجاع: اكتب سؤالاً', 'Test retrieval: type a question', 'Abruf testen: Frage eingeben'))}" style="flex:1;min-width:200px"><button class="btn btn-sm" type="button" id="aiRagTest">🧪 ${esc(L('اختبار', 'Test', 'Testen'))}</button></div>
+      <div id="aiRagOut" class="small"></div>
+      <h4 style="margin:16px 0 8px">${esc(L('مدخلاتك', 'Your entries', 'Deine Einträge'))} (${kbl.entries.length})</h4>
+      <div class="field stack"><div class="ctl"><input type="hidden" id="aiKbId"><input type="text" id="aiKbTitle" maxlength="120" placeholder="${esc(L('العنوان، مثال: كيف أحصل على رتبة VIP؟', 'Title, e.g. How do I get the VIP role?', 'Titel, z. B. Wie bekomme ich VIP?'))}"><input type="text" id="aiKbTags" maxlength="200" placeholder="${esc(L('وسوم (اختياري)', 'Tags (optional)', 'Tags (optional)'))}" style="margin-top:8px"><textarea id="aiKbContent" rows="5" maxlength="20000" placeholder="${esc(L('المحتوى / الإجابة الصحيحة', 'Content / the correct answer', 'Inhalt / richtige Antwort'))}" style="margin-top:8px;width:100%"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn btn-primary btn-sm" type="button" id="aiKbSave">💾 ${esc(L('حفظ المدخلة', 'Save entry', 'Eintrag speichern'))}</button><button class="btn btn-sm btn-ghost" type="button" id="aiKbCancel">${esc(L('إلغاء', 'Cancel', 'Abbrechen'))}</button><label class="btn btn-sm">📤 ${esc(L('رفع ملف .md / .txt', 'Upload .md / .txt', '.md / .txt hochladen'))}<input type="file" id="aiKbFile" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden></label></div></div></div>
+      ${kbRows ? `<div class="table-wrap"><table><thead><tr><th>${esc(L('المدخلة', 'Entry', 'Eintrag'))}</th><th>${esc(L('المصدر', 'Source', 'Quelle'))}</th><th>${esc(L('التاريخ', 'Date', 'Datum'))}</th><th></th></tr></thead><tbody>${kbRows}</tbody></table></div>` : `<div class="empty">${esc(L('لا توجد مدخلات بعد', 'No entries yet', 'Noch keine Einträge'))}</div>`}`);
+
+    const toolRows = d.tools.map((x) => `<tr><td><b>${esc(Ln(AI_TOOL[x.name] || [x.name, x.name]))}</b><div class="small muted" dir="ltr">${esc(x.name)}</div></td><td>${aiSel('tools.' + x.name, x.level, [['everyone', L('الكل', 'Everyone', 'Alle')], ['staff', L('الطاقم فقط', 'Staff only', 'Nur Team')], ['off', L('مغلقة', 'Off', 'Aus')]])}</td></tr>`).join('');
+    const toolsCard = card('🛠️ ' + L('صلاحيات أدوات المساعد', 'Assistant tool permissions', 'Werkzeug-Berechtigungen'), `<p class="small muted">${esc(L('كل الأدوات للقراءة فقط. المساعد لا يقدر يبند أو يطرد أو يحذف أو يعدّل أي شي؛ يشرح للطاقم الأمر المطلوب فقط. الصلاحية تُفحص لكل عضو في كل استدعاء وتُسجَّل.', 'All tools are read-only. The assistant cannot ban, kick, delete or change anything; it only tells staff which command to run. Access is checked per member on every call and audited.', 'Alle Werkzeuge sind schreibgeschützt. Der Assistent kann nichts bannen, kicken, löschen oder ändern. Zugriff wird pro Mitglied geprüft und protokolliert.'))}</p><div class="table-wrap"><table><tbody>${toolRows}</tbody></table></div>`);
+
+    const scopes = await api(`/api/guilds/${S.gid}/ai/memory`).catch(() => ({ scopes: [], rows: 0 }));
+    const memRows = scopes.scopes.slice(0, 20).map((s) => `<tr><td dir="ltr" class="small">${esc(mask(s.user_id))}${s.scope.startsWith('th:') ? ' 🧵' : ''}</td><td>${num(s.n)}</td><td class="small muted">${aiWhen(s.last_at)}</td><td><button class="btn btn-sm btn-danger" type="button" data-mem-scope="${esc(s.scope)}">🗑️</button></td></tr>`).join('');
+    const logRows = (d.log || []).map((l) => `<tr><td class="small">${esc(l.question)}</td><td class="small muted">${esc((l.answer || '').slice(0, 160))}</td><td class="small">${esc(Ln(AI_KIND[l.kind] || [l.kind || '', l.kind || '']))}</td><td class="small muted">${aiWhen(l.at)}</td></tr>`).join('');
+    const memory = card('🧩 ' + L('الذاكرة والخصوصية', 'Memory & privacy', 'Gedächtnis & Datenschutz'), `
+      ${aiSw('memory.enabled', c.memory?.enabled !== false, L('ذاكرة المحادثة', 'Conversation memory', 'Gesprächsgedächtnis'), L('يتذكر آخر الأسئلة لكل عضو لمتابعة الأسئلة', 'Remembers recent exchanges per member for follow-ups', 'Merkt sich letzte Fragen pro Mitglied'))}
+      ${aiRow(L('عدد التبادلات المحفوظة', 'Exchanges kept', 'Gespeicherte Wechsel'), aiNum('memory.exchanges', c.memory?.exchanges, 1, 10))}
+      ${aiRow(L('مدة السياق (دقيقة)', 'Context window (minutes)', 'Kontextfenster (Minuten)'), aiNum('memory.ttlMinutes', c.memory?.ttlMinutes, 5, 240))}
+      ${aiRow(L('مدة الاحتفاظ (يوم، حد أقصى 7)', 'Retention (days, max 7)', 'Aufbewahrung (Tage, max. 7)'), aiNum('memory.retentionDays', c.memory?.retentionDays, 1, 7))}
+      ${aiSw('memory.perChannelThreads', c.memory?.perChannelThreads !== false, L('ذاكرة منفصلة لكل ثريد', 'Separate memory per thread', 'Eigenes Gedächtnis pro Thread'))}
+      <div class="small muted" style="margin:8px 0">${esc(L('سجلات الذاكرة', 'Memory rows', 'Gedächtniszeilen'))}: <b>${num(scopes.rows)}</b></div>
+      ${memRows ? `<div class="table-wrap"><table><thead><tr><th>${esc(L('العضو', 'Member', 'Mitglied'))}</th><th>#</th><th>${esc(L('آخر نشاط', 'Last activity', 'Zuletzt'))}</th><th></th></tr></thead><tbody>${memRows}</tbody></table></div>` : ''}
+      <div class="row" style="margin:10px 0"><input type="text" id="aiMemUser" maxlength="20" inputmode="numeric" placeholder="${esc(L('ID العضو لحذف ذاكرته', 'Member ID to clear', 'Mitglieds-ID zum Löschen'))}" dir="ltr"><button class="btn btn-sm" type="button" id="aiMemClearUser">🧹 ${esc(L('حذف ذاكرة العضو', 'Clear member memory', 'Gedächtnis löschen'))}</button><button class="btn btn-sm btn-danger" type="button" id="aiMemClearAll">🗑️ ${esc(L('حذف كل الذاكرة', 'Clear all memory', 'Alles löschen'))}</button></div>
+      ${aiSw('logConversations', Boolean(c.logConversations), L('سجل المحادثات (اختياري)', 'Conversation log (opt-in)', 'Gesprächsprotokoll (opt-in)'), L('معطّل افتراضياً لحماية خصوصية الأعضاء', 'Off by default to protect member privacy', 'Standardmäßig aus (Datenschutz)'))}
+      ${aiRow(L('مدة حفظ السجل (يوم)', 'Log retention (days)', 'Protokoll-Aufbewahrung (Tage)'), aiNum('logRetentionDays', c.logRetentionDays, 1, 90))}
+      ${c.logConversations ? (logRows ? `<div class="table-wrap"><table><thead><tr><th>${esc(L('السؤال', 'Question', 'Frage'))}</th><th>${esc(L('الإجابة', 'Answer', 'Antwort'))}</th><th>${esc(L('النوع', 'Type', 'Typ'))}</th><th></th></tr></thead><tbody>${logRows}</tbody></table></div>` : '') + `<button class="btn btn-sm btn-danger" type="button" id="aiLogClear" style="margin-top:8px">🗑️ ${esc(L('مسح السجل', 'Clear log', 'Protokoll leeren'))}</button>` : ''}`);
+
+    const gapRows = d.gaps.map((g) => `<div class="card" style="padding:12px;margin-top:10px" data-gap="${g.id}"><div class="row" style="justify-content:space-between"><b>${esc(g.question)}</b><span class="badge">×${g.hits} · ${esc(Ln(AI_KIND[g.kind] || [g.kind || '', g.kind || '']))}</span></div>
+      <input type="text" class="gap-title" maxlength="120" placeholder="${esc(L('عنوان المدخلة', 'Entry title', 'Titel'))}" value="${esc(g.question.slice(0, 120))}" style="margin-top:8px;width:100%"><textarea class="gap-content" rows="3" placeholder="${esc(L('الإجابة الصحيحة (اكتبها أو اطلب اقتراحاً)', 'Correct answer (write it or ask for a draft)', 'Richtige Antwort'))}" style="margin-top:6px;width:100%">${esc(g.suggestion || '')}</textarea>
+      <div class="row" style="margin-top:6px"><button class="btn btn-sm" type="button" data-gap-suggest="${g.id}">✨ ${esc(L('اقتراح بالذكاء', 'AI draft', 'KI-Entwurf'))}</button><button class="btn btn-sm btn-primary" type="button" data-gap-approve="${g.id}">✅ ${esc(L('اعتماد كمدخلة', 'Approve as entry', 'Als Eintrag übernehmen'))}</button><button class="btn btn-sm btn-ghost" type="button" data-gap-dismiss="${g.id}">${esc(L('تجاهل', 'Dismiss', 'Verwerfen'))}</button></div></div>`).join('');
+    const fbRows = d.feedback.recent.map((f) => `<tr><td>${f.rating > 0 ? '👍' : f.note ? '🚩' : '👎'}</td><td class="small">${esc((f.question || '—').slice(0, 120))}</td><td class="small muted">${esc(f.note || '')}</td><td class="small muted">${aiWhen(f.at)}</td></tr>`).join('');
+    const gaps = card('🕳️ ' + L('فجوات المعرفة والتقييمات', 'Knowledge gaps & feedback', 'Wissenslücken & Feedback'), `<p class="small muted">${esc(L('أسئلة ما قدر المساعد يجاوبها أو قيّمها الأعضاء سلباً. اعتمد إجابة صحيحة لتنضاف لقاعدة المعرفة (بموافقتك فقط).', 'Questions the assistant could not answer or members rated down. Approve a correct answer to add it to the knowledge base (only with your approval).', 'Unbeantwortete oder negativ bewertete Fragen. Bestätige eine Antwort, um sie zur Wissensbasis hinzuzufügen.'))}</p>
+      ${gapRows || `<div class="empty">${esc(L('لا توجد فجوات مفتوحة 🎉', 'No open gaps 🎉', 'Keine offenen Lücken 🎉'))}</div>`}
+      ${fbRows ? `<h4 style="margin:16px 0 8px">${esc(L('آخر التقييمات', 'Recent feedback', 'Letztes Feedback'))}</h4><div class="table-wrap"><table><tbody>${fbRows}</tbody></table></div>` : ''}`);
+
+    const days = d.usage.days || []; const maxR = Math.max(1, ...days.map((x) => x.requests));
+    const kinds = {}; const provs = {}; days.forEach((x) => { Object.entries(x.kinds || {}).forEach(([k, v]) => { kinds[k] = (kinds[k] || 0) + v; }); Object.entries(x.providers || {}).forEach(([k, v]) => { provs[k] = (provs[k] || 0) + v; }); });
+    const usage = card('📈 ' + L('الاستخدام (14 يوم)', 'Usage (14 days)', 'Nutzung (14 Tage)'), `
+      ${days.length ? `<div class="table-wrap"><table><thead><tr><th>${esc(L('اليوم', 'Day', 'Tag'))}</th><th>${esc(L('أسئلة', 'Questions', 'Fragen'))}</th><th></th><th>${esc(L('أخطاء', 'Errors', 'Fehler'))}</th><th>${esc(L('بحث', 'Searches', 'Suchen'))}</th><th>${esc(L('توكنز (دخل/خرج)', 'Tokens (in/out)', 'Tokens (ein/aus)'))}</th></tr></thead><tbody>${days.slice().reverse().map((x) => `<tr><td class="small" dir="ltr">${esc(x.day)}</td><td>${num(x.requests)}</td><td style="min-width:90px"><div style="height:8px;border-radius:6px;background:var(--a1);opacity:.8;width:${Math.round((x.requests / maxR) * 100)}%"></div></td><td>${num(x.errors)}</td><td>${num(x.searches)}</td><td class="small" dir="ltr">${num(x.tokens_in)} / ${num(x.tokens_out)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${esc(L('لا يوجد استخدام بعد', 'No usage yet', 'Noch keine Nutzung'))}</div>`}
+      <div class="small muted" style="margin-top:10px">${esc(L('أنواع الأسئلة', 'Question types', 'Fragetypen'))}: ${Object.entries(kinds).map(([k, v]) => esc(Ln(AI_KIND[k] || [k, k])) + ' ' + num(v)).join(' · ') || '—'}<br>${esc(L('مزوّدو البحث', 'Search providers', 'Suchanbieter'))}: <span dir="ltr">${Object.entries(provs).map(([k, v]) => esc(k) + ' ' + num(v)).join(' · ') || '—'}</span></div>`);
+
+    const errRows = d.errors.map((e) => `<tr><td class="small" dir="ltr">${esc(e.source)}</td><td class="small muted" dir="ltr">${esc(e.message)}</td><td class="small muted">${aiWhen(e.at)}</td></tr>`).join('');
+    const audRows = d.audit.recent.map((a) => `<tr><td class="small" dir="ltr">${esc(a.tool)}</td><td>${a.allowed ? '<span class="badge ok">OK</span>' : '<span class="badge bad">✕</span>'}</td><td class="small" dir="ltr">${esc(mask(a.user_id || ''))}</td><td class="small muted">${esc(a.note || '')}</td><td class="small muted">${aiWhen(a.at)}</td></tr>`).join('');
+    const monitor = card('🩺 ' + L('الأخطاء وسجل الأدوات', 'Errors & tool audit log', 'Fehler & Werkzeug-Audit'), `
+      <h4 style="margin:0 0 8px">${esc(L('آخر الأخطاء', 'Recent errors', 'Letzte Fehler'))}</h4>${errRows ? `<div class="table-wrap"><table><tbody>${errRows}</tbody></table></div>` : `<div class="empty">${esc(L('لا توجد أخطاء 🎉', 'No errors 🎉', 'Keine Fehler 🎉'))}</div>`}
+      <h4 style="margin:16px 0 8px">${esc(L('استدعاءات الأدوات', 'Tool calls', 'Werkzeugaufrufe'))}</h4>${audRows ? `<div class="table-wrap"><table><tbody>${audRows}</tbody></table></div>` : `<div class="empty">—</div>`}`);
+
+    const save = `<div class="row" style="position:sticky;bottom:12px;z-index:5;justify-content:flex-end;margin-top:18px"><button class="btn btn-primary" type="button" id="aiSave">💾 ${esc(L('حفظ إعدادات المساعد', 'Save assistant settings', 'Einstellungen speichern'))}</button></div>`;
+    return `<div data-no-tr>${head}<div class="grid g2" style="margin-top:18px;align-items:start"><div>${general}${search}${toolsCard}</div><div>${kb}${memory}</div></div>${gaps}<div class="grid g2" style="margin-top:18px;align-items:start"><div>${usage}</div><div>${monitor}</div></div>${save}</div>`;
+  };
+
+  async function aiAfter() { // fill the model list (models available to the key)
+    const sel = $('#aiModel'); if (!sel || !S.ai?.status?.keySet) return;
+    try {
+      const r = await api(`/api/guilds/${S.gid}/ai/models`);
+      const have = new Set([...sel.options].map((o) => o.value));
+      (r.models || []).filter((m) => !have.has(m)).forEach((m) => { const o = document.createElement('option'); o.value = m; o.textContent = m; sel.appendChild(o); });
+    } catch { /* keep the built-in list */ }
+  }
+  function aiCollect() {
+    const out = {};
+    $$('[data-ai]').forEach((el) => {
+      const v = el.type === 'checkbox' ? el.checked : el.dataset.num ? Number(el.value) : el.value;
+      const keys = el.dataset.ai.split('.'); let o = out;
+      keys.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
+      o[keys.at(-1)] = v;
+    });
+    if (out.model === '') out.model = null; if (out.channelId === '') out.channelId = null;
+    return out;
+  }
+  const aiHits = (hits) => (hits.length ? hits.map((h) => `<div class="card" style="padding:10px;margin-top:6px"><span class="badge">${esc(h.source)}</span> <b>${esc(h.title || h.ref)}</b> <span class="muted small" dir="ltr">score ${h.score}${h.cos != null ? ' · cos ' + h.cos : ''}</span><div class="small muted" style="white-space:pre-wrap;margin-top:4px">${esc(h.text)}</div></div>`).join('') : `<div class="muted">${esc(L('لا نتائج', 'No results', 'Keine Treffer'))}</div>`);
+  root.addEventListener('click', async (e) => {
+    if (S.page !== 'ai' || S.view !== 'guild') return;
+    const tg = e.target.closest('button'); if (!tg) return;
+    const base = `/api/guilds/${S.gid}/ai`;
+    const busy = async (fn) => { tg.disabled = true; try { await fn(); } catch (err) { toast(`❌ ${err.message}`, 'bad'); } finally { tg.disabled = false; } };
+    if (tg.id === 'aiSave') return busy(async () => { await api(base + '/config', { method: 'PUT', body: aiCollect() }); toast('✅ ' + L('تم الحفظ — يطبّق فوراً بدون إعادة تشغيل', 'Saved — applies instantly, no restart', 'Gespeichert – sofort aktiv')); renderPage(true); });
+    if (tg.id === 'aiTest') return busy(async () => { const out = $('#aiTestOut'); out.textContent = '…'; const r = await api(base + '/test', { method: 'POST', body: { model: $('#aiModel')?.value || '' } }); out.innerHTML = r.ok ? `<span class="badge ok">✅ ${esc(r.model)} · ${r.ms} ms</span> <span class="badge ${r.embeddings ? 'ok' : 'warn'}">embeddings ${r.embeddings ? 'OK' : '✕'}</span>` : `<span class="badge bad">✕ ${esc(r.model || '')} ${esc(r.error || '')}</span>`; });
+    if (tg.id === 'aiReindex') return busy(async () => { const r = await api(base + '/reindex', { method: 'POST', body: {} }); toast('✅ ' + L('تمت الفهرسة', 'Indexed', 'Indexiert') + (r.full ? '' : ' (' + L('البوت يكمل الباقي مع أول سؤال', 'the bot completes the rest on the next question', 'Bot ergänzt den Rest') + ')')); renderPage(true); });
+    if (tg.id === 'aiRagTest') return busy(async () => { const q = $('#aiRagQ').value.trim(); if (!q) return; const r = await api(base + '/kb/search', { method: 'POST', body: { q } }); $('#aiRagOut').innerHTML = aiHits(r.hits); });
+    if (tg.id === 'aiSearchTest') return busy(async () => { const q = $('#aiSearchQ').value.trim(); if (!q) return; const out = $('#aiSearchOut'); out.textContent = '…'; const r = await api(base + '/search/test', { method: 'POST', body: { q } }); out.innerHTML = r.ok ? `<div class="muted">${esc(L('المزوّد', 'Provider', 'Anbieter'))}: <b dir="ltr">${esc(r.provider)}</b>${r.cached ? ' (cache)' : ''}</div>${r.answer ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(r.answer)}</div>` : ''}<ol>${r.results.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> <span class="muted">${esc(x.snippet || '')}</span></li>`).join('')}</ol>` : `<span class="badge bad">${esc(r.error || 'error')}</span>`; });
+    if (tg.id === 'aiSearchClear') return busy(async () => { await api(base + '/search/cache', { method: 'DELETE' }); toast('✅ ' + L('تم مسح الكاش', 'Cache cleared', 'Cache geleert')); renderPage(true); });
+    if (tg.id === 'aiKbCancel') { ['#aiKbId', '#aiKbTitle', '#aiKbTags', '#aiKbContent'].forEach((s) => { $(s).value = ''; }); return; }
+    if (tg.id === 'aiKbSave') return busy(async () => { const id = $('#aiKbId').value; const body = { title: $('#aiKbTitle').value, tags: $('#aiKbTags').value, content: $('#aiKbContent').value }; await api(id ? base + '/kb/' + id : base + '/kb', { method: id ? 'PUT' : 'POST', body }); toast('✅ ' + L('تم حفظ المدخلة وفهرستها', 'Entry saved and indexed', 'Eintrag gespeichert & indexiert')); renderPage(true); });
+    if (tg.dataset.kbEdit) { const r = await api(base + '/kb'); const x = r.entries.find((k) => String(k.id) === tg.dataset.kbEdit); if (x) { $('#aiKbId').value = x.id; $('#aiKbTitle').value = x.title; $('#aiKbTags').value = x.tags || ''; $('#aiKbContent').value = x.content; $('#aiKbTitle').scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
+    if (tg.dataset.kbDel) { if (!await confirmDlg(L('حذف هذه المدخلة؟', 'Delete this entry?', 'Diesen Eintrag löschen?'))) return; return busy(async () => { await api(base + '/kb/' + tg.dataset.kbDel, { method: 'DELETE' }); toast('🗑️ ' + L('تم الحذف', 'Deleted', 'Gelöscht')); renderPage(true); }); }
+    if (tg.dataset.memScope) return busy(async () => { await api(base + '/memory?scope=' + encodeURIComponent(tg.dataset.memScope), { method: 'DELETE' }); renderPage(true); });
+    if (tg.id === 'aiMemClearUser') { const u = $('#aiMemUser').value.trim(); if (!/^\d{17,20}$/.test(u)) return toast(L('اكتب ID صحيح', 'Enter a valid ID', 'Gültige ID eingeben'), 'bad'); return busy(async () => { const r = await api(base + '/memory?user=' + u, { method: 'DELETE' }); toast('✅ ' + r.removed); renderPage(true); }); }
+    if (tg.id === 'aiMemClearAll') { if (!await confirmDlg(L('حذف ذاكرة كل الأعضاء؟', 'Clear the memory of all members?', 'Gedächtnis aller Mitglieder löschen?'))) return; return busy(async () => { const r = await api(base + '/memory?all=1', { method: 'DELETE' }); toast('✅ ' + r.removed); renderPage(true); }); }
+    if (tg.id === 'aiLogClear') { if (!await confirmDlg(L('مسح سجل المحادثات؟', 'Clear the conversation log?', 'Protokoll leeren?'))) return; return busy(async () => { await api(base + '/log', { method: 'DELETE' }); renderPage(true); }); }
+    const gapBox = tg.closest('[data-gap]');
+    if (tg.dataset.gapSuggest) return busy(async () => { const r = await api(base + '/gaps/' + tg.dataset.gapSuggest + '/suggest', { method: 'POST', body: {} }); const lines = String(r.suggestion || '').split('\n'); $('.gap-title', gapBox).value = lines[0].replace(/^[#*\s]+|[*\s]+$/g, '').slice(0, 120); $('.gap-content', gapBox).value = lines.slice(1).join('\n').trim(); });
+    if (tg.dataset.gapApprove) return busy(async () => { await api(base + '/gaps/' + tg.dataset.gapApprove + '/approve', { method: 'POST', body: { title: $('.gap-title', gapBox).value, content: $('.gap-content', gapBox).value } }); toast('✅ ' + L('أضيفت لقاعدة المعرفة', 'Added to the knowledge base', 'Zur Wissensbasis hinzugefügt')); renderPage(true); });
+    if (tg.dataset.gapDismiss) return busy(async () => { await api(base + '/gaps/' + tg.dataset.gapDismiss + '/dismiss', { method: 'POST', body: {} }); renderPage(true); });
+  });
+  root.addEventListener('change', async (e) => {
+    if (S.page !== 'ai' || e.target.id !== 'aiKbFile') return;
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 150_000) return toast(L('الملف كبير جداً (حد 150KB)', 'File too large (150 KB max)', 'Datei zu groß (max. 150 KB)'), 'bad');
+    try { const r = await api(`/api/guilds/${S.gid}/ai/kb/upload`, { method: 'POST', body: { name: f.name, text: await f.text() } }); toast('✅ ' + r.ids.length + ' ' + L('مدخلات أضيفت', 'entries added', 'Einträge hinzugefügt')); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); }
   });
 
   P.leveling = async () => {
@@ -867,6 +1043,7 @@
       content.innerHTML = `<div class="${keepScroll ? '' : 'page-enter'}">${pageHead(id)}${html}</div>`;
       if (id === 'messages') renderMsgList();
       if (id === 'welcome') updateWelcomePreview();
+      if (id === 'ai') aiAfter();
       I18N.translateDom(content);
       if (keepScroll) window.scrollTo(0, y);
     } catch (e) {

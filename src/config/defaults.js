@@ -30,7 +30,20 @@ module.exports = {
   efootball: { enabled: true, leaderboardChannel: null, reviewChannel: null, leaderboardMessage: null, kingRole: null, kingUser: null, staffRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
-  fnai: { enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null }, // AI Fortnite helper (mention the bot); channels [] = every text channel
+  fnai: { // AI intelligence (Gemini): dedicated channel, server/bot knowledge (RAG), general knowledge, web search. All editable live from the dashboard "AI Intelligence" page.
+    enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null,
+    model: null, // null = GEMINI_MODEL env or the built-in default (gemini-4-hydrogen) with fallbacks
+    temperature: 0.5, answerLength: 'normal', // short | normal | long
+    language: 'auto', // auto (answer in the member's language) | ar | en | de
+    generalKnowledge: true, // answer any topic (science, football, coding, anime...), not only server/Fortnite
+    webSearch: { enabled: true, perQuestion: 3, dailyCap: 150, cacheMinutes: 45 },
+    rag: { enabled: true, topK: 6, embeddings: true },
+    memory: { enabled: true, exchanges: 6, ttlMinutes: 30, retentionDays: 7, perChannelThreads: true },
+    logConversations: false, logRetentionDays: 7, // opt-in conversation log (privacy: off by default)
+    feedbackButtons: true,
+    tools: {}, // per-tool access override: { toolName: 'everyone' | 'staff' | 'off' } (defaults in systems/ai/tools.js)
+    reindexAt: 0, // bumped by the dashboard "re-index" button; the bot rebuilds its index when this is newer than its last build
+  },
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)

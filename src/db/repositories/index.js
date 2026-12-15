@@ -22,4 +22,5 @@ module.exports = {
   ...require('./social'),
   backup: require('./backup'),
   dashboard: require('./dashboard'),
+  ai: require('./ai'),
 };

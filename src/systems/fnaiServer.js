@@ -132,7 +132,7 @@ function featuresBlock(guild) {
   add('Giveaways', s.channels?.giveaways);
   add('Temporary voice rooms: join this voice channel to get your own room', s.tempVoice?.hubChannel);
   const aiCh = ref(s.fnai?.channelId);
-  L.push('This AI helper answers questions about Fortnite and the server ONLY in its own channel ' + (aiCh || '(not set up yet)') + ': members just write their question there, no command and no mention needed.');
+  L.push('This AI assistant (server, bot, Fortnite and general questions, with web search) answers ONLY in its own channel ' + (aiCh || '(not set up yet)') + ': members just write their question there, no command and no mention needed.');
   return L.join('\n');
 }
 

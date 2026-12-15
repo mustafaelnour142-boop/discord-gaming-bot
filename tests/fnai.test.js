@@ -23,6 +23,7 @@ function world() {
   const chat = M.makeChannel(guild, 'general'); chat.topic = 'دردشة عامة';
   const aiCh = M.makeChannel(guild, 'ask-bot');
   settings.set(guild.id, 'fnai.channelId', aiCh.id); // dedicated AI channel
+  settings.set(guild.id, 'fnai.rag.embeddings', false); // RAG keyword-only here (embedding calls would hit the Gemini stub); embeddings are tested in ai.test.js
   const fn = M.makeChannel(guild, 'fortnite'); fn.topic = 'كل شي عن فورتنايت';
   const secret = M.makeChannel(guild, 'staff-only'); secret.permissionsFor = () => ({ has: () => false });
   const voice = M.makeChannel(guild, 'Squad', ChannelType.GuildVoice);
@@ -194,14 +195,15 @@ test('answer: Gemini gets live shop prices + news + build + server knowledge + s
   assert.match(c.url, /models\/gemini-4-hydrogen:generateContent$/);
   assert.ok(!c.url.includes('test-key'), 'key must not be in the URL');
   assert.strictEqual(c.headers['x-goog-api-key'], 'test-key-123');
-  assert.deepStrictEqual(c.body.tools[0].functionDeclarations.map((d) => d.name), ['search_cosmetic', 'current_shop', 'player_stats', 'server_info']);
+  assert.deepStrictEqual(c.body.tools[0].functionDeclarations.map((d) => d.name), ['search_knowledge', 'server_info', 'find_channel', 'role_info', 'find_command', 'read_rules', 'member_info', 'ticket_status', 'shop_info', 'server_stats', 'web_search', 'fetch_url', 'search_cosmetic', 'current_shop', 'player_stats'], 'member sees every tool except the staff-only mod_logs');
   assert.ok(!JSON.stringify(c.body.tools).includes('google_search'), 'search grounding is not combined with function calling');
   const sys = c.body.systemInstruction.parts[0].text;
   assert.match(sys, /Falcon Skin \(1500 V-Bucks/); assert.match(sys, /Release-99\.01/); assert.match(sys, /NEW UPDATE/);
-  assert.match(sys, /answer in Arabic/); assert.match(sys, /NEVER guess or invent dates/); assert.match(sys, /prefer tool results/);
+  assert.match(sys, /Arabic in any dialect/); assert.match(sys, /NEVER invent server facts/); assert.match(sys, /SOURCES \(most trusted first\)/); assert.match(sys, /READ-ONLY/);
   assert.match(sys, /SERVER:\nSERVER: TEAM FALCONS/); assert.match(sys, /#fortnite/); assert.match(sys, /ممنوع السب/);
   assert.strictEqual(c.body.contents.at(-1).parts[0].text, 'كم سعر السكن؟');
-  assert.ok(m.sent[0].content.length <= 1200);
+  assert.ok(m.sent[0].content.length <= ai.LENGTHS.normal.chars);
+  assert.strictEqual(m.sent[0].components[0].components.length, 3, '👍 👎 🚩 feedback buttons');
   assert.deepStrictEqual(m.sent[0].allowedMentions, { parse: [], repliedUser: true });
   global.fetch = realFetch;
 });
@@ -343,12 +345,12 @@ test('function calling: model calls search_cosmetic, gets the result back (with 
   global.fetch = realFetch;
 });
 
-test('tool rounds are capped at 4; unknown tool names return an error string instead of crashing', async () => {
+test('tool rounds are capped (MAX_TOOL_ROUNDS); unknown tool names return an error string instead of crashing', async () => {
   reset(); process.env.GEMINI_API_KEY = 'k';
   const calls = stubGemini((n, body) => (body.tools ? fnCall('nope_tool', {}) : okJson('جواب نهائي')));
   const r = await ai.ask({ question: 'سؤال', ctx: { cosmetics: [] } });
   assert.strictEqual(r.text, 'جواب نهائي');
-  assert.strictEqual(calls.filter((c) => c.body.tools).length, 5, 'initial + 4 rounds');
+  assert.strictEqual(calls.filter((c) => c.body.tools).length, ai.MAX_TOOL_ROUNDS + 1, 'initial + MAX_TOOL_ROUNDS rounds');
   global.fetch = realFetch;
 });
 
