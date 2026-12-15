@@ -191,13 +191,14 @@ test('answer: Gemini gets live shop prices + news + build + server knowledge + s
   assert.strictEqual(await ai.handleMessage(w.client, m), 'answered');
   assert.strictEqual(calls.length, 1);
   const c = calls[0];
-  assert.match(c.url, /models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.match(c.url, /models\/gemini-4-hydrogen:generateContent$/);
   assert.ok(!c.url.includes('test-key'), 'key must not be in the URL');
   assert.strictEqual(c.headers['x-goog-api-key'], 'test-key-123');
-  assert.deepStrictEqual(c.body.tools, [{ google_search: {} }]);
+  assert.deepStrictEqual(c.body.tools[0].functionDeclarations.map((d) => d.name), ['search_cosmetic', 'current_shop', 'player_stats', 'server_info']);
+  assert.ok(!JSON.stringify(c.body.tools).includes('google_search'), 'search grounding is not combined with function calling');
   const sys = c.body.systemInstruction.parts[0].text;
   assert.match(sys, /Falcon Skin \(1500 V-Bucks/); assert.match(sys, /Release-99\.01/); assert.match(sys, /NEW UPDATE/);
-  assert.match(sys, /answer in Arabic/); assert.match(sys, /NEVER guess or invent prices/); assert.match(sys, /prefer it over your memory|ALWAYS prefer it/);
+  assert.match(sys, /answer in Arabic/); assert.match(sys, /NEVER guess or invent dates/); assert.match(sys, /prefer tool results/);
   assert.match(sys, /SERVER:\nSERVER: TEAM FALCONS/); assert.match(sys, /#fortnite/); assert.match(sys, /ممنوع السب/);
   assert.strictEqual(c.body.contents.at(-1).parts[0].text, 'كم سعر السكن؟');
   assert.ok(m.sent[0].content.length <= 1200);
@@ -224,15 +225,13 @@ test('stats errors are reported honestly (private / not found) instead of guesse
   global.fetch = realFetch;
 });
 
-test('Google Search rejected (400) -> retried once without the tool, then skipped; answer still delivered', async () => {
+test('primary model overloaded (503 twice) or out of quota (429) -> falls back to the next model in the chain', async () => {
   reset(); stubFortnite(); process.env.GEMINI_API_KEY = 'k';
   const w = world();
-  const calls = stubGemini((n, body) => (body.tools ? { status: 400, json: { error: { status: 'INVALID_ARGUMENT', message: 'Search Grounding is not supported' } } } : okJson('جواب بدون بحث')));
+  const calls = stubGemini((n, body, url) => (url.includes('gemini-4-hydrogen') ? { status: 503, json: { error: { status: 'UNAVAILABLE', message: 'high demand' } } } : okJson('جواب من النموذج الاحتياطي')));
   const m = w.msg(); assert.strictEqual(await ai.handleMessage(w.client, m), 'answered');
-  assert.strictEqual(calls.length, 2); assert.ok(calls[0].body.tools); assert.ok(!calls[1].body.tools);
-  assert.strictEqual(m.sent[0].content, 'جواب بدون بحث');
-  const m2 = w.msg({ author: w.member('11') }); await ai.handleMessage(w.client, m2);
-  assert.strictEqual(calls.length, 3); assert.ok(!calls[2].body.tools, 'search skipped while blocked');
+  assert.strictEqual(m.sent[0].content, 'جواب من النموذج الاحتياطي');
+  assert.ok(calls[0].url.includes('gemini-4-hydrogen')); assert.ok(calls.at(-1).url.includes('gemini-3.8-flash'));
   global.fetch = realFetch;
 });
 
@@ -319,4 +318,80 @@ test('/fnai staff command: registered, staff only, channels, limits, rules, stat
   const s = await run('status', {}); const out = JSON.stringify(s.replies);
   assert.match(out, /موجود/); assert.ok(!out.includes('super-secret-key'));
   settings.set(g, 'fnai.cooldownSeconds', 20); settings.set(g, 'fnai.userDaily', 15);
+});
+
+// ---------- function calling, memory, fallbacks ----------
+const fnCall = (name, args, id = 'c1') => ({ json: { candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args, id }, thoughtSignature: 'sig' }] } }] } });
+
+test('function calling: model calls search_cosmetic, gets the result back (with thoughtSignature preserved) and answers; cosmetic image becomes embed thumbnail', async () => {
+  reset(); stubFortnite(); process.env.GEMINI_API_KEY = 'k';
+  const w = world();
+  const cosmetics = require('../src/systems/fncosmetics');
+  const searched = [];
+  cosmetics.searchCosmetic = async (name) => { searched.push(name); return { query: name, resolvedQuery: name, matches: [{ name: 'Travis Scott', type: 'Outfit', image: 'https://img/travis.png', shop: { historyAvailable: true, lastSeen: '2020-04-27', lastSeenDiscord: '<t:1587945600:D>', occurrences: 6, daysSinceLastSeen: 2423, price: 1500 } }] }; };
+  cosmetics.summarize = () => 'Cosmetic search: Travis Scott LAST SEEN 2020-04-27';
+  const calls = stubGemini((n, body) => (n === 1 ? fnCall('search_cosmetic', { name: 'Travis Scott' }) : okJson('آخر مرة <t:1587945600:D> قبل 2423 يوم')));
+  const m = w.msg({ content: 'متى آخر مرة كان سكن ترافس سكوت في المتجر' });
+  assert.strictEqual(await ai.handleMessage(w.client, m), 'answered');
+  assert.deepStrictEqual(searched, ['Travis Scott']);
+  assert.strictEqual(calls.length, 2);
+  const second = calls[1].body.contents;
+  assert.ok(second.some((c) => c.role === 'model' && c.parts[0].thoughtSignature === 'sig'), 'model turn echoed back unchanged');
+  const fr = second.at(-1).parts[0].functionResponse;
+  assert.strictEqual(fr.name, 'search_cosmetic'); assert.match(fr.response.result, /LAST SEEN 2020-04-27/);
+  assert.strictEqual(m.sent[0].embeds[0].data.thumbnail.url, 'https://img/travis.png');
+  global.fetch = realFetch;
+});
+
+test('tool rounds are capped at 4; unknown tool names return an error string instead of crashing', async () => {
+  reset(); process.env.GEMINI_API_KEY = 'k';
+  const calls = stubGemini((n, body) => (body.tools ? fnCall('nope_tool', {}) : okJson('جواب نهائي')));
+  const r = await ai.ask({ question: 'سؤال', ctx: { cosmetics: [] } });
+  assert.strictEqual(r.text, 'جواب نهائي');
+  assert.strictEqual(calls.filter((c) => c.body.tools).length, 5, 'initial + 4 rounds');
+  global.fetch = realFetch;
+});
+
+test('memory: follow-up questions carry the previous exchanges of the same member (max 6), expire after 30 min, separate per member', async () => {
+  reset(); stubFortnite(); process.env.GEMINI_API_KEY = 'k';
+  const w = world(); const a = w.member('50');
+  const calls = stubGemini((n, body) => okJson('جواب ' + n));
+  await ai.handleMessage(w.client, w.msg({ author: a, content: 'متى آخر مرة نزل ترافس سكوت؟' }));
+  settings.set(w.guild.id, 'fnai.cooldownSeconds', 0);
+  await ai.handleMessage(w.client, w.msg({ author: a, content: 'وكم سعره؟' }));
+  const second = calls[1].body.contents;
+  assert.strictEqual(second.length, 3);
+  assert.strictEqual(second[0].parts[0].text, 'متى آخر مرة نزل ترافس سكوت؟'); assert.strictEqual(second[1].role, 'model'); assert.strictEqual(second[1].parts[0].text, 'جواب 1');
+  assert.strictEqual(second[2].parts[0].text, 'وكم سعره؟');
+  await ai.handleMessage(w.client, w.msg({ author: w.member('51'), content: 'هلا' }));
+  assert.strictEqual(calls[2].body.contents.length, 1, 'other member has no history');
+  const key = w.guild.id + ':50';
+  for (let i = 0; i < 8; i++) ai.remember(key, 'q' + i, 'a' + i);
+  assert.strictEqual(ai.getHistory(key).length, 6);
+  assert.strictEqual(ai.getHistory(key, Date.now() + 31 * 60_000).length, 0, 'expires');
+  settings.set(w.guild.id, 'fnai.cooldownSeconds', 20);
+  global.fetch = realFetch;
+});
+
+test('fallback: when every model fails, a cosmetic question is answered directly from the cosmetic data', async () => {
+  reset(); stubFortnite(); process.env.GEMINI_API_KEY = 'k';
+  const w = world();
+  const cosmetics = require('../src/systems/fncosmetics');
+  cosmetics.searchCosmetic = async (name) => ({ query: name, resolvedQuery: name, matches: [{ name: 'Travis Scott', type: 'Outfit', set: 'Travis Scott', image: 'https://img/t.png', shop: { historyAvailable: true, lastSeen: '2020-04-27', lastSeenDiscord: '<t:1587945600:D> (<t:1587945600:R>)', occurrences: 6, daysSinceLastSeen: 2423, price: 1500, everInShop: true } }] });
+  stubGemini(() => ({ status: 500, json: { error: { message: 'down' } } }));
+  const m = w.msg({ content: 'متى آخر مرة كان سكن ترافس سكوت في المتجر' });
+  assert.strictEqual(await ai.handleMessage(w.client, m), 'answered');
+  assert.match(m.sent[0].content, /Travis Scott/); assert.match(m.sent[0].content, /<t:1587945600:D>/); assert.match(m.sent[0].content, /2423/); assert.match(m.sent[0].content, /1500/);
+  global.fetch = realFetch;
+});
+
+test('extractCosmeticQuery pulls names from Arabic and English questions', () => {
+  assert.strictEqual(ai.extractCosmeticQuery('متى آخر مرة كان سكن ترافس سكوت في المتجر'), 'travis scott');
+  assert.strictEqual(ai.extractCosmeticQuery('when was Renegade Raider last in the shop'), 'Renegade Raider');
+  assert.strictEqual(ai.extractCosmeticQuery('وين أنزل؟'), null);
+});
+
+test('model chain: primary is gemini-4-hydrogen, then 3.8 flash, 3.6 flash, lite', () => {
+  delete process.env.GEMINI_MODEL;
+  assert.deepStrictEqual(ai.modelChain(), ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
 });
