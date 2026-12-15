@@ -24,6 +24,9 @@ services:
         sync: false
       - key: FORTNITE_API_KEY
         sync: false
+      # AI Fortnite helper (mention the bot). Free key from https://aistudio.google.com/apikey - without it the feature stays off.
+      - key: GEMINI_API_KEY
+        sync: false
       # optional: Twitch live alerts (/streams). Without them only YouTube alerts run.
       - key: TWITCH_CLIENT_ID
         sync: false

@@ -34,7 +34,11 @@ const APP_FLAGS = {
  * with "Used disallowed intents". Falls back to requesting everything on failure.
  */
 async function resolveIntents() {
-  const wanted = { GuildMembers: true, MessageContent: true, GuildPresences: process.env.ENABLE_PRESENCE === 'true' };
+  // GuildPresences (privileged) powers the live "who is playing Fortnite" panel. It is requested ONLY when the application flags confirm the
+  // Developer Portal toggle is on (ENABLE_PRESENCE=false turns it off); if the flags can't be read it is requested only with ENABLE_PRESENCE=true.
+  // A requested-but-disabled privileged intent would crash the login ("disallowed intents"), so it never gets guessed.
+  const presenceMode = (process.env.ENABLE_PRESENCE || '').toLowerCase();
+  const wanted = { GuildMembers: true, MessageContent: true, GuildPresences: presenceMode !== 'false' };
   let flags = null;
   // Discord/Cloudflare answers 429 (with retry-after) when the host's IP is rate limited — common on Render's shared
   // egress IPs. Guessing intents then would request the not-enabled MessageContent intent and crash the login
@@ -54,6 +58,11 @@ async function resolveIntents() {
   const missing = [];
   for (const [name, want] of Object.entries(wanted)) {
     if (!want) continue;
+    if (name === 'GuildPresences') { // optional: never a warning, never requested on a guess
+      if (flags !== null ? (flags & APP_FLAGS[name]) : presenceMode === 'true') intents.push(GatewayIntentBits[name]);
+      else logger.info('[intents] Presence Intent غير مفعّل في Developer Portal — لوحة «مين يلعب» تعتمد على الأزرار اليدوية.');
+      continue;
+    }
     if (flags === null || (flags & APP_FLAGS[name])) intents.push(GatewayIntentBits[name]);
     else missing.push(name);
   }
@@ -149,7 +158,7 @@ async function stopBot() {
   try { if (client) await client.destroy(); } catch { /* noop */ }
 }
 
-module.exports = { startBot, stopBot, getClient: () => client, installSafetyNets, gatewayState };
+module.exports = { startBot, stopBot, getClient: () => client, installSafetyNets, gatewayState, resolveIntents };
 
 if (require.main === module) {
   installSafetyNets();

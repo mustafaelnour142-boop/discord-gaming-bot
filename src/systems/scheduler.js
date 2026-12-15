@@ -78,6 +78,8 @@ function start(client) {
   every('fnshop', 10 * 60_000, () => require('./fnshop').poll(client), true);
   every('fnweekly', 30 * 60_000, () => require('./fnweekly').tick(client));
   every('fnseason', 30 * 60_000, () => require('./fnseason').tick(client), true);
+  // 'Who is playing Fortnite now' live panel: edits only when the player list changed
+  every('fnplaying', 90_000, () => require('./fnplaying').tick(client), true);
 
   every('expiry', 10 * 60_000, async () => {
     for (const row of repo.members.expiredVip()) {
