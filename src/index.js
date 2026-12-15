@@ -39,7 +39,8 @@ async function resolveIntents() {
   try {
     const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` }, signal: AbortSignal.timeout(10_000) });
     if (res.ok) flags = (await res.json()).flags ?? 0;
-    else if (res.status === 401) { logger.error('[login] DISCORD_TOKEN غير صالح (401).'); process.exit(1); }
+    else logger.warn(`[intents] applications/@me answered HTTP ${res.status} (${res.headers.get('retry-after') ? 'retry-after ' + res.headers.get('retry-after') + 's' : res.headers.get('server') || ''}, cf-ray ${res.headers.get('cf-ray') || '-'})`);
+    if (res.status === 401) { logger.error('[login] DISCORD_TOKEN غير صالح (401).'); process.exit(1); }
   } catch (err) { logger.warn('[intents] could not read application flags:', err.message); }
   const intents = [...BASE_INTENTS];
   const missing = [];
@@ -86,6 +87,9 @@ async function main({ handleSignals }) {
   }
 
   client.on('error', (e) => logger.error('[client]', e));
+  client.rest.on('rateLimited', (i) => logger.warn(`[rest] rate limited: ${i.method} ${i.route} retry in ${i.retryAfter}ms (global ${i.global})`));
+  client.rest.on('invalidRequestWarning', (i) => logger.warn(`[rest] invalid requests warning: ${i.count}`));
+  client.on('debug', (m) => { if (/Fetched Gateway|Connecting to|Identifying|Session Info|Resum|Reconnect|Destroy|Invalid|zombie|Close/i.test(m) && !/heartbeat/i.test(m)) logger.info('[discord]', String(m).replace(/\s+/g, ' ').slice(0, 200)); });
   client.on('shardError', (e) => logger.error('[shard]', e));
   // Gateway lifecycle: a silently dropped/stuck shard used to be invisible (client.ws.status never leaves Ready).
   client.on('shardDisconnect', (ev, id) => logger.warn(`[gateway] shard ${id} disconnected (code ${ev?.code})`));
@@ -105,6 +109,11 @@ async function main({ handleSignals }) {
     process.on('SIGTERM', () => shutdown('SIGTERM'));
   }
 
+  logger.info('[bot] logging in to Discord...');
+  const loginTimer = setTimeout(() => logger.warn('[bot] still waiting for Discord login after 60s (REST/gateway not answering)'), 60_000);
+  loginTimer.unref();
+  client.once('clientReady', () => clearTimeout(loginTimer));
+  client.once('ready', () => clearTimeout(loginTimer));
   client.login(config.token).catch((err) => {
     logger.error('[login] فشل تسجيل الدخول — تأكد من DISCORD_TOKEN والـ Intents:', err.message);
     process.exit(1);
