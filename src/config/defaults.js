@@ -47,6 +47,7 @@ module.exports = {
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)
+  efhub: { enabled: true, channelId: null, panelMessageId: null, bootstrapped: false, packs: true, articles: true, maxPerPoll: 2 }, // eFHUB feed: new packs + articles in the eFootball channel + pinned link panel
   fnpack: { // Fortnite pack: item shop, weekly leaderboard, season countdown, kill races
     channelId: null, // where the shop / weekly / season posts go (the Fortnite channel)
     shop: { enabled: true, pingRoleId: null },

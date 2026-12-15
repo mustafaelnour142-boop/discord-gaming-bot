@@ -511,5 +511,41 @@
     "reminder": "About **{days}** days left in the season 🔥 Ends {rel}\n📅 {when}\nFinish your battle pass before it is gone!",
     "setDone": "Season end saved ✅ {when} ({rel}). I will remind everyone 7 days before.",
     "cleared": "Season date cleared 🗑️"
+  },
+  "efhub": {
+    "packTitle": "📦 New eFHUB pack: {title}",
+    "articleTitle": "📰 New eFHUB article: {title}",
+    "footer": "eFHUB • efhub.com",
+    "date": "📅 Date",
+    "players": "👥 Players",
+    "andMore": "…and **{n}** more players in the pack",
+    "openPack": "Open pack on eFHUB",
+    "openArticle": "Read on eFHUB",
+    "panelTitle": "🌐 eFHUB — eFootball database",
+    "panelDesc": "**eFHUB** is a community site for eFootball: a player and manager database (stats and ratings), new player packs, articles and analysis, and a squad builder.\n\nIn this channel the bot **automatically** posts every new pack and article published on eFHUB, with a button that opens the page. 👇",
+    "panelFooter": "eFHUB is independent and not affiliated with Konami • content and links from efhub.com",
+    "btn": {
+      "site": "Website",
+      "players": "Player database",
+      "newPlayers": "New players",
+      "packs": "Packs",
+      "articles": "Articles",
+      "managers": "Managers"
+    },
+    "staffOnly": "This command is for staff only.",
+    "badChannel": "Pick a text channel.",
+    "botCantPost": "I can't post in {channel}. I need: View Channel, Send Messages and Embed Links.",
+    "setupDone": "Done ✅ {channel} is now connected to eFHUB. The pinned link panel is posted and new packs and articles will be posted automatically (every 30 minutes).",
+    "notConfigured": "Set the channel first with /efhub setup",
+    "checkDone": "Checked ✅ new posts: **{n}**.",
+    "checkDoneErrors": "Checked, new posts: **{n}**. ⚠️ Problem reaching the site ({sources}); will retry later.",
+    "panelDone": "Pinned panel updated ✅ ({result}).",
+    "statusTitle": "🌐 eFHUB connection status",
+    "statusChannel": "Channel",
+    "statusEnabled": "Enabled",
+    "statusPanel": "Panel",
+    "statusKinds": "Sources",
+    "statusLatest": "Latest posted",
+    "statusNone": "Nothing yet"
   }
 }

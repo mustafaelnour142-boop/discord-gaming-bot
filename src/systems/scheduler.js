@@ -74,6 +74,9 @@ function start(client) {
   // Free games: Epic Games Store API + GamerPower giveaways
   every('freegames', 30 * 60_000, () => require('./freegames').poll(client), true);
 
+  // eFHUB feed: new packs + articles in the eFootball channel (every 30 min, politely) + pinned link panel
+  every('efhub', 30 * 60_000, () => require('./efhub').poll(client), true);
+
   // Fortnite pack: item shop (right after the 00:00 UTC reset) + wishlist DMs, weekly leaderboard (Sundays), season reminder
   every('fnshop', 10 * 60_000, () => require('./fnshop').poll(client), true);
   every('fnweekly', 30 * 60_000, () => require('./fnweekly').tick(client));

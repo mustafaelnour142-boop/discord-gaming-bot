@@ -19,6 +19,7 @@ module.exports = {
   birthdays: require('./birthdays'),
   fnpack: require('./fnpack'),
   freegames: require('./freegames'),
+  efhub: require('./efhub'),
   ...require('./social'),
   backup: require('./backup'),
   dashboard: require('./dashboard'),
