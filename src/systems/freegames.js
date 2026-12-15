@@ -16,6 +16,8 @@ const logger = require('../utils/logger');
 const kalja = require('./kalja');
 
 const EPIC_URL = 'https://store-site-backend-static.epicgames.com/freeGamesPromotions?locale=en-US&country=DE&allowCountries=DE';
+/** Same Epic endpoint on its IPv4 Akamai host; the main host stopped resolving from Render (ENOTFOUND), so it is tried next. */
+const EPIC_URL_FALLBACK = 'https://store-site-backend-static-ipv4.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=DE&allowCountries=DE';
 const GAMERPOWER_URL = 'https://www.gamerpower.com/api/giveaways?type=game';
 const ROLE_NAME = '🎮│ألعاب مجانية';
 const TITLE_DEDUPE_MS = 30 * 864e5;
@@ -105,10 +107,17 @@ async function getJson(url, fetchFn = fetch, timeoutMs = 15_000) {
 }
 
 /** Collect current free games from the enabled sources. Never throws; failed sources are reported in `errors`. */
+/** Epic free games: try the main host, then the IPv4 fallback host. Throws the first error if both fail. */
+async function getEpicJson(fetchFn = fetch) {
+  try { return await getJson(EPIC_URL, fetchFn); } catch (first) {
+    try { return await getJson(EPIC_URL_FALLBACK, fetchFn); } catch { throw first; }
+  }
+}
+
 async function collect({ epic = true, gamerpower = true } = {}, { fetchFn = fetch, nowTs = Date.now() } = {}) {
   const games = []; const errors = [];
   const jobs = [];
-  if (epic) jobs.push(getJson(EPIC_URL, fetchFn).then((j) => games.push(...parseEpic(j, nowTs)), (e) => errors.push({ source: 'epic', message: e.cause?.code || e.message })));
+  if (epic) jobs.push(getEpicJson(fetchFn).then((j) => games.push(...parseEpic(j, nowTs)), (e) => errors.push({ source: 'epic', message: e.cause?.code || e.message })));
   if (gamerpower) jobs.push(getJson(GAMERPOWER_URL, fetchFn).then((j) => games.push(...parseGamerPower(j, nowTs)), (e) => errors.push({ source: 'gamerpower', message: e.cause?.code || e.message })));
   await Promise.all(jobs);
   // Epic first (official), then newest GamerPower giveaways first
@@ -222,6 +231,6 @@ async function setup(guild, channel, { pingRole = null, createRole = false, clea
 function parseStores(text) { return String(text || '').split(/[,،\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 20); }
 
 module.exports = {
-  EPIC_URL, GAMERPOWER_URL, ROLE_NAME, DEFAULT_STORES, isStaff, titleKeyOf, cleanGiveawayTitle, parseGpDate, parseEpic, parseGamerPower, matchesStores,
+  EPIC_URL, EPIC_URL_FALLBACK, GAMERPOWER_URL, ROLE_NAME, DEFAULT_STORES, isStaff, titleKeyOf, cleanGiveawayTitle, parseGpDate, parseEpic, parseGamerPower, matchesStores,
   collect, gameMessage, postNew, poll, nowEmbed, ensurePingRole, setup, parseStores,
 };

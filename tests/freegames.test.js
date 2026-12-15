@@ -38,8 +38,9 @@ const gpJson = () => [
   { id: 6, title: 'Ended Game Giveaway', worth: '$5', image: 'x', open_giveaway_url: 'https://www.gamerpower.com/open/ended', published_date: '2026-12-12 09:00:00', type: 'Game', platforms: 'PC, Steam', end_date: 'N/A', status: 'Expired' },
   { id: 7, title: 'Indie (itch.io) Giveaway', worth: '$3', image: 'x', open_giveaway_url: 'https://www.gamerpower.com/open/indie', published_date: '2026-12-12 09:00:00', type: 'Game', platforms: 'PC, Itch.io, DRM-Free', end_date: 'N/A', status: 'Active' },
 ];
-const fakeFetch = ({ epic = epicJson(), gp = gpJson(), epicFails = false } = {}) => async (url) => {
-  if (url.startsWith('https://store-site-backend-static.epicgames.com/')) { if (epicFails) throw new Error('fetch failed'); return { ok: true, status: 200, json: async () => epic }; }
+const fakeFetch = ({ epic = epicJson(), gp = gpJson(), epicFails = false, epicMainFails = false } = {}) => async (url) => {
+  if (url.startsWith('https://store-site-backend-static.epicgames.com/')) { if (epicFails || epicMainFails) throw new Error('fetch failed'); return { ok: true, status: 200, json: async () => epic }; }
+  if (url.startsWith('https://store-site-backend-static-ipv4.ak.epicgames.com/')) { if (epicFails) throw new Error('fetch failed'); return { ok: true, status: 200, json: async () => epic }; }
   if (url.startsWith('https://www.gamerpower.com/api/giveaways')) return { ok: true, status: 200, json: async () => gp };
   throw new Error('unexpected url ' + url);
 };
@@ -229,4 +230,13 @@ test('sources / stores / status / now / check commands', async () => {
     assert.match(text(chk.i), /\*\*2\*\*/, 'check posts the 2 new games (Epic copy + Dwarven Realms); GamerPower duplicate, mobile and itch are skipped');
     assert.strictEqual(w.posted.length, 2);
   } finally { global.fetch = realFetch; }
+});
+
+test('freegames: Epic falls back to the IPv4 host when the main host fails', async () => {
+  const fg = require('../src/systems/freegames');
+  const r = await fg.collect({ epic: true, gamerpower: false }, { fetchFn: fakeFetch({ epicMainFails: true }), nowTs: Date.parse('2026-12-14T12:00:00Z') });
+  assert.strictEqual(r.errors.length, 0);
+  assert.ok(r.games.some((x) => x.source === 'epic'));
+  const r2 = await fg.collect({ epic: true, gamerpower: false }, { fetchFn: fakeFetch({ epicFails: true }), nowTs: Date.parse('2026-12-14T12:00:00Z') });
+  assert.deepStrictEqual(r2.errors.map((x) => x.source), ['epic']);
 });
