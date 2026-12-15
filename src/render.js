@@ -11,7 +11,7 @@
  */
 const logger = require('./utils/logger');
 const db = require('./db');
-const { startBot, stopBot, getClient, installSafetyNets } = require('./index');
+const { startBot, stopBot, getClient, installSafetyNets, gatewayState } = require('./index');
 const { startDashboard, resolvePublicUrl } = require('./dashboard/server');
 
 installSafetyNets();
@@ -28,13 +28,14 @@ if (process.env.RENDER && !info.replica) {
 
 function health() {
   const client = getClient();
-  const ready = Boolean(client && client.isReady());
+  const gw = gatewayState(client);
+  const ready = gw.ready;
   if (ready) lastReadyAt = Date.now();
   const since = lastReadyAt || startedAt;
   const ok = ready || Date.now() - since < UNHEALTHY_AFTER_MS;
   return {
     ok,
-    bot: { ready, ping: ready ? client.ws.ping : null, guilds: ready ? client.guilds.cache.size : 0, user: ready ? client.user.tag : null },
+    bot: { ready, shards: gw.shards.map((x) => x.status), ping: ready ? client.ws.ping : null, guilds: ready ? client.guilds.cache.size : 0, user: ready ? client.user.tag : null },
     db: { driver: info.driver, remote: info.replica },
     uptimeSec: Math.round(process.uptime()),
   };
@@ -44,6 +45,19 @@ const port = Number(process.env.PORT || process.env.DASHBOARD_PORT || 10000);
 const host = process.env.HOST || '0.0.0.0';
 const publicUrl = resolvePublicUrl();
 const { server } = startDashboard({ port, host, publicUrl, health, trustProxy: process.env.TRUST_PROXY || (process.env.RENDER ? 1 : 'loopback') });
+
+// ---- gateway watchdog: a shard stuck outside Ready (silent disconnect) makes every slash command time out
+// ("The application did not respond"), so restart the process (Render brings it back) instead of staying a zombie.
+const WATCHDOG_MS = Number(process.env.GATEWAY_WATCHDOG_MINUTES ?? 3) * 60_000;
+if (WATCHDOG_MS > 0) {
+  let downSince = 0;
+  setInterval(() => {
+    if (!getClient()) return;
+    if (gatewayState(getClient()).ready) { downSince = 0; return; }
+    downSince = downSince || Date.now();
+    if (Date.now() - downSince >= WATCHDOG_MS) { logger.error('[watchdog] gateway not ready for too long — exiting so Render restarts the bot'); process.exit(1); }
+  }, 30_000).unref();
+}
 
 startBot({ handleSignals: false }).catch((e) => { logger.error('[render] bot failed to start', e); process.exit(1); });
 

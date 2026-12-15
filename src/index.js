@@ -1,5 +1,5 @@
 'use strict';
-const { Client, GatewayIntentBits, Partials, Collection, ActivityType } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, Collection, ActivityType, Status } = require('discord.js');
 const config = require('./config');
 const logger = require('./utils/logger');
 const db = require('./db');
@@ -59,6 +59,13 @@ async function resolveIntents() {
 let client = null;
 let startPromise = null;
 
+/** Real gateway state per shard (client.isReady() / client.ws.status stay "Ready" after a shard drops). */
+function gatewayState(c = client) {
+  const shards = c?.ws?.shards ? [...c.ws.shards.values()] : [];
+  const ready = Boolean(c && c.isReady() && shards.length > 0 && shards.every((sh) => sh.status === Status.Ready));
+  return { ready, shards: shards.map((sh) => ({ id: sh.id, status: sh.status, ping: sh.ping })) };
+}
+
 async function main({ handleSignals }) {
   const intents = await resolveIntents();
   client = new Client({
@@ -80,6 +87,12 @@ async function main({ handleSignals }) {
 
   client.on('error', (e) => logger.error('[client]', e));
   client.on('shardError', (e) => logger.error('[shard]', e));
+  // Gateway lifecycle: a silently dropped/stuck shard used to be invisible (client.ws.status never leaves Ready).
+  client.on('shardDisconnect', (ev, id) => logger.warn(`[gateway] shard ${id} disconnected (code ${ev?.code})`));
+  client.on('shardReconnecting', (id) => logger.warn(`[gateway] shard ${id} reconnecting`));
+  client.on('shardResume', (id, replayed) => logger.info(`[gateway] shard ${id} resumed (${replayed} events replayed)`));
+  client.on('shardReady', (id) => logger.info(`[gateway] shard ${id} ready`));
+  client.on('invalidated', () => logger.error('[gateway] session invalidated'));
 
   if (handleSignals) {
     const shutdown = async (signal) => {
@@ -119,7 +132,7 @@ async function stopBot() {
   try { if (client) await client.destroy(); } catch { /* noop */ }
 }
 
-module.exports = { startBot, stopBot, getClient: () => client, installSafetyNets };
+module.exports = { startBot, stopBot, getClient: () => client, installSafetyNets, gatewayState };
 
 if (require.main === module) {
   installSafetyNets();

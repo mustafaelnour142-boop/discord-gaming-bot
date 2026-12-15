@@ -70,6 +70,7 @@ async function handleComponent(client, interaction) {
 }
 
 async function route(client, interaction) {
+  if (interaction.isChatInputCommand()) logger.info(`[cmd] /${interaction.commandName} by ${interaction.user.id} (+${Date.now() - interaction.createdTimestamp}ms)`);
   try {
     if (interaction.isAutocomplete()) return await handleAutocomplete(client, interaction);
     if (interaction.isChatInputCommand()) return await handleCommand(client, interaction);
