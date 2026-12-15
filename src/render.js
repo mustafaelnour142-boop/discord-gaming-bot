@@ -18,6 +18,10 @@ installSafetyNets();
 
 const startedAt = Date.now();
 const UNHEALTHY_AFTER_MS = Number(process.env.HEALTH_GRACE_MINUTES || 5) * 60_000;
+// Before the first successful login Discord may be rate limiting this host (HTTP 429, retry-after ~10 min): don't let
+// Render's health check kill the instance (and restart the login attempts) while we are legitimately waiting.
+const FIRST_LOGIN_GRACE_MS = Number(process.env.FIRST_LOGIN_GRACE_MINUTES || 25) * 60_000;
+let everReady = false;
 let lastReadyAt = 0;
 
 db.init();
@@ -30,9 +34,9 @@ function health() {
   const client = getClient();
   const gw = gatewayState(client);
   const ready = gw.ready;
-  if (ready) lastReadyAt = Date.now();
+  if (ready) { lastReadyAt = Date.now(); everReady = true; }
   const since = lastReadyAt || startedAt;
-  const ok = ready || Date.now() - since < UNHEALTHY_AFTER_MS;
+  const ok = ready || Date.now() - since < (everReady ? UNHEALTHY_AFTER_MS : FIRST_LOGIN_GRACE_MS);
   return {
     ok,
     bot: { ready, shards: gw.shards.map((x) => x.status), ping: ready ? client.ws.ping : null, guilds: ready ? client.guilds.cache.size : 0, user: ready ? client.user.tag : null },
@@ -53,9 +57,10 @@ if (WATCHDOG_MS > 0) {
   let downSince = 0;
   setInterval(() => {
     if (!getClient()) return;
-    if (gatewayState(getClient()).ready) { downSince = 0; return; }
+    if (gatewayState(getClient()).ready) { downSince = 0; everReady = true; return; }
     downSince = downSince || Date.now();
-    if (Date.now() - downSince >= WATCHDOG_MS) { logger.error('[watchdog] gateway not ready for too long — exiting so Render restarts the bot'); process.exit(1); }
+    // first login may legitimately wait out a Discord 429 (see FIRST_LOGIN_GRACE_MS); a shard that dropped after being ready may not
+    if (Date.now() - downSince >= (everReady ? WATCHDOG_MS : FIRST_LOGIN_GRACE_MS)) { logger.error('[watchdog] gateway not ready for too long — exiting so Render restarts the bot'); process.exit(1); }
   }, 30_000).unref();
 }
 

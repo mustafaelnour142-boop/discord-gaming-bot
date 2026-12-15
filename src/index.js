@@ -36,12 +36,20 @@ const APP_FLAGS = {
 async function resolveIntents() {
   const wanted = { GuildMembers: true, MessageContent: true, GuildPresences: process.env.ENABLE_PRESENCE === 'true' };
   let flags = null;
-  try {
-    const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` }, signal: AbortSignal.timeout(10_000) });
-    if (res.ok) flags = (await res.json()).flags ?? 0;
-    else logger.warn(`[intents] applications/@me answered HTTP ${res.status} (${res.headers.get('retry-after') ? 'retry-after ' + res.headers.get('retry-after') + 's' : res.headers.get('server') || ''}, cf-ray ${res.headers.get('cf-ray') || '-'})`);
-    if (res.status === 401) { logger.error('[login] DISCORD_TOKEN غير صالح (401).'); process.exit(1); }
-  } catch (err) { logger.warn('[intents] could not read application flags:', err.message); }
+  // Discord/Cloudflare answers 429 (with retry-after) when the host's IP is rate limited — common on Render's shared
+  // egress IPs. Guessing intents then would request the not-enabled MessageContent intent and crash the login
+  // ("disallowed intents"), so wait for the limit to lift (bounded) and retry instead.
+  for (let attempt = 1; attempt <= 3 && flags === null; attempt++) {
+    try {
+      const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` }, signal: AbortSignal.timeout(10_000) });
+      if (res.ok) { flags = (await res.json()).flags ?? 0; break; }
+      if (res.status === 401) { logger.error('[login] DISCORD_TOKEN غير صالح (401).'); process.exit(1); }
+      const retryAfter = Number(res.headers.get('retry-after')) || 0;
+      logger.warn(`[intents] applications/@me answered HTTP ${res.status} (retry-after ${retryAfter}s, cf-ray ${res.headers.get('cf-ray') || '-'})`);
+      if (res.status === 429 && attempt < 3) { await new Promise((r) => setTimeout(r, Math.min(Math.max(retryAfter, 5), 900) * 1000 + 1000)); continue; }
+      break;
+    } catch (err) { logger.warn('[intents] could not read application flags:', err.message); break; }
+  }
   const intents = [...BASE_INTENTS];
   const missing = [];
   for (const [name, want] of Object.entries(wanted)) {
