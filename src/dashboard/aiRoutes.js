@@ -212,7 +212,8 @@ function mountAi(guild, { wrap, HttpError }) {
     res.json({
       config: s.aimod, media: s.aimedia,
       assistant: { enabled: s.fnai.enabled, channelId: s.fnai.channelId, model: s.fnai.model, persona: s.fnai.persona, tone: s.fnai.tone, userDaily: s.fnai.userDaily, guildDaily: s.fnai.guildDaily },
-      welcomeCard: s.welcome?.card !== false, reportFallback: s.channels?.modLogs || s.channels?.logs || null, timeoutAfterWarns: s.automod?.timeoutAfterWarns, autoTimeoutMinutes: s.automod?.timeoutMinutes,
+      welcomeCard: s.welcome?.card !== false,
+      rank: s.airank, rankStats: require('../systems/airank').stats(g), rankStaffFallback: s.efootball?.reviewChannel || s.aimod?.reportChannel || s.channels?.modLogs || s.channels?.logs || null, reportFallback: s.channels?.modLogs || s.channels?.logs || null, timeoutAfterWarns: s.automod?.timeoutAfterWarns, autoTimeoutMinutes: s.automod?.timeoutMinutes,
       status: { keySet: gemini.hasKey(), modChain: require('../systems/ai/modclassify').CHAIN, media: media.publicStatus(g) },
       stats: aimod.stats(g),
       cases: repo.aimod.cases.recent(g, 40).map((c) => ({ ...c, content: c.content ? guard.redact(c.content).slice(0, 300) : c.content })),
@@ -285,6 +286,13 @@ function sanitizeModConfig(b, s) {
     if (a.tone !== undefined) { if (!['friendly', 'formal', 'fun', 'short'].includes(a.tone)) throw new Error('نبرة غير صالحة'); out.fnai.tone = a.tone; }
   }
   if (b.welcomeCard !== undefined) out.welcome.card = Boolean(b.welcomeCard);
+  const rk = b.rank && typeof b.rank === 'object' ? b.rank : null;
+  if (rk) {
+    out.airank = {};
+    bools(rk, out.airank, ['enabled', 'proofPrecheck']);
+    if (rk.staffChannel !== undefined) out.airank.staffChannel = id(rk.staffChannel, 'قناة طلبات الرانك');
+    nums(rk, out.airank, { userDaily: [1, 50], cooldownSeconds: [0, 3600] });
+  }
   for (const k of Object.keys(out)) if (!Object.keys(out[k]).length) delete out[k];
   return out;
 }

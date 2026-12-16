@@ -73,6 +73,13 @@ module.exports = {
     visionModel: null, imageModel: null,
     panelChannelId: null, panelMessageId: null,
   },
+  airank: { // AI rank requests (systems/airank.js): member tells the AI their rank → staff approve/reject/edit. Dashboard page "AI Settings".
+    enabled: true,
+    staffChannel: null, // null = the eFootball review channel (existing verification), else mod-log / logs channel
+    userDaily: 5, cooldownSeconds: 30, // per member
+    proofPrecheck: true, // advisory AI check of an attached proof image (never approves)
+    model: null,
+  },
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)

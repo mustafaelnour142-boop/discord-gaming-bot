@@ -25,4 +25,5 @@ module.exports = {
   dashboard: require('./dashboard'),
   ai: require('./ai'),
   aimod: require('./aimod'),
+  airank: require('./airank'),
 };

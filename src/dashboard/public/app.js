@@ -722,8 +722,18 @@
     const exRows = (d.exceptions || []).map((x) => '<tr><td class="small">' + (x.kind === 'term' ? '🔤 ' + esc(L('كلمة', 'Word', 'Wort')) : '💬 ' + esc(L('رسالة', 'Message', 'Nachricht'))) + '</td><td class="small">' + esc(x.kind === 'term' ? x.value : (x.sample || x.value)) + '</td><td>' + num(x.hits) + '</td><td><button class="btn btn-sm btn-danger" type="button" data-am-ex="' + x.id + '">🗑️</button></td></tr>').join('');
     const exc = card('🧷 ' + L('الاستثناءات (من زر "إنذار خاطئ")', 'Exceptions (from "False alarm")', 'Ausnahmen (aus "Fehlalarm")'), '<p class="small muted">' + esc(L('الرسالة اللي انضغط عليها "إنذار خاطئ" ما تنحسب مرة ثانية، والكلمة الخفيفة اللي تتكرر غلطها 3 مرات يقل وزنها.', 'A message marked "False alarm" is never flagged again; a mild word wrongly flagged 3 times loses weight.', 'Als Fehlalarm markierte Nachrichten werden nie wieder gemeldet.')) + '</p>' + (exRows ? '<div class="table-wrap"><table><tbody>' + exRows + '</tbody></table></div>' : '<div class="empty">—</div>'));
 
+    const rk = d.rank || {}; const rw = (d.rankStats && d.rankStats.week) || {};
+    const rkOpts = '<option value="">' + esc(L('الافتراضي: قناة مراجعة eFootball (التحقق الحالي)', 'Default: eFootball review channel (existing verification)', 'Standard: eFootball-Prüfkanal')) + '</option>' + channelOptions('text', rk.staffChannel);
+    const rankCard = card('🏅 ' + L('طلبات الرانك عبر الذكاء', 'Rank requests via AI', 'Rang-Anfragen über KI'),
+      '<p class="small muted">' + esc(L('العضو يكتب للذكاء في قناة الذكاء إنه يبي يحدد رانكه في لعبة (بدل الأوامر). الذكاء يفهم اللعبة والرانك ويسأل لو شي ناقص، ويطلب صورة لديفيجن eFootball، ويرسل الطلب لقناة الإدارة بأزرار ✅ موافقة / ❌ رفض / ✏️ تعديل الرانك. الذكاء نفسه ما يعطي أي رتبة — الإدارة بس.', 'A member tells the AI in the AI channel that they want to set their rank in a game (instead of commands). The AI extracts game and rank, asks if something is missing, asks for an eFootball division screenshot, and posts the request to the staff channel with ✅ Approve / ❌ Reject / ✏️ Edit rank. The AI never assigns a rank — only staff.', 'Ein Mitglied schreibt der KI im KI-Kanal, dass es seinen Rang setzen möchte. Die KI erkennt Spiel und Rang und sendet die Anfrage mit ✅ / ❌ / ✏️ an das Team. Die KI vergibt nie selbst Ränge.')) + '</p>'
+      + amSw('rank.enabled', rk.enabled !== false, L('تفعيل طلبات الرانك عبر الذكاء', 'Enable rank requests via AI', 'Rang-Anfragen über KI aktivieren'))
+      + aiRow(L('قناة الإدارة لطلبات الرانك', 'Staff channel for rank requests', 'Team-Kanal für Rang-Anfragen'), '<select data-am="rank.staffChannel">' + rkOpts + '</select>', d.rankStaffFallback ? '' : L('⚠️ ما في قناة مراجعة/سجل إدارة — حدد قناة هنا', '⚠️ No review/mod-log channel — pick one here', '⚠️ Kein Prüfkanal'))
+      + aiRow(L('طلبات العضو باليوم', 'Requests per member / day', 'Anfragen pro Mitglied / Tag'), amNum('rank.userDaily', rk.userDaily ?? 5, 1, 50))
+      + aiRow(L('مهلة بين الطلبات (ثانية)', 'Cooldown between requests (seconds)', 'Wartezeit (Sekunden)'), amNum('rank.cooldownSeconds', rk.cooldownSeconds ?? 30, 0, 3600))
+      + amSw('rank.proofPrecheck', rk.proofPrecheck !== false, L('فحص مبدئي لصورة الإثبات', 'Proof image pre-check', 'Vorprüfung des Nachweisbildes'), L('ملاحظة للإدارة فقط — ما يوافق', 'Note for staff only — never approves', 'Nur Hinweis'))
+      + '<p class="small muted">' + esc(L('آخر 7 أيام', 'Last 7 days', 'Letzte 7 Tage')) + ': ⏳ ' + num(rw.pending || 0) + ' ' + esc(L('بانتظار الإدارة', 'pending', 'offen')) + ' • ✅ ' + num(rw.approved || 0) + ' ' + esc(L('مقبول', 'approved', 'genehmigt')) + ' • ❌ ' + num(rw.rejected || 0) + ' ' + esc(L('مرفوض', 'rejected', 'abgelehnt')) + '</p>');
     const save = '<div class="row" style="position:sticky;bottom:12px;z-index:5;justify-content:flex-end;margin-top:18px"><button class="btn btn-primary" type="button" id="amSave">💾 ' + esc(L('حفظ إعدادات الذكاء', 'Save AI settings', 'KI-Einstellungen speichern')) + '</button></div>';
-    return '<div data-no-tr>' + head + '<div class="grid g2" style="margin-top:18px;align-items:start"><div>' + power + assistant + mediaCard + '</div><div>' + moderation + '</div></div>' + tester + cases + exc + save + '</div>';
+    return '<div data-no-tr>' + head + '<div class="grid g2" style="margin-top:18px;align-items:start"><div>' + power + assistant + mediaCard + '</div><div>' + moderation + rankCard + '</div></div>' + tester + cases + exc + save + '</div>';
   };
   function amCollect() {
     const out = {};
@@ -733,7 +743,7 @@
       keys.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
       o[keys.at(-1)] = v;
     });
-    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
+    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'rank.staffChannel', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
     return out;
   }
   root.addEventListener('click', async (e) => {

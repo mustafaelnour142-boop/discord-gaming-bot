@@ -188,7 +188,7 @@ function systemPrompt(grounding, server = '', x = {}) {
   const lang = x.language && x.language !== 'auto' ? LANG_NAMES[x.language] : null;
   const len = (LENGTHS[x.answerLength] || LENGTHS.normal).text;
   return [
-    'You are "Falcons Bot", the smart AI assistant of the TEAM FALCONS Discord server (main game: Fortnite). Friendly, warm and confident, like a helpful gamer friend.',
+    'You are the smart AI assistant of the ' + (x.serverName ? JSON.stringify(String(x.serverName)) + ' ' : '') + 'Discord server (main game: Fortnite). Friendly, warm and confident, like a helpful gamer friend.',
     x.generalKnowledge === false
       ? 'SCOPE: this server, the bot, Fortnite and gaming. For other topics answer in one short line and steer back.'
       : 'SCOPE: you can talk about ANYTHING: this server and its bot, Fortnite and gaming, and general knowledge on every topic - science, history, math and coding, games and esports, football, movies and anime, phones and apps, languages and translation, daily-life questions - and normal friendly conversation.',
@@ -297,7 +297,7 @@ async function converse(model, { question, history = [], previousBotText = null,
   const maxOutputTokens = (LENGTHS[cfg.answerLength] || LENGTHS.normal).tokens;
   const declarations = ctx?.cfg ? aiTools.declarations(cfg, Boolean(ctx.staff)) : TOOL_DECLARATIONS;
   const base = {
-    systemInstruction: { parts: [{ text: systemPrompt(grounding, server, { language: cfg.language, answerLength: cfg.answerLength, generalKnowledge: cfg.generalKnowledge, persona: cfg.persona, tone: cfg.tone, media: (media || []).length, ...prompt }) }] },
+    systemInstruction: { parts: [{ text: systemPrompt(grounding, server, { language: cfg.language, answerLength: cfg.answerLength, generalKnowledge: cfg.generalKnowledge, persona: cfg.persona, tone: cfg.tone, media: (media || []).length, serverName: ctx?.guild?.name || null, ...prompt }) }] },
     tools: declarations.length ? [{ functionDeclarations: declarations }] : undefined,
     generationConfig: { temperature, maxOutputTokens, ...(THINKING_LOW.has(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) },
   };
@@ -523,6 +523,9 @@ async function handleMessage(client, message) {
     const mcfg = settings.get(g).aimedia || {};
     const att = media.pickAttachments(message.attachments, { clipMaxMB: mcfg.clipMaxMB });
     if (att.video) return await media.handleClip(message, att.video);
+    // rank requests in natural language ("أبي أحدد رانكي في فورتنايت") → staff approval flow (systems/airank.js); never assigns ranks itself
+    const rankStatus = await require('./airank').onAiMessage(message, { images: att.images, video: att.video });
+    if (rankStatus) return 'rank:' + rankStatus;
     let question = cleanQuestion(message.content, client.user.id);
     let mediaParts = [];
     if (att.images.length && mcfg.vision !== false) {
