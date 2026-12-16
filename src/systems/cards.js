@@ -166,4 +166,72 @@ function bracketImage(o) {
   return c.toBuffer('image/png');
 }
 
-module.exports = { welcomeCard, bracketImage, fetchImage, lib };
+
+function centerText(ctx, text, x, y, maxW, size, color, weight = 'bold', minSize = 16) {
+  fitText(ctx, text, maxW, size, minSize, weight); dir(ctx, text); ctx.textAlign = 'center'; ctx.fillStyle = color;
+  ctx.fillText(ellipsize(ctx, String(text), maxW), x, y);
+}
+function backdrop(ctx, W, H, accent) {
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b0a1a'); g.addColorStop(0.55, '#1b1240'); g.addColorStop(1, '#2a0f3d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalAlpha = 0.18; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+  for (let i = -H; i < W; i += 46) { ctx.beginPath(); ctx.moveTo(i, H); ctx.lineTo(i + H, 0); ctx.stroke(); }
+  ctx.restore();
+  const glow = ctx.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H * 0.42, W * 0.6); glow.addColorStop(0, hex(accent) + '55'); glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = accent; ctx.lineWidth = 6; roundRect(ctx, 12, 12, W - 24, H - 24, 28); ctx.stroke();
+}
+
+/**
+ * Tournament announcement poster PNG (1200x675). Local rendering, no AI quota.
+ * @param {{ name: string, game?: string, prize?: string, starts?: string, players?: string, serverName?: string, accent?: number|string, iconURL?: string }} o
+ */
+async function tournamentPoster(o) {
+  const { createCanvas } = lib();
+  const W = 1200; const H = 675; const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const accent = hex(o.accent, '#f5b301');
+  backdrop(ctx, W, H, accent);
+  const icon = await fetchImage(o.iconURL);
+  if (icon) { ctx.save(); ctx.beginPath(); ctx.arc(W / 2, 112, 62, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(icon, W / 2 - 62, 50, 124, 124); ctx.restore(); }
+  else { ctx.font = '96px ' + FONT; ctx.textAlign = 'center'; ctx.fillText('🏆', W / 2, 150); }
+  centerText(ctx, 'TOURNAMENT • بطولة', W / 2, 220, W - 160, 30, '#00e5ff', '600');
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 26; centerText(ctx, o.name || 'Tournament', W / 2, 310, W - 140, 78, '#ffffff', 'bold', 30); ctx.restore();
+  if (o.game) centerText(ctx, o.game, W / 2, 365, W - 200, 34, accent, '600');
+  const boxes = [['🎁', o.prize || '—'], ['👥', o.players || '—'], ['🗓️', o.starts || '—']];
+  const bw = 330; const gap = 30; const x0 = (W - (bw * 3 + gap * 2)) / 2;
+  boxes.forEach(([ic, v], i) => {
+    const x = x0 + i * (bw + gap);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'; roundRect(ctx, x, 420, bw, 120, 22); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; roundRect(ctx, x, 420, bw, 120, 22); ctx.stroke();
+    ctx.font = '40px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.direction = 'ltr'; ctx.fillText(ic, x + bw / 2, 470);
+    centerText(ctx, String(v), x + bw / 2, 518, bw - 30, 28, '#ffffff', '600', 14);
+  });
+  centerText(ctx, (o.serverName || '') + ' • سجّل من الأزرار تحت الرسالة', W / 2, 610, W - 160, 26, 'rgba(255,255,255,0.6)', '600');
+  return c.toBuffer('image/png');
+}
+
+/**
+ * Champion card PNG (1200x675) for a finished tournament. Local rendering, no AI quota.
+ * @param {{ name: string, avatarURL?: string, tournament: string, prize?: string, runnerUp?: string, game?: string, serverName?: string, accent?: number|string }} o
+ */
+async function championCard(o) {
+  const { createCanvas } = lib();
+  const W = 1200; const H = 675; const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const gold = '#f5c542';
+  backdrop(ctx, W, H, hex(o.accent, gold));
+  centerText(ctx, '👑 CHAMPION • البطل', W / 2, 92, W - 160, 44, gold, 'bold');
+  const cx = W / 2; const cy = 255; const r = 120;
+  ctx.save(); ctx.shadowColor = gold; ctx.shadowBlur = 40; ctx.beginPath(); ctx.arc(cx, cy, r + 10, 0, Math.PI * 2); ctx.fillStyle = gold; ctx.fill(); ctx.restore();
+  const av = await fetchImage(o.avatarURL);
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  if (av) ctx.drawImage(av, cx - r, cy - r, r * 2, r * 2); else { ctx.fillStyle = '#4c1d95'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.fillStyle = '#fff'; ctx.font = 'bold 110px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(o.name || '?').charAt(0).toUpperCase(), cx, cy); ctx.textBaseline = 'alphabetic'; }
+  ctx.restore();
+  ctx.save(); ctx.shadowColor = gold; ctx.shadowBlur = 22; centerText(ctx, o.name || '—', W / 2, 455, W - 160, 70, '#ffffff', 'bold', 28); ctx.restore();
+  centerText(ctx, '🏆 ' + (o.tournament || '') + (o.game ? ' — ' + o.game : ''), W / 2, 515, W - 160, 34, '#00e5ff', '600');
+  const line = [o.prize ? '🎁 ' + o.prize : null, o.runnerUp ? '🥈 ' + o.runnerUp : null].filter(Boolean).join('     ');
+  if (line) centerText(ctx, line, W / 2, 570, W - 160, 28, 'rgba(255,255,255,0.85)', '600');
+  centerText(ctx, o.serverName || '', W / 2, 628, W - 160, 24, 'rgba(255,255,255,0.5)', '600');
+  return c.toBuffer('image/png');
+}
+
+module.exports = { welcomeCard, bracketImage, tournamentPoster, championCard, fetchImage, lib };

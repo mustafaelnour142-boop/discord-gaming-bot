@@ -18,6 +18,7 @@ module.exports = {
     if (!message.guild) { await require('../systems/socials').onDirectMessage(client, message); return; } // DM auto-reply with social links
     if (message.author.bot || message.system) return;
     if (await automod.check(message)) return; // feature 13
+    require('../systems/aimod').onMessage(message).catch(() => {}); // AI moderation: local prefilter on every message, Gemini only for suspicious ones (never blocks, never throws)
     require('../systems/fnai').handleMessage(client, message).catch(() => {}); // AI Fortnite helper: answers every message in the dedicated AI channel (never blocks XP; never throws)
     const g = message.guild.id;
     members.touchActivity(g, message.author.id, { messages: 1 }); // feature 29/45

@@ -43,6 +43,35 @@ module.exports = {
     feedbackButtons: true,
     tools: {}, // per-tool access override: { toolName: 'everyone' | 'staff' | 'off' } (defaults in systems/ai/tools.js)
     reindexAt: 0, // bumped by the dashboard "re-index" button; the bot rebuilds its index when this is newer than its last build
+    persona: null, // extra persona text from the dashboard (name/style), max 600 chars; the security rules always stay on top
+    tone: 'friendly', // friendly | formal | fun | short
+  },
+  aimod: { // AI moderation (systems/aimod.js): local prefilter → Gemini verdict → log / report to staff / act. Dashboard page "AI Settings".
+    enabled: true,
+    monitorAll: true, channels: [], excludeChannels: [], // monitorAll=false → only "channels"
+    exemptRoles: [], skipStaff: true,
+    reportChannel: null, // null = the mod-log channel (channels.modLogs), else the logs channel
+    thresholds: { log: 0.4, report: 0.6, auto: 0.9 }, // Gemini confidence: below "log" nothing; log-only; report to staff with buttons; act automatically
+    autoAction: true, // act alone when confidence >= thresholds.auto (never ban/kick)
+    autoMinSeverity: 'medium', // low | medium | high: auto actions only for verdicts at least this severe
+    actions: { delete: true, warn: true, notify: true },
+    timeoutMinutes: 10, // the ⏱️ button
+    warnMessage: '⚠️ تنبيه من إدارة {server}: رسالتك في {channel} انحذفت لأنها خالفت قانون السيرفر ({rule}). {reason}\nهذا تحذير رسمي (رقم {warns}) وتكرار المخالفة يعرّضك للتايم آوت. نرجو الالتزام بالاحترام 🙏',
+    extraWords: [], allowWords: [],
+    checkRules: true, // give Gemini the server rules text
+    prefilterAuto: false, // without Gemini: act alone on unambiguous strong insults (default off → staff report only)
+    model: null, // null = light model chain (gemini-3.5-flash-lite → 3.1-flash-lite → flash-lite-latest → 3.6-flash)
+    dailyBudget: 200, userPerHour: 8, channelPerMinute: 8, contextMessages: 4,
+  },
+  aimedia: { // AI media (systems/aimedia.js)
+    vision: true, visionDaily: 10, // image understanding in the AI channel (per member per day)
+    clips: true, clipDaily: 3, clipMaxMB: 10, clipCooldownMinutes: 10, // gameplay clip feedback in the AI channel
+    draw: true, drawDaily: 3, // image generation (needs a Gemini key with image quota)
+    guildDaily: 80, // all media AI calls of the server per day
+    tournamentImages: true, // local poster + champion card (no AI quota)
+    efootballPrecheck: true, // advisory screenshot pre-check for the eFootball review (never approves)
+    visionModel: null, imageModel: null,
+    panelChannelId: null, panelMessageId: null,
   },
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour

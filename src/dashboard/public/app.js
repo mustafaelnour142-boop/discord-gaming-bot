@@ -17,7 +17,7 @@
   const t = (k, v) => I18N.t(k, v);
   const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
-  const PAGE_IDS = ['overview', 'ai', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
+  const PAGE_IDS = ['overview', 'ai', 'aimod', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
   const DEF_PREFS = { theme: 'dark', accent: '#8b5cf6', lang: 'ar', toasts: true, alerts: true, saveGuard: true, defaultPage: 'overview', rememberServer: true, compact: false, reduceMotion: false, hideIds: false, sync: true, sidebarCollapsed: false, navClosed: [], updatedAt: 0 };
   const PREF_KEYS = Object.keys(DEF_PREFS);
   let prefs = { ...DEF_PREFS, ...readJSON('nx.prefs', {}) };
@@ -275,7 +275,7 @@
   // ------------------------------------------------------------------ navigation model (all original pages, regrouped)
   const NAV = [
     ['dashboard', [['overview', 'grid']]],
-    ['ai', [['ai', 'sparkle']]],
+    ['ai', [['ai', 'sparkle'], ['aimod', 'shield']]],
     ['setup', [['general', 'sliders'], ['systems', 'power'], ['channels', 'hash'], ['messages', 'message']]],
     ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy']]],
     ['moderation', [['moderation', 'shield'], ['tickets', 'ticket'], ['logs', 'scroll']]],
@@ -616,6 +616,142 @@
     const f = e.target.files[0]; if (!f) return;
     if (f.size > 150_000) return toast(L('الملف كبير جداً (حد 150KB)', 'File too large (150 KB max)', 'Datei zu groß (max. 150 KB)'), 'bad');
     try { const r = await api(`/api/guilds/${S.gid}/ai/kb/upload`, { method: 'POST', body: { name: f.name, text: await f.text() } }); toast('✅ ' + r.ids.length + ' ' + L('مدخلات أضيفت', 'entries added', 'Einträge hinzugefügt')); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); }
+  });
+
+
+  // ------------------------------------------------------------------ AI Settings page (moderation, media, persona) — /api/guilds/:id/ai/mod
+  const amSw = (path, on, label, help = '') => '<div class="field inline-sw"><div><div class="lbl">' + esc(label) + '</div>' + aiHelp(help) + '</div><label class="switch"><input type="checkbox" data-am="' + path + '"' + (on ? ' checked' : '') + '><span></span></label></div>';
+  const amNum = (path, v, min, max, step = 1) => '<input type="number" inputmode="decimal" data-am="' + path + '" data-num="1" value="' + esc(v ?? '') + '" min="' + min + '" max="' + max + '" step="' + step + '">';
+  const amSel = (path, v, opts) => '<select data-am="' + path + '">' + opts.map(([k, l]) => '<option value="' + esc(k) + '"' + (String(k) === String(v ?? '') ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
+  const amText = (path, v, rows = 3, ph = '', list = false) => '<textarea data-am="' + path + '"' + (list ? ' data-list="1"' : '') + ' rows="' + rows + '" placeholder="' + esc(ph) + '" style="width:100%">' + esc(v ?? '') + '</textarea>';
+  const amMulti = (path, items, sel) => { const set = new Set(sel || []); return '<select multiple data-am="' + path + '" data-multi="1" size="5" style="min-width:220px">' + items.map((x) => '<option value="' + esc(x.id) + '"' + (set.has(x.id) ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select>'; };
+  const amChannels = () => S.dc.channels.filter((c) => CH_KINDS.text.includes(c.type)).map((c) => ({ id: c.id, label: '# ' + c.name }));
+  const amRoles = () => S.dc.roles.filter((r) => r.name !== '@everyone').map((r) => ({ id: r.id, label: '@' + r.name }));
+  const AM_ACTION = { none: ['لا شيء', 'Nothing', 'Nichts'], log: ['تسجيل فقط', 'Logged', 'Protokolliert'], report: ['بلاغ للإدارة', 'Staff report', 'Team-Meldung'], auto: ['تصرف تلقائي', 'Auto action', 'Automatisch'] };
+  const AM_STATUS = { open: ['بانتظار قرار', 'Awaiting staff', 'Wartet'], logged: ['مسجّل', 'Logged', 'Protokolliert'], auto: ['نُفّذ تلقائيًا', 'Auto-actioned', 'Automatisch'], confirmed: ['تأكيد + تحذير', 'Confirmed + warned', 'Bestätigt + verwarnt'], timeout: ['تايم آوت', 'Timed out', 'Timeout'], deleted: ['حُذفت', 'Deleted', 'Gelöscht'], false_alarm: ['إنذار خاطئ', 'False alarm', 'Fehlalarm'], undone: ['تم التراجع', 'Undone', 'Rückgängig'] };
+  const AM_CAT = { insult: ['سب/إهانة', 'Insult', 'Beleidigung'], hate: ['كراهية', 'Hate', 'Hass'], harassment: ['تنمر', 'Harassment', 'Belästigung'], sexual: ['جنسي', 'Sexual', 'Sexuell'], threat: ['تهديد', 'Threat', 'Drohung'], spam: ['سبام/احتيال', 'Spam/scam', 'Spam/Betrug'], other: ['مخالفة', 'Other rule', 'Andere Regel'], none: ['—', '—', '—'] };
+  const amCount = (arr, key, val) => ((arr || []).find((x) => x[key] === val) || {}).n || 0;
+
+  P.aimod = async () => {
+    const d = await api('/api/guilds/' + S.gid + '/ai/mod');
+    S.am = d; const m = d.config || {}; const md = d.media || {}; const as = d.assistant || {}; const st = d.stats || {}; const wk = st.week || {}; const th = m.thresholds || {};
+    const stat = (ico, v, l) => '<div class="card stat"><span class="ico">' + ico + '</span><span class="v">' + v + '</span><span class="l">' + esc(l) + '</span></div>';
+    const keyBadge = d.status.keySet ? '<span class="badge ok">' + esc(L('مفتاح Gemini مضبوط', 'Gemini key set', 'Gemini-Schlüssel gesetzt')) + '</span>' : '<span class="badge bad">' + esc(L('GEMINI_API_KEY غير مضبوط — الرقابة تعمل بالفلتر المحلي فقط', 'GEMINI_API_KEY missing — moderation runs on the local filter only', 'GEMINI_API_KEY fehlt — nur lokaler Filter')) + '</span>';
+    const draw = d.status.media.draw || {};
+    const drawBadge = draw.available === true ? '<span class="badge ok">✅ ' + esc(L('الرسم متاح', 'Drawing available', 'Zeichnen verfügbar')) + ' <span dir="ltr">' + esc(draw.model || '') + '</span></span>'
+      : draw.available === false ? '<span class="badge bad">✕ ' + esc(L('الرسم غير متاح على هذا المفتاح (يحتاج مفتاح مدفوع أو حصة صور)', 'Drawing unavailable on this key (needs a paid key / image quota)', 'Zeichnen auf diesem Schlüssel nicht verfügbar')) + '</span>'
+      : '<span class="badge warn">' + esc(L('حالة الرسم غير مفحوصة بعد', 'Drawing not checked yet', 'Zeichnen noch nicht geprüft')) + '</span>';
+    const mediaToday = (d.status.media.today || []).reduce((n, x) => n + (x.ok || 0), 0);
+    const head = '<div class="grid g4">'
+      + stat('🛡️', m.enabled !== false ? L('تعمل', 'On', 'An') : L('متوقفة', 'Off', 'Aus'), L('الرقابة الذكية', 'AI moderation', 'KI-Moderation'))
+      + stat('🧠', num(st.budget?.used || 0) + ' / ' + num(st.budget?.limit || 0), L('فحوصات Gemini اليوم', 'Gemini checks today', 'Gemini-Prüfungen heute'))
+      + stat('🚨', num(amCount(wk.byAction, 'action', 'report')), L('بلاغات للإدارة (7 أيام)', 'Staff reports (7 days)', 'Team-Meldungen (7 Tage)'))
+      + stat('🤖', num(amCount(wk.byAction, 'action', 'auto')), L('تصرفات تلقائية (7 أيام)', 'Auto actions (7 days)', 'Auto-Aktionen (7 Tage)')) + '</div>'
+      + '<div class="grid g4" style="margin-top:16px">'
+      + stat('❌', num(amCount(wk.byStatus, 'status', 'false_alarm') + amCount(wk.byStatus, 'status', 'undone')), L('إنذارات خاطئة (7 أيام)', 'False alarms (7 days)', 'Fehlalarme (7 Tage)'))
+      + stat('✅', num(amCount(wk.byStatus, 'status', 'confirmed') + amCount(wk.byStatus, 'status', 'timeout') + amCount(wk.byStatus, 'status', 'deleted')), L('بلاغات أكدتها الإدارة', 'Reports confirmed by staff', 'Vom Team bestätigt'))
+      + stat('🔎', num(amCount(wk.bySource, 'source', 'prefilter')), L('قرارات بالفلتر المحلي فقط', 'Local-filter-only decisions', 'Nur lokaler Filter'))
+      + stat('🎨', num(mediaToday), L('استخدام الصور/الكليبات اليوم', 'Media uses today', 'Medien heute')) + '</div>';
+
+    const power = card('🔌 ' + L('التشغيل', 'On / off', 'Ein / Aus'), '<div class="row" style="margin-bottom:10px">' + keyBadge + '</div>'
+      + amSw('assistant.enabled', as.enabled !== false, L('المساعد الذكي (قناة الذكاء)', 'AI assistant (AI channel)', 'KI-Assistent (KI-Kanal)'))
+      + amSw('moderation.enabled', m.enabled !== false, L('الرقابة الذكية في كل القنوات', 'AI moderation in all channels', 'KI-Moderation in allen Kanälen'), L('يراقب السب ومخالفة القوانين. ما يبند ولا يطرد أبدًا.', 'Watches insults and rule breaks. Never bans or kicks.', 'Erkennt Beleidigungen und Regelverstöße. Bannt/kickt nie.'))
+      + amSw('media.vision', md.vision !== false, L('تحليل الصور في قناة الذكاء', 'Image analysis in the AI channel', 'Bildanalyse im KI-Kanal'))
+      + amSw('media.clips', md.clips !== false, L('تحليل كليبات اللعب', 'Gameplay clip analysis', 'Gameplay-Clip-Analyse'))
+      + amSw('media.draw', md.draw !== false, L('الرسم بالذكاء (/draw)', 'AI drawing (/draw)', 'KI-Zeichnen (/draw)'))
+      + amSw('media.tournamentImages', md.tournamentImages !== false, L('صور البطولات وبطاقة البطل', 'Tournament posters & champion card', 'Turnierposter & Siegerkarte'), L('رسم محلي — ما يستهلك حصة الذكاء', 'Rendered locally — no AI quota', 'Lokal gerendert — kein KI-Kontingent'))
+      + amSw('welcomeCard', d.welcomeCard, L('صورة ترحيب لكل عضو جديد', 'Welcome image for each new member', 'Willkommensbild für neue Mitglieder'), L('صورته واسمه ورقمه في السيرفر — رسم محلي', 'Avatar, name, member number — rendered locally', 'Avatar, Name, Mitgliedsnummer — lokal'))
+      + amSw('media.efootballPrecheck', md.efootballPrecheck !== false, L('فحص مبدئي لصور مراجعة eFootball', 'eFootball review screenshot pre-check', 'eFootball-Screenshot-Vorprüfung'), L('ملاحظة للمراجعين فقط — ما يوافق ولا يرفض', 'Note for reviewers only — never approves or rejects', 'Nur Hinweis — genehmigt nie')));
+
+    const chans = '<option value="">— ' + esc(L('بدون', 'none', 'keiner')) + ' —</option>' + channelOptions('text', as.channelId);
+    const modelOpts = (cur, chain) => [['', L('تلقائي', 'Automatic', 'Automatisch') + ' (' + chain[0] + ' + ' + L('بدائل', 'fallbacks', 'Fallbacks') + ')'], ...[...new Set([cur, ...chain].filter(Boolean))].map((x) => [x, x])];
+    const assistant = card('💬 ' + L('المساعد والشخصية', 'Assistant & persona', 'Assistent & Persona'),
+      aiRow(L('قناة الذكاء', 'AI channel', 'KI-Kanal'), '<select data-am="assistant.channelId">' + chans + '</select>', L('يرد على كل رسالة هنا، وفيها تنحلل الصور والكليبات', 'Answers every message here; images and clips are analysed here', 'Antwortet hier auf jede Nachricht'))
+      + aiRow(L('النموذج', 'Model', 'Modell'), amSel('assistant.model', as.model || '', modelOpts(as.model, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'])))
+      + aiRow(L('النبرة', 'Tone', 'Ton'), amSel('assistant.tone', as.tone || 'friendly', [['friendly', L('ودود', 'Friendly', 'Freundlich')], ['formal', L('رسمي', 'Formal', 'Förmlich')], ['fun', L('مرح', 'Fun', 'Locker')], ['short', L('مختصر جدًا', 'Very short', 'Sehr kurz')]]))
+      + '<div class="field"><div><div class="lbl">' + esc(L('الشخصية (اختياري)', 'Persona (optional)', 'Persona (optional)')) + '</div>' + aiHelp(L('مثال: اسمك صقر، تحب فورتنايت وتمدح الفريق. قوانين الأمان تبقى فوق دائمًا.', 'E.g. your name is Falcon, you love Fortnite. Safety rules always stay on top.', 'z. B. Dein Name ist Falke. Sicherheitsregeln gelten immer.')) + amText('assistant.persona', as.persona || '', 3, '', false) + '</div></div>'
+      + aiRow(L('أسئلة العضو باليوم', 'Questions per member / day', 'Fragen pro Mitglied / Tag'), amNum('assistant.userDaily', as.userDaily, 1, 500))
+      + aiRow(L('أسئلة السيرفر باليوم', 'Server questions / day', 'Server-Fragen / Tag'), amNum('assistant.guildDaily', as.guildDaily, 1, 5000)));
+
+    const repOpts = '<option value="">' + esc(L('الافتراضي: قناة سجل الإدارة', 'Default: mod-log channel', 'Standard: Mod-Log-Kanal')) + '</option>' + channelOptions('text', m.reportChannel);
+    const moderation = card('🛡️ ' + L('الرقابة الذكية', 'AI moderation', 'KI-Moderation'),
+      '<p class="small muted">' + esc(L('كل رسالة تمر أولًا على فلتر محلي مجاني (عربي بكل اللهجات، عربيزي، إنجليزي، ألماني). المشبوه فقط يروح لـ Gemini مع آخر الرسائل وقوانين السيرفر. الثقة من 0 إلى 1.', 'Every message first goes through a free local filter (Arabic dialects, Arabizi, English, German). Only suspicious ones go to Gemini with recent messages and the server rules. Confidence 0–1.', 'Jede Nachricht geht zuerst durch einen kostenlosen lokalen Filter. Nur verdächtige gehen an Gemini. Konfidenz 0–1.')) + '</p>'
+      + aiRow(L('حد التسجيل فقط', 'Log-only threshold', 'Nur-Protokoll-Schwelle'), amNum('moderation.thresholds.log', th.log ?? 0.4, 0, 1, 0.05))
+      + aiRow(L('حد البلاغ للإدارة (مع أزرار)', 'Staff-report threshold (with buttons)', 'Team-Meldung-Schwelle'), amNum('moderation.thresholds.report', th.report ?? 0.6, 0, 1, 0.05))
+      + aiRow(L('حد التصرف التلقائي (متأكد)', 'Auto-action threshold (sure)', 'Auto-Aktion-Schwelle'), amNum('moderation.thresholds.auto', th.auto ?? 0.9, 0.7, 1, 0.01))
+      + amSw('moderation.autoAction', m.autoAction !== false, L('يتصرف لحاله لما يكون متأكد', 'Act alone when sure', 'Bei Sicherheit selbst handeln'), L('حذف + تحذير رسمي + رسالة للعضو + بلاغ للإدارة مع زر تراجع. بدون باند أو طرد.', 'Delete + official warning + DM + staff report with Undo. Never ban/kick.', 'Löschen + Verwarnung + DM + Meldung mit Rückgängig.'))
+      + aiRow(L('أقل شدة للتصرف التلقائي', 'Minimum severity for auto action', 'Mindestschwere für Auto-Aktion'), amSel('moderation.autoMinSeverity', m.autoMinSeverity || 'medium', [['low', L('خفيفة', 'Low', 'Niedrig')], ['medium', L('متوسطة', 'Medium', 'Mittel')], ['high', L('عالية فقط', 'High only', 'Nur hoch')]]))
+      + amSw('moderation.actions.delete', m.actions?.delete !== false, L('التلقائي: حذف الرسالة', 'Auto: delete the message', 'Auto: Nachricht löschen'))
+      + amSw('moderation.actions.warn', m.actions?.warn !== false, L('التلقائي: تحذير رسمي', 'Auto: official warning', 'Auto: offizielle Verwarnung'), L('نفس نظام /warn: بعد ' + (d.timeoutAfterWarns || 3) + ' تحذيرات تايم آوت ' + (d.autoTimeoutMinutes || 10) + ' دقيقة', 'Same as /warn: timeout after ' + (d.timeoutAfterWarns || 3) + ' warnings', 'Wie /warn'))
+      + amSw('moderation.actions.notify', m.actions?.notify !== false, L('التلقائي: رسالة تنبيه للعضو', 'Auto: notify the member', 'Auto: Mitglied benachrichtigen'))
+      + '<div class="field"><div><div class="lbl">' + esc(L('نص التنبيه', 'Warning text', 'Warntext')) + '</div>' + aiHelp('{user} {server} {channel} {rule} {reason} {warns}') + amText('moderation.warnMessage', m.warnMessage || '', 4) + '</div></div>'
+      + aiRow(L('مدة زر التايم آوت (دقيقة)', 'Timeout button duration (minutes)', 'Timeout-Dauer (Minuten)'), amNum('moderation.timeoutMinutes', m.timeoutMinutes ?? 10, 1, 10080))
+      + aiRow(L('قناة البلاغات', 'Report channel', 'Meldekanal'), '<select data-am="moderation.reportChannel">' + repOpts + '</select>', d.reportFallback ? '' : L('⚠️ ما في قناة سجل إدارة محددة — حدد قناة هنا', '⚠️ No mod-log channel set — pick one here', '⚠️ Kein Mod-Log-Kanal'))
+      + amSw('moderation.monitorAll', m.monitorAll !== false, L('مراقبة كل القنوات', 'Monitor all channels', 'Alle Kanäle überwachen'), L('لو مقفل: القنوات المختارة تحت فقط', 'If off: only the channels selected below', 'Wenn aus: nur unten gewählte'))
+      + aiRow(L('القنوات المراقبة (لو المراقبة مو للكل)', 'Monitored channels (if not all)', 'Überwachte Kanäle'), amMulti('moderation.channels', amChannels(), m.channels))
+      + aiRow(L('قنوات مستثناة', 'Excluded channels', 'Ausgeschlossene Kanäle'), amMulti('moderation.excludeChannels', amChannels(), m.excludeChannels))
+      + aiRow(L('رتب مستثناة', 'Exempt roles', 'Ausgenommene Rollen'), amMulti('moderation.exemptRoles', amRoles(), m.exemptRoles))
+      + amSw('moderation.skipStaff', m.skipStaff !== false, L('استثناء الإدارة', 'Skip staff', 'Team ausnehmen'))
+      + amSw('moderation.checkRules', m.checkRules !== false, L('يقارن بقوانين السيرفر', 'Check against the server rules', 'Mit Serverregeln abgleichen'))
+      + '<div class="field"><div><div class="lbl">' + esc(L('كلمات إضافية ممنوعة', 'Extra blocked words', 'Zusätzliche Wörter')) + '</div>' + aiHelp(L('كلمة بكل سطر', 'One per line', 'Eine pro Zeile')) + amText('moderation.extraWords', (m.extraWords || []).join('\n'), 3, '', true) + '</div></div>'
+      + '<div class="field"><div><div class="lbl">' + esc(L('كلمات مسموحة (ما تنحسب)', 'Allowed words (never counted)', 'Erlaubte Wörter')) + '</div>' + amText('moderation.allowWords', (m.allowWords || []).join('\n'), 2, '', true) + '</div></div>'
+      + amSw('moderation.prefilterAuto', m.prefilterAuto === true, L('بدون Gemini: تصرف تلقائي على الشتائم الواضحة جدًا', 'Without Gemini: auto-act on unambiguous strong insults', 'Ohne Gemini: Auto bei eindeutigen Beleidigungen'), L('مقفل افتراضيًا — بدونه يكتفي ببلاغ للإدارة', 'Off by default — otherwise it only reports to staff', 'Standard aus'))
+      + aiRow(L('نموذج الرقابة', 'Moderation model', 'Moderationsmodell'), amSel('moderation.model', m.model || '', modelOpts(m.model, d.status.modChain)))
+      + aiRow(L('حد فحوصات Gemini باليوم', 'Gemini checks per day', 'Gemini-Prüfungen / Tag'), amNum('moderation.dailyBudget', m.dailyBudget ?? 200, 0, 5000))
+      + aiRow(L('فحوصات لكل عضو بالساعة', 'Checks per member / hour', 'Prüfungen pro Mitglied / Std'), amNum('moderation.userPerHour', m.userPerHour ?? 8, 1, 100))
+      + aiRow(L('فحوصات لكل قناة بالدقيقة', 'Checks per channel / minute', 'Prüfungen pro Kanal / Min'), amNum('moderation.channelPerMinute', m.channelPerMinute ?? 8, 1, 100))
+      + aiRow(L('رسائل السياق', 'Context messages', 'Kontextnachrichten'), amNum('moderation.contextMessages', m.contextMessages ?? 4, 0, 8)));
+
+    const mediaCard = card('🎨 ' + L('الصور والكليبات والرسم', 'Images, clips & drawing', 'Bilder, Clips & Zeichnen'),
+      '<div class="row" style="margin-bottom:10px">' + drawBadge + ' <button class="btn btn-sm" type="button" id="amDrawCheck">🔌 ' + esc(L('افحص الرسم', 'Check drawing', 'Zeichnen prüfen')) + '</button></div>'
+      + (draw.error ? '<div class="small muted" dir="ltr" style="margin-bottom:8px">' + esc(draw.error) + '</div>' : '')
+      + aiRow(L('صور لكل عضو باليوم', 'Images per member / day', 'Bilder pro Mitglied / Tag'), amNum('media.visionDaily', md.visionDaily ?? 10, 0, 200))
+      + aiRow(L('كليبات لكل عضو باليوم', 'Clips per member / day', 'Clips pro Mitglied / Tag'), amNum('media.clipDaily', md.clipDaily ?? 3, 0, 50))
+      + aiRow(L('أكبر حجم كليب (ميغا)', 'Max clip size (MB)', 'Max. Clipgröße (MB)'), amNum('media.clipMaxMB', md.clipMaxMB ?? 10, 1, 14))
+      + aiRow(L('انتظار بين كليبين (دقيقة)', 'Wait between clips (minutes)', 'Wartezeit zwischen Clips'), amNum('media.clipCooldownMinutes', md.clipCooldownMinutes ?? 10, 0, 1440))
+      + aiRow(L('رسومات لكل عضو باليوم', 'Drawings per member / day', 'Zeichnungen pro Mitglied / Tag'), amNum('media.drawDaily', md.drawDaily ?? 3, 0, 50))
+      + aiRow(L('كل ميزات الصور للسيرفر باليوم', 'All media uses per server / day', 'Alle Medien pro Server / Tag'), amNum('media.guildDaily', md.guildDaily ?? 80, 0, 2000))
+      + aiRow(L('نموذج الصور والكليبات', 'Vision / clip model', 'Bild-/Clip-Modell'), amSel('media.visionModel', md.visionModel || '', modelOpts(md.visionModel, d.status.media.chains.vision)))
+      + aiRow(L('نموذج الرسم', 'Drawing model', 'Zeichenmodell'), amSel('media.imageModel', md.imageModel || '', modelOpts(md.imageModel, d.status.media.chains.image))));
+
+    const tester = card('🧪 ' + L('جرّب جملة (ما ينرسل شي للسيرفر)', 'Test a sentence (nothing is posted)', 'Satz testen (nichts wird gepostet)'),
+      '<div class="row"><input type="text" id="amTestText" maxlength="500" placeholder="' + esc(L('اكتب رسالة للتجربة…', 'Type a message to test…', 'Nachricht zum Testen…')) + '" style="flex:1;min-width:200px"><label class="small"><input type="checkbox" id="amTestAi"> Gemini</label><button class="btn btn-sm btn-primary" type="button" id="amTest">▶️ ' + esc(L('جرّب', 'Test', 'Testen')) + '</button></div><div id="amTestOut" class="small" style="margin-top:10px"></div>');
+
+    const rows = (d.cases || []).map((c) => '<tr><td class="small muted">' + aiWhen(c.created_at) + '</td><td class="small" dir="ltr">' + esc(mask(c.user_id || '')) + '</td><td><span class="badge ' + (c.action === 'auto' ? 'bad' : c.action === 'report' ? 'warn' : '') + '">' + esc(Ln(AM_ACTION[c.action] || [c.action, c.action])) + '</span></td><td class="small">' + esc(Ln(AM_STATUS[c.status] || [c.status, c.status])) + '</td><td class="small">' + esc(Ln(AM_CAT[c.category] || [c.category || '—', c.category || '—'])) + (c.confidence != null ? ' · ' + Math.round(c.confidence * 100) + '%' : '') + (c.source && c.source.startsWith('prefilter') ? ' 🔎' : '') + '</td><td class="small muted">' + esc((c.reason || '').slice(0, 120)) + '</td></tr>').join('');
+    const cases = card('📊 ' + L('آخر قرارات الرقابة', 'Recent moderation decisions', 'Letzte Moderationsentscheidungen'), rows ? '<div class="table-wrap"><table><thead><tr><th>' + esc(L('الوقت', 'Time', 'Zeit')) + '</th><th>' + esc(L('العضو', 'Member', 'Mitglied')) + '</th><th>' + esc(L('القرار', 'Decision', 'Entscheidung')) + '</th><th>' + esc(L('الحالة', 'Status', 'Status')) + '</th><th>' + esc(L('النوع', 'Type', 'Typ')) + '</th><th>' + esc(L('السبب', 'Reason', 'Grund')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div><div class="small muted" style="margin-top:8px">🔎 = ' + esc(L('فلتر محلي فقط (بدون Gemini)', 'local filter only (no Gemini)', 'nur lokaler Filter')) + '</div>' : '<div class="empty">' + esc(L('ما في قرارات بعد 🎉', 'No decisions yet 🎉', 'Noch keine Entscheidungen 🎉')) + '</div>');
+    const exRows = (d.exceptions || []).map((x) => '<tr><td class="small">' + (x.kind === 'term' ? '🔤 ' + esc(L('كلمة', 'Word', 'Wort')) : '💬 ' + esc(L('رسالة', 'Message', 'Nachricht'))) + '</td><td class="small">' + esc(x.kind === 'term' ? x.value : (x.sample || x.value)) + '</td><td>' + num(x.hits) + '</td><td><button class="btn btn-sm btn-danger" type="button" data-am-ex="' + x.id + '">🗑️</button></td></tr>').join('');
+    const exc = card('🧷 ' + L('الاستثناءات (من زر "إنذار خاطئ")', 'Exceptions (from "False alarm")', 'Ausnahmen (aus "Fehlalarm")'), '<p class="small muted">' + esc(L('الرسالة اللي انضغط عليها "إنذار خاطئ" ما تنحسب مرة ثانية، والكلمة الخفيفة اللي تتكرر غلطها 3 مرات يقل وزنها.', 'A message marked "False alarm" is never flagged again; a mild word wrongly flagged 3 times loses weight.', 'Als Fehlalarm markierte Nachrichten werden nie wieder gemeldet.')) + '</p>' + (exRows ? '<div class="table-wrap"><table><tbody>' + exRows + '</tbody></table></div>' : '<div class="empty">—</div>'));
+
+    const save = '<div class="row" style="position:sticky;bottom:12px;z-index:5;justify-content:flex-end;margin-top:18px"><button class="btn btn-primary" type="button" id="amSave">💾 ' + esc(L('حفظ إعدادات الذكاء', 'Save AI settings', 'KI-Einstellungen speichern')) + '</button></div>';
+    return '<div data-no-tr>' + head + '<div class="grid g2" style="margin-top:18px;align-items:start"><div>' + power + assistant + mediaCard + '</div><div>' + moderation + '</div></div>' + tester + cases + exc + save + '</div>';
+  };
+  function amCollect() {
+    const out = {};
+    $$('[data-am]').forEach((el) => {
+      const v = el.type === 'checkbox' ? el.checked : el.dataset.multi ? [...el.selectedOptions].map((o) => o.value) : el.dataset.list ? el.value.split('\n').map((x) => x.trim()).filter(Boolean) : el.dataset.num ? Number(el.value) : el.value;
+      const keys = el.dataset.am.split('.'); let o = out;
+      keys.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
+      o[keys.at(-1)] = v;
+    });
+    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
+    return out;
+  }
+  root.addEventListener('click', async (e) => {
+    if (S.page !== 'aimod' || S.view !== 'guild') return;
+    const tg = e.target.closest('button'); if (!tg) return;
+    const base = '/api/guilds/' + S.gid + '/ai';
+    const busy = async (fn) => { tg.disabled = true; try { await fn(); } catch (err) { toast('❌ ' + err.message, 'bad'); } finally { tg.disabled = false; } };
+    if (tg.id === 'amSave') return busy(async () => { await api(base + '/mod/config', { method: 'PUT', body: amCollect() }); toast('✅ ' + L('تم الحفظ — يطبّق فوراً بدون إعادة تشغيل', 'Saved — applies instantly, no restart', 'Gespeichert – sofort aktiv')); renderPage(true); });
+    if (tg.id === 'amDrawCheck') return busy(async () => { await api(base + '/media/check', { method: 'POST', body: {} }); renderPage(true); });
+    if (tg.dataset.amEx) return busy(async () => { await api(base + '/mod/exceptions/' + tg.dataset.amEx, { method: 'DELETE' }); renderPage(true); });
+    if (tg.id === 'amTest') return busy(async () => {
+      const text = $('#amTestText').value.trim(); if (!text) return; const out = $('#amTestOut'); out.textContent = '…';
+      const r = await api(base + '/mod/test', { method: 'POST', body: { text, ai: $('#amTestAi').checked } });
+      const v = r.verdict;
+      out.innerHTML = '<div>' + esc(L('الفلتر المحلي', 'Local filter', 'Lokaler Filter')) + ': <b>' + r.pre.score + '</b> ' + (r.pre.suspicious ? '<span class="badge warn">' + esc(L('مشبوه', 'suspicious', 'verdächtig')) + '</span>' : '<span class="badge ok">' + esc(L('نظيف', 'clean', 'sauber')) + '</span>') + (r.pre.terms.length ? ' <span class="muted">(' + esc(r.pre.terms.join('، ')) + ')</span>' : '') + '</div>'
+        + (v ? '<div style="margin-top:6px">Gemini (<span dir="ltr">' + esc(v.model) + '</span>): ' + (v.violation ? '<span class="badge bad">' + esc(Ln(AM_CAT[v.category] || [v.category, v.category])) + '</span>' : '<span class="badge ok">' + esc(L('مو مخالفة', 'not a violation', 'kein Verstoß')) + '</span>') + ' · ' + Math.round(v.confidence * 100) + '% · ' + esc(v.severity) + '<br><span class="muted">' + esc(v.reason_ar || '') + '</span></div>' : r.error ? '<div class="muted" dir="ltr">' + esc(r.error) + '</div>' : '')
+        + '<div style="margin-top:6px">' + esc(L('القرار', 'Decision', 'Entscheidung')) + ': <b>' + esc(Ln(AM_ACTION[r.decision.level] || [r.decision.level, r.decision.level])) + '</b></div>';
+    });
   });
 
   P.leveling = async () => {

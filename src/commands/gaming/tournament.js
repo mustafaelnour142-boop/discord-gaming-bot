@@ -57,7 +57,8 @@ module.exports = {
         prize: interaction.options.getString('prize'), channelId: channel.id, createdBy: interaction.user.id, startsAt, rules: interaction.options.getString('rules') });
       const tour = tournaments.get(id);
       const gameRole = s.gameRoles?.[tour.game];
-      const msg = await channel.send({ content: gameRole ? `<@&${gameRole}>` : undefined, ...tourSys.card(g, tour) });
+      const poster = await tourSys.posterFile(interaction.guild, tour); // local image, no AI quota (dashboard toggle)
+      const msg = await channel.send({ content: gameRole ? `<@&${gameRole}>` : undefined, ...tourSys.card(g, tour), files: poster ? [poster] : [] });
       tournaments.update(id, { message_id: msg.id });
       return reply.ok(interaction, 'tournaments.created', { name: tour.name, channel: `<#${channel.id}>`, id }, true);
     }
@@ -98,7 +99,9 @@ module.exports = {
         const e = embeds.success(g, t(g, 'tournaments.crowned', { user: `<@${r.champion}>`, name: tour.name, prize: tour.prize || '—', runner: `<@${r.runnerUp}>` })).setTitle('👑🏆👑');
         const finished = tournaments.get(tour.id);
         const bracket = await tourSys.bracketPayload(interaction.guild, finished, `🏆 ${tour.name}`);
-        await ch?.send({ content: `<@${r.champion}>`, embeds: [e, ...bracket.embeds], files: bracket.files }).catch(() => {});
+        const champCard = await tourSys.championFile(interaction.guild, finished, r.champion, r.runnerUp);
+        if (champCard) e.setImage('attachment://champion.png');
+        await ch?.send({ content: `<@${r.champion}>`, embeds: [e, ...bracket.embeds], files: [...(champCard ? [champCard] : []), ...(bracket.files || [])] }).catch(() => {});
         await tourSys.refresh(interaction.guild, finished);
         return reply.ok(interaction, 'tournaments.finishedOk', {}, true);
       }

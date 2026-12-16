@@ -220,6 +220,8 @@ async function submit(interaction, { division, points, attachment }) {
     const sub = repo.submission(id);
     const msg = await review.send({ embeds: [reviewEmbed(g, sub, interaction.user, { imageName: file?.name })], components: [reviewRow(g, id)], files: file ? [file] : [], allowedMentions: { parse: [] } });
     repo.setSubmissionMessage(id, review.id, msg.id);
+    // advisory AI pre-check of the screenshot for the reviewers (never approves; dashboard toggle aimedia.efootballPrecheck; never blocks)
+    require('./aimedia').efootballPrecheck(msg, { guildId: g, userId: interaction.user.id, url: attachment.url, mime: String(attachment.contentType || 'image/png').split(';')[0], division, points, ingameName: link.ingame_name }).catch(() => {});
   } catch (e) {
     repo.deleteSubmission(id);
     logger.warn('[efootball] review post failed', e.message);

@@ -8,6 +8,7 @@ const modules = [
   { id: 'welcome', path: 'welcome.enabled', emoji: '👋', name: 'رسائل الترحيب', desc: 'رسالة ترحيب للأعضاء الجدد + رتب تلقائية' },
   { id: 'leave', path: 'leave.enabled', emoji: '🚪', name: 'رسائل المغادرة', desc: 'رسالة عند خروج عضو' },
   { id: 'automod', path: 'automod.enabled', emoji: '🛡️', name: 'الفلتر التلقائي', desc: 'سبام، روابط، دعوات، كلمات ممنوعة' },
+  { id: 'aimod', path: 'aimod.enabled', emoji: '🧠', name: 'الرقابة الذكية', desc: 'الذكاء يراقب السب ومخالفة القوانين في كل القنوات: يبلّغ الإدارة، ولو متأكد يحذف ويحذّر (بدون باند أو طرد)' },
   { id: 'logging', path: 'logging.enabled', emoji: '📜', name: 'السجلات', desc: 'تسجيل الرسائل والأعضاء والرقابة والصوت' },
   { id: 'leveling', path: 'leveling.enabled', emoji: '⭐', name: 'المستويات و XP', desc: 'XP على الرسائل والصوت ورتب المستويات', commands: ['rank'] },
   { id: 'economy', path: 'economy.enabled', emoji: '🪙', name: 'الاقتصاد والمتجر', desc: 'العملات، اليومية، المتجر، VIP', commands: ['balance', 'daily', 'pay', 'shop', 'inventory', 'vip'] },

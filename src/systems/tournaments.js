@@ -172,8 +172,34 @@ async function bracketPayload(guild, tour, title) {
   return { embeds: [e] };
 }
 
+/** Locally rendered poster for a new tournament (aimedia.tournamentImages, default on). Resolves null on failure or after maxMs. */
+async function posterFile(guild, tour, maxMs = 2000) {
+  if (settings.get(guild.id).aimedia?.tournamentImages === false) return null;
+  const lang = settings.get(guild.id).language; const game = games.get(tour.game);
+  const work = require('./cards').tournamentPoster({
+    name: tour.name, game: game ? game.name[lang] || game.name.en : tour.game, prize: tour.prize || '—', players: (tournaments.participants(tour.id).length) + '/' + tour.max_players,
+    starts: tour.starts_at ? new Date(tour.starts_at).toLocaleString('ar', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'قريبًا',
+    serverName: guild.name, accent: game?.color, iconURL: guild.iconURL?.({ extension: 'png', size: 256 }) || null,
+  }).then((png) => new AttachmentBuilder(png, { name: 'poster.png' })).catch(() => null);
+  return Promise.race([work, new Promise((r) => setTimeout(() => r(null), maxMs).unref?.())]);
+}
+
+/** Locally rendered champion card for a finished tournament (aimedia.tournamentImages). Resolves null on failure. */
+async function championFile(guild, tour, championId, runnerUpId) {
+  if (settings.get(guild.id).aimedia?.tournamentImages === false) return null;
+  try {
+    const [champ, runner] = await Promise.all([guild.members.fetch(championId).catch(() => null), runnerUpId ? guild.members.fetch(runnerUpId).catch(() => null) : null]);
+    const lang = settings.get(guild.id).language; const game = games.get(tour.game);
+    const png = await require('./cards').championCard({
+      name: champ?.displayName || champ?.user?.username || 'Champion', avatarURL: champ?.user?.displayAvatarURL?.({ extension: 'png', size: 256, forceStatic: true }) || null,
+      tournament: tour.name, prize: tour.prize || null, runnerUp: runner ? runner.displayName || runner.user?.username : null, game: game ? game.name[lang] || game.name.en : null, serverName: guild.name, accent: 0xf5c542,
+    });
+    return new AttachmentBuilder(png, { name: 'champion.png' });
+  } catch (e) { require('../utils/logger').warn('[tournaments] champion card failed', e.message); return null; }
+}
+
 module.exports = {
-  customIdPrefix: 'tour', generateBracket, seedOrder, orderParticipants, bracketText, bracketImage, bracketPayload, card, refresh, start, reportResult, roundName,
+  customIdPrefix: 'tour', posterFile, championFile, generateBracket, seedOrder, orderParticipants, bracketText, bracketImage, bracketPayload, card, refresh, start, reportResult, roundName,
   async handleComponent(interaction, { action, args }) {
     const g = interaction.guildId;
     const tour = tournaments.get(Number(args[0]));

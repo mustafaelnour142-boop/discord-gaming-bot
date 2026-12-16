@@ -24,4 +24,5 @@ module.exports = {
   backup: require('./backup'),
   dashboard: require('./dashboard'),
   ai: require('./ai'),
+  aimod: require('./aimod'),
 };

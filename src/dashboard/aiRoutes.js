@@ -204,6 +204,89 @@ function mountAi(guild, { wrap, HttpError }) {
     res.json(r);
   }));
   guild.delete('/ai/search/cache', (req, res) => { require('../systems/ai/websearch').clearCache(); req.audit('ai.search.cache.clear'); res.json({ ok: true }); });
+
+  // ---- AI Settings page: moderation + media + persona (all live, no restart). Staff-only like every guild route.
+  guild.get('/ai/mod', wrap(async (req, res) => {
+    const g = req.guildId; const s = settings.get(g);
+    const aimod = require('../systems/aimod'); const media = require('../systems/aimedia');
+    res.json({
+      config: s.aimod, media: s.aimedia,
+      assistant: { enabled: s.fnai.enabled, channelId: s.fnai.channelId, model: s.fnai.model, persona: s.fnai.persona, tone: s.fnai.tone, userDaily: s.fnai.userDaily, guildDaily: s.fnai.guildDaily },
+      welcomeCard: s.welcome?.card !== false, reportFallback: s.channels?.modLogs || s.channels?.logs || null, timeoutAfterWarns: s.automod?.timeoutAfterWarns, autoTimeoutMinutes: s.automod?.timeoutMinutes,
+      status: { keySet: gemini.hasKey(), modChain: require('../systems/ai/modclassify').CHAIN, media: media.publicStatus(g) },
+      stats: aimod.stats(g),
+      cases: repo.aimod.cases.recent(g, 40).map((c) => ({ ...c, content: c.content ? guard.redact(c.content).slice(0, 300) : c.content })),
+      exceptions: repo.aimod.exceptions.list(g, 100),
+    });
+  }));
+  guild.put('/ai/mod/config', wrap(async (req, res) => {
+    const g = req.guildId; const s = settings.get(g);
+    let patch; try { patch = sanitizeModConfig(req.body || {}, s); } catch (e) { throw bad(e.message); }
+    const keys = [];
+    for (const [root, obj] of Object.entries(patch)) for (const [k, v] of Object.entries(obj)) { settings.set(g, root + '.' + k, v); keys.push(root + '.' + k); }
+    req.audit('ai.settings', keys.join(', ').slice(0, 300));
+    res.json({ ok: true, saved: keys.length });
+  }));
+  guild.delete('/ai/mod/exceptions/:id', (req, res) => { const n = repo.aimod.exceptions.remove(req.guildId, Number(req.params.id)); req.audit('ai.mod.exception.delete', '#' + req.params.id); res.json({ ok: true, removed: n }); });
+  guild.post('/ai/mod/test', wrap(async (req, res) => {
+    const text = String(req.body?.text || '').slice(0, 500); if (!text.trim()) throw bad('اكتب جملة للتجربة');
+    const guildObj = botClient()?.guilds?.cache?.get(req.guildId) || { id: req.guildId, channels: { cache: new Map() } };
+    res.json(await require('../systems/aimod').testText(guildObj, text, { useAi: Boolean(req.body?.ai) }));
+  }));
+  guild.post('/ai/media/check', wrap(async (req, res) => { req.audit('ai.media.check'); res.json({ draw: await require('../systems/aimedia').probeDraw() }); }));
 }
 
-module.exports = { mountAi, sanitizeConfig };
+const ID = /^\d{17,20}$/;
+/** Pure: validated patch for the AI Settings page → { aimod: {...}, aimedia: {...}, fnai: {...}, welcome: {...} }. Throws Error(Arabic message). */
+function sanitizeModConfig(b, s) {
+  const out = { aimod: {}, aimedia: {}, fnai: {}, welcome: {} };
+  const ids = (v, what) => { const a = Array.isArray(v) ? v : []; if (a.length > 200) throw new Error('قائمة ' + what + ' طويلة'); const r = [...new Set(a.map(String).filter(Boolean))]; if (r.some((x) => !ID.test(x))) throw new Error(what + ': معرّف غير صالح'); return r; };
+  const id = (v, what) => { if (v === null || v === '' || v === undefined) return null; if (!ID.test(String(v))) throw new Error(what + ': معرّف غير صالح'); return String(v); };
+  const model = (v) => { const m = v ? String(v).trim() : null; if (m && !/^[a-z0-9.\-]{3,60}$/i.test(m)) throw new Error('اسم نموذج غير صالح'); return m || null; };
+  const words = (v) => { const a = Array.isArray(v) ? v : String(v || '').split(/\r?\n|,|،/); const r = [...new Set(a.map((x) => String(x).trim()).filter(Boolean))]; if (r.length > 300) throw new Error('الكلمات أكثر من 300'); if (r.some((x) => x.length > 60)) throw new Error('كلمة أطول من 60 حرف'); return r; };
+  const bools = (src, dst, list) => { for (const k of list) if (src[k] !== undefined) dst[k] = Boolean(src[k]); };
+  const nums = (src, dst, spec) => { for (const [k, [lo, hi]] of Object.entries(spec)) if (src[k] !== undefined) { const n = Number(src[k]); if (!Number.isFinite(n)) throw new Error('رقم غير صالح: ' + k); dst[k] = Math.round(Math.min(hi, Math.max(lo, n))); } };
+  const m = b.moderation && typeof b.moderation === 'object' ? b.moderation : null;
+  if (m) {
+    const o = out.aimod;
+    bools(m, o, ['enabled', 'monitorAll', 'skipStaff', 'autoAction', 'checkRules', 'prefilterAuto']);
+    if (m.channels !== undefined) o.channels = ids(m.channels, 'القنوات');
+    if (m.excludeChannels !== undefined) o.excludeChannels = ids(m.excludeChannels, 'القنوات المستثناة');
+    if (m.exemptRoles !== undefined) o.exemptRoles = ids(m.exemptRoles, 'الرتب المستثناة');
+    if (m.reportChannel !== undefined) o.reportChannel = id(m.reportChannel, 'قناة البلاغات');
+    if (m.thresholds && typeof m.thresholds === 'object') {
+      const cur = { log: 0.4, report: 0.6, auto: 0.9, ...(s.aimod?.thresholds || {}) };
+      const th = {};
+      for (const k of ['log', 'report', 'auto']) { const v = m.thresholds[k] !== undefined ? Number(m.thresholds[k]) : cur[k]; if (!Number.isFinite(v) || v < 0 || v > 1) throw new Error('الحدود لازم تكون بين 0 و 1'); th[k] = Math.round(v * 100) / 100; }
+      if (!(th.log <= th.report && th.report <= th.auto)) throw new Error('الترتيب لازم يكون: تسجيل ≤ بلاغ للإدارة ≤ تصرف تلقائي');
+      if (th.auto < 0.7) throw new Error('حد التصرف التلقائي لازم يكون 0.70 أو أكثر (أمان)');
+      o.thresholds = th;
+    }
+    if (m.autoMinSeverity !== undefined) { if (!['low', 'medium', 'high'].includes(m.autoMinSeverity)) throw new Error('شدة غير صالحة'); o.autoMinSeverity = m.autoMinSeverity; }
+    if (m.actions && typeof m.actions === 'object') { o.actions = { ...(s.aimod?.actions || {}) }; bools(m.actions, o.actions, ['delete', 'warn', 'notify']); }
+    nums(m, o, { timeoutMinutes: [1, 10080], dailyBudget: [0, 5000], userPerHour: [1, 100], channelPerMinute: [1, 100], contextMessages: [0, 8] });
+    if (m.warnMessage !== undefined) { const w = String(m.warnMessage || '').trim(); if (w.length < 10 || w.length > 1500) throw new Error('رسالة التحذير لازم تكون بين 10 و 1500 حرف'); o.warnMessage = w; }
+    if (m.extraWords !== undefined) o.extraWords = words(m.extraWords);
+    if (m.allowWords !== undefined) o.allowWords = words(m.allowWords);
+    if (m.model !== undefined) o.model = model(m.model);
+  }
+  const md = b.media && typeof b.media === 'object' ? b.media : null;
+  if (md) {
+    bools(md, out.aimedia, ['vision', 'clips', 'draw', 'tournamentImages', 'efootballPrecheck']);
+    nums(md, out.aimedia, { visionDaily: [0, 200], clipDaily: [0, 50], clipMaxMB: [1, 14], clipCooldownMinutes: [0, 1440], drawDaily: [0, 50], guildDaily: [0, 2000] });
+    if (md.visionModel !== undefined) out.aimedia.visionModel = model(md.visionModel);
+    if (md.imageModel !== undefined) out.aimedia.imageModel = model(md.imageModel);
+  }
+  const a = b.assistant && typeof b.assistant === 'object' ? b.assistant : null;
+  if (a) {
+    const base = sanitizeConfig({ enabled: a.enabled, channelId: a.channelId, model: a.model, userDaily: a.userDaily, guildDaily: a.guildDaily }, s.fnai || {});
+    Object.assign(out.fnai, base);
+    if (a.persona !== undefined) { const p = a.persona ? String(a.persona).trim() : null; if (p && p.length > 600) throw new Error('الشخصية أطول من 600 حرف'); out.fnai.persona = p || null; }
+    if (a.tone !== undefined) { if (!['friendly', 'formal', 'fun', 'short'].includes(a.tone)) throw new Error('نبرة غير صالحة'); out.fnai.tone = a.tone; }
+  }
+  if (b.welcomeCard !== undefined) out.welcome.card = Boolean(b.welcomeCard);
+  for (const k of Object.keys(out)) if (!Object.keys(out[k]).length) delete out[k];
+  return out;
+}
+
+module.exports = { mountAi, sanitizeConfig, sanitizeModConfig };
