@@ -7,6 +7,7 @@ module.exports = {
   name: Events.GuildMemberAdd,
   async execute(client, member) {
     await welcome.onJoin(member);
+    require('../systems/fnstats').onMemberChange(member.guild);
     const g = member.guild.id;
     const age = Math.floor((Date.now() - member.user.createdTimestamp) / 864e5);
     await logging.send(member.guild, 'members', logging.make(member.guild, 'success', t(g, 'logs.memberJoin'))

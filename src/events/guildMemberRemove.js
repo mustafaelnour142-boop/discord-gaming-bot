@@ -6,6 +6,7 @@ const { t } = require('../utils/i18n');
 module.exports = {
   name: Events.GuildMemberRemove,
   async execute(client, member) {
+    require('../systems/fnstats').onMemberChange(member.guild);
     if (member.partial) return;
     await welcome.onLeave(member);
     await require('../systems/efootball').onMemberLeave(member).catch(() => {});
