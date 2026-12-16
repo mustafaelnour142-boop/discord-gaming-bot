@@ -437,7 +437,7 @@ async function renderBoard(g, mode, guildName, players = new Map(), opts = {}) {
     ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.font = F(28); ctx.fillStyle = '#fff';
     ctx.fillText((/reload/.test(s.mode) ? '♻️ ' : '🪂 ') + modeLabel(s.mode), 62, y + 33);
     ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(20, 'normal'); ctx.fillStyle = '#c9d8ff';
-    ctx.fillText(s.rows.length ? s.rows.length + ' لاعب' : '', W - 62, y + 32);
+    ctx.fillText(s.rows.length ? s.rows.length + ' لاعب' : '', W - 560, y + 32);
     y += headH;
     if (!s.rows.length) {
       ctx.fillStyle = 'rgba(6, 14, 45, 0.35)'; ctx.beginPath(); ctx.roundRect(40, y, W - 80, emptyH - 10, 14); ctx.fill();
@@ -509,8 +509,8 @@ async function drawAllMembers(ctx, y, W, members, players, page, F, loadImage) {
   ctx.fillStyle = 'rgba(241, 196, 15, 0.18)'; ctx.beginPath(); ctx.roundRect(40, y, W - 80, headH - 10, 14); ctx.fill();
   ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(28); ctx.fillStyle = '#fff';
   ctx.fillText('👥 كل الأعضاء (' + list.length + ')', W - 62, y + 33);
-  ctx.font = F(20, 'normal'); ctx.fillStyle = '#c9d8ff'; ctx.direction = 'ltr'; ctx.textAlign = 'left';
-  ctx.fillText('صفحة ' + (pg + 1) + ' / ' + pages + '   •   قيّموا: ' + list.filter((x) => x.rated).length + '   •   لم يرسلوا: ' + list.filter((x) => !x.rated).length, 62, y + 32);
+  ctx.font = F(20, 'normal'); ctx.fillStyle = '#c9d8ff'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  ctx.fillText('صفحة ' + (pg + 1) + ' / ' + pages + '   •   قيّموا: ' + list.filter((x) => x.rated).length + '   •   لم يرسلوا: ' + list.filter((x) => !x.rated).length, 560, y + 32);
   y += headH;
   const cellH = 50; const gapX = 16; const colW = (W - 80 - gapX) / ALL_COLS;
   const rows = Math.max(1, Math.ceil(slice.length / ALL_COLS));
