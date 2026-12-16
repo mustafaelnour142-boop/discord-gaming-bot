@@ -79,7 +79,7 @@ test('Reload and Battle Royale entries are ranked on separate leaderboards', asy
   assert.equal(r.status, 'counted'); assert.equal(r.position, 1); assert.equal(r.total, 1);
   assert.equal(repo.fnstats.entries.board(G, 'zero_build').length, 1);
   assert.equal(repo.fnstats.entries.board(G, 'reload_zero_build').length, 1);
-  const payload = fn.panelPayload(G, null, 'UCHIHA CLAN');
+  const payload = await fn.panelPayload(G, null, 'UCHIHA CLAN');
   const sel = payload.components.flatMap((row) => row.components).find((c) => (c.data.custom_id || c.data.customId) === 'fnstats:mode');
   const labels = sel.options.map((o) => o.data.label);
   for (const l of ['Battle Royale Build', 'Battle Royale Zero Build', 'Reload Build', 'Reload Zero Build']) assert.ok(labels.some((x) => x.startsWith(l)), l + ' in ' + labels.join('|'));

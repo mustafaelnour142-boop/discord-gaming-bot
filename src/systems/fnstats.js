@@ -389,29 +389,83 @@ async function renderCard(e, { position, total, strengths, weaknesses, pending, 
   return c.toBuffer('image/png');
 }
 
-async function renderBoard(g, mode, guildName, nameOf = () => null) {
-  const { createCanvas } = require('@napi-rs/canvas');
+const MAIN_MODES = ['build', 'zero_build', 'reload_build', 'reload_zero_build'];
+/** Sections for the panel image: one mode, or the 4 main modes + any other mode that has players. */
+function panelSections(g, mode = null) {
+  if (mode) return [mode];
+  const present = repo().modes(g).map((m) => m.mode);
+  return [...MAIN_MODES, ...present.filter((m) => !MAIN_MODES.includes(m) && MODES[m] && m !== 'unknown')];
+}
+
+const TIER_HEX = { legend: '#f1c40f', pro: '#e67e22', advanced: '#3498db', good: '#2ecc71', average: '#bdc3c7', rookie: '#95a5a6' };
+/**
+ * Leaderboard IMAGE (local canvas, no AI), same blue style as the reply card.
+ * players: Map userId → { displayName, avatarURL } (optional). Real data only.
+ */
+async function renderBoard(g, mode, guildName, players = new Map()) {
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
   require('./cards');
-  const board = repo().board(g, mode).slice(0, 10);
-  const W = 1000; const rowH = 68; const H = 170 + Math.max(1, board.length) * rowH + 30;
+  const sections = panelSections(g, mode).map((m) => ({ mode: m, rows: repo().board(g, m).slice(0, 10) }));
+  const W = 1100; const rowH = 74; const headH = 56; const emptyH = 58; const top = 150;
+  const H = top + sections.reduce((h, s) => h + headH + (s.rows.length ? s.rows.length * rowH : emptyH) + 18, 0) + 70;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  const bg = ctx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0d1b4c'); bg.addColorStop(1, '#1d3f9e');
+  const bg = ctx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0d1b4c'); bg.addColorStop(0.6, '#15307e'); bg.addColorStop(1, '#1d3f9e');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 8; ctx.strokeRect(10, 10, W - 20, H - 20);
   const F = (size, w = 'bold') => w + ' ' + size + 'px Cairo, sans-serif';
-  ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(40); ctx.fillStyle = '#fff'; ctx.fillText('🏆 ترتيب إحصائيات فورتنايت', W - 40, 75);
-  ctx.font = F(22, 'normal'); ctx.fillStyle = '#9fc1ff'; ctx.fillText((guildName ? guildName + ' • ' : '') + 'الوضع: ' + (mode ? modeLabel(mode) : 'كل الأوضاع'), W - 40, 115);
-  if (!board.length) { ctx.font = F(26); ctx.fillStyle = '#fff'; ctx.fillText('ما في إحصائيات معتمدة للحين', W - 40, 190); }
-  board.forEach((e, i) => {
-    const y = 145 + i * rowH;
-    ctx.fillStyle = i < 3 ? 'rgba(241,196,15,0.16)' : 'rgba(6, 14, 45, 0.5)'; ctx.beginPath(); ctx.roundRect(40, y, W - 80, rowH - 10, 14); ctx.fill();
-    ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(28); ctx.fillStyle = '#fff';
-    ctx.fillText((i < 3 ? ['🥇', '🥈', '🥉'][i] : '#' + (i + 1)) + '  ' + clean(nameOf(e.user_id) || e.epic_name || 'عضو').slice(0, 22), W - 60, y + 36);
-    ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.font = F(20, 'normal'); ctx.fillStyle = '#c9d8ff';
-    ctx.fillText(fmt(e.wins) + ' wins • ' + pct(e.win_rate) + ' • ' + fmt(e.matches) + ' matches • avg ' + (e.avg_elims != null ? Number(e.avg_elims).toFixed(1) : '—'), 60, y + 35);
-    if (!mode) { ctx.textAlign = 'right'; ctx.font = F(15, 'normal'); ctx.fillStyle = '#8fb0ff'; ctx.fillText(modeLabel(e.mode), 690, y + 16); }
-    ctx.textAlign = 'right'; ctx.font = F(28); ctx.fillStyle = '#ffd166'; ctx.fillText((Math.round(e.score * 10) / 10) + '/100', 690, y + 37);
-  });
+  ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(44); ctx.fillStyle = '#fff'; ctx.fillText('🏆 أفضل لاعبين فورتنايت', W - 44, 80);
+  ctx.font = F(22, 'normal'); ctx.fillStyle = '#9fc1ff';
+  const totalPlayers = new Set(repo().board(g).map((e) => e.user_id)).size;
+  ctx.fillText((guildName ? guildName + ' • ' : '') + (mode ? 'الوضع: ' + modeLabel(mode) : 'كل الأوضاع') + ' • لاعبين في الترتيب: ' + totalPlayers, W - 44, 120);
+
+  let y = top;
+  for (const s of sections) {
+    // section header
+    ctx.fillStyle = /reload/.test(s.mode) ? 'rgba(46, 204, 113, 0.22)' : 'rgba(52, 152, 219, 0.25)';
+    ctx.beginPath(); ctx.roundRect(40, y, W - 80, headH - 10, 14); ctx.fill();
+    ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.font = F(28); ctx.fillStyle = '#fff';
+    ctx.fillText((/reload/.test(s.mode) ? '♻️ ' : '🪂 ') + modeLabel(s.mode), 62, y + 33);
+    ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(20, 'normal'); ctx.fillStyle = '#c9d8ff';
+    ctx.fillText(s.rows.length ? s.rows.length + ' لاعب' : '', W - 62, y + 32);
+    y += headH;
+    if (!s.rows.length) {
+      ctx.fillStyle = 'rgba(6, 14, 45, 0.35)'; ctx.beginPath(); ctx.roundRect(40, y, W - 80, emptyH - 10, 14); ctx.fill();
+      ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = F(22, 'normal'); ctx.fillStyle = '#9fb3e6'; ctx.fillText('لا يوجد لاعبين بعد', W / 2, y + 32);
+      y += emptyH + 18;
+      continue;
+    }
+    for (let i = 0; i < s.rows.length; i++) {
+      const e = s.rows[i];
+      const p = players.get(e.user_id) || {};
+      ctx.fillStyle = i < 3 ? 'rgba(241,196,15,0.16)' : 'rgba(6, 14, 45, 0.5)'; ctx.beginPath(); ctx.roundRect(40, y, W - 80, rowH - 10, 14); ctx.fill();
+      // rank / medal
+      ctx.direction = 'ltr'; ctx.textAlign = 'center'; ctx.font = F(i < 3 ? 36 : 28); ctx.fillStyle = '#fff';
+      ctx.fillText(i < 3 ? ['🥇', '🥈', '🥉'][i] : '#' + (i + 1), 90, y + 43);
+      // avatar
+      const ax = 150; const ay = y + 32; const ar = 24;
+      let drew = false;
+      if (p.avatarURL) { try { const img = await loadImage(p.avatarURL); ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(img, ax - ar, ay - ar, ar * 2, ar * 2); ctx.restore(); drew = true; } catch { drew = false; } }
+      if (!drew) { ctx.fillStyle = '#2c4aa8'; ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.fill(); }
+      // names
+      const display = clean(p.displayName || '').slice(0, 22);
+      const epic = clean(e.epic_name || '').slice(0, 22);
+      ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = F(26);
+      ctx.fillText(display || epic || 'لاعب', 190, y + 30);
+      ctx.font = F(17, 'normal'); ctx.fillStyle = '#9fc1ff';
+      ctx.fillText((epic && epic !== display ? 'Epic: ' + epic + '  •  ' : '') + fmt(e.wins) + ' wins  •  ' + pct(e.win_rate) + '  •  avg ' + (e.avg_elims != null ? Number(e.avg_elims).toFixed(1) : '—') + '  •  ' + fmt(e.matches) + ' matches', 190, y + 55);
+      // score + tier
+      const tier = tierOf(Number(e.score) || 0);
+      ctx.textAlign = 'right'; ctx.font = F(32); ctx.fillStyle = '#ffd166';
+      ctx.fillText((Math.round(Number(e.score) * 10) / 10).toFixed(1), W - 150, y + 36);
+      ctx.font = F(16, 'normal'); ctx.fillStyle = '#c9d8ff'; ctx.fillText('/ 100', W - 150, y + 56);
+      ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(22); ctx.fillStyle = TIER_HEX[tier.key] || '#fff';
+      ctx.fillText(tier.ar, W - 62, y + 42);
+      y += rowH;
+    }
+    y += 18;
+  }
+  ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = F(18, 'normal'); ctx.fillStyle = '#9fc1ff';
+  ctx.fillText('أرسل صورة CAREER حقك في 🤖・اسأل-البوت عشان تنقيّم • التقييم من 100 بمعادلة ثابتة • يتحدث تلقائياً', W / 2, H - 32);
   return c.toBuffer('image/png');
 }
 
@@ -694,16 +748,46 @@ function boardComponents(g, mode = null) {
   ));
   return rows;
 }
-function panelPayload(g, mode = null, guildName = '') {
-  return { embeds: [boardEmbed(g, mode, guildName)], components: boardComponents(g, mode), allowedMentions: { parse: [] } };
+/** Discord display names + avatars for the board (best effort; falls back to the Epic name). */
+async function playersFor(guild) {
+  const map = new Map();
+  if (!guild?.members) return map;
+  const ids = [...new Set(repo().board(guild.id).map((e) => e.user_id))];
+  for (const id of ids.slice(0, 60)) {
+    const m = guild.members.cache?.get(id) || await guild.members.fetch(id).catch(() => null);
+    if (m) map.set(id, { displayName: m.displayName || m.user?.globalName || m.user?.username, avatarURL: m.displayAvatarURL?.({ extension: 'png', size: 64 }) || null });
+  }
+  return map;
 }
-async function refreshPanel(guild, mode = null) {
+function panelInstruction(g) {
+  const ai = settings.get(g).fnai?.channelId;
+  return '📸 أرسل صورة **CAREER** حقتك من فورتنايت في ' + (ai ? '<#' + ai + '>' : '🤖・اسأل-البوت') + ' عشان الذكاء يقيّمها وتدخل الترتيب. الوضع (Battle Royale / Reload) ينقرأ من الصورة.';
+}
+/** Panel message: leaderboard IMAGE + instruction + buttons (mode filter, 🏅 ترتيبي, 🔄 تحديث). */
+async function panelPayload(g, mode = null, guildName = '', guild = null) {
+  const base = { content: panelInstruction(g), embeds: [], components: boardComponents(g, mode), allowedMentions: { parse: [] } };
+  try {
+    const png = await renderBoard(g, mode, guildName, await playersFor(guild));
+    return { ...base, files: [new AttachmentBuilder(png, { name: 'top-fortnite-players.png' })], attachments: [] };
+  } catch (e) {
+    logger.warn('[fnstats] board image: ' + e.message);
+    return { ...base, embeds: [boardEmbed(g, mode, guildName)] }; // fallback: text embed
+  }
+}
+let panelChain = Promise.resolve();
+/** Edit the pinned panel in place (never reposts). Serialized so concurrent updates don't race. */
+function refreshPanel(guild, mode = null) {
+  const job = panelChain.then(() => refreshPanelNow(guild, mode));
+  panelChain = job.catch(() => {});
+  return job;
+}
+async function refreshPanelNow(guild, mode = null) {
   const c = cfgOf(guild.id);
   if (!c.panelChannelId || !c.panelMessageId) return false;
   const ch = guild.channels.cache.get(c.panelChannelId) || await guild.channels.fetch(c.panelChannelId).catch(() => null);
   const msg = ch && await ch.messages.fetch(c.panelMessageId).catch(() => null);
   if (!msg) return false;
-  await msg.edit(panelPayload(guild.id, mode, guild.name));
+  await msg.edit(await panelPayload(guild.id, mode, guild.name, guild));
   return true;
 }
 
@@ -715,7 +799,7 @@ async function handleComponent(interaction) {
   if (action === 'mode' || action === 'refresh') {
     const mode = action === 'mode' ? interaction.values?.[0] : arg;
     const m = mode && mode !== 'all' && MODES[mode] ? mode : null;
-    return interaction.update(panelPayload(g, m, interaction.guild?.name)).catch(() => {});
+    return interaction.update(await panelPayload(g, m, interaction.guild?.name, interaction.guild)).catch(() => {});
   }
   if (action === 'me') {
     const m = arg && arg !== 'all' && MODES[arg] ? arg : null;
@@ -784,6 +868,7 @@ function removeEntry(g, id, by) {
   if (!e || !['counted', 'pending'].includes(e.status)) return false;
   repo().update(g, id, { status: 'removed', active: 0 });
   audit(g, by || null, 'fnstats_removed', { id, user: e.user_id, via: 'dashboard' });
+  try { const guild = require('../index').getClient?.()?.guilds?.cache?.get(g); if (guild) refreshPanel(guild).catch(() => {}); } catch { /* bot not running in this process */ }
   return true;
 }
 
@@ -799,6 +884,7 @@ async function tick(client) {
       const ch = chId && (guild.channels.cache.get(chId) || await guild.channels.fetch(chId).catch(() => null));
       settings.set(guild.id, 'fnstats.lastWeekly', w.key);
       if (!ch?.isTextBased?.() || !repo().board(guild.id).length) continue;
+      if (c.panelMessageId && chId === c.panelChannelId) { await refreshPanel(guild); audit(guild.id, null, 'fnstats_weekly_refresh', { channel: chId, week: w.key }); continue; } // never repost in the panel channel
       const emb = boardEmbed(guild.id, null, guild.name).setTitle('🏆 أفضل 10 إحصائيات فورتنايت هذا الأسبوع — ' + guild.name);
       await ch.send({ embeds: [emb], allowedMentions: { parse: [] } });
       audit(guild.id, null, 'fnstats_weekly_post', { channel: chId, week: w.key });
@@ -813,6 +899,6 @@ function _reset() { downUntil.clear(); }
 
 module.exports = {
   customIdPrefix: 'fnstats', MODES, modeLabel, norm, num, normMode, wantsRating, parseExtraction, extractFromBuffer, validate, computeScore, tierOf, strengthsWeaknesses,
-  sha256, dhash, hamming, sameStats, isStatsChannel, processImage, onAiMessage, onMessage, placeOnBoard, positionOf, renderCard, renderBoard, resultEmbed, boardEmbed, boardComponents, panelPayload, refreshPanel,
+  sha256, dhash, hamming, sameStats, isStatsChannel, processImage, onAiMessage, onMessage, placeOnBoard, positionOf, renderCard, renderBoard, panelSections, playersFor, panelInstruction, resultEmbed, boardEmbed, boardComponents, panelPayload, refreshPanel,
   handleComponent, removeEntry, modePickRows, staffComponents, benchmarksFor, modeOf, BENCH_BR, BENCH_RELOAD, PICK_MODES, tick, stats, staffChannelId, FLAG_AR, PROMPT, _reset,
 };

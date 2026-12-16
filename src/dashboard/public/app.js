@@ -749,6 +749,7 @@
       + amSw('fnstats.inAiChannel', fc.inAiChannel !== false, L('استقبال الصور في قناة الذكاء', 'Accept screenshots in the AI channel', 'Screenshots im KI-Kanal annehmen'))
       + aiRow(L('قنوات إحصائيات إضافية (اختياري)', 'Extra stats channels (optional)', 'Zusätzliche Statistik-Kanäle'), amMulti('fnstats.channels', amChannels(), fc.channels))
       + aiRow(L('قناة مراجعة الإدارة', 'Staff review channel', 'Prüfkanal des Teams'), '<select data-am="fnstats.staffChannel">' + fchOpts + '</select>')
+      + aiRow(L('قناة لوحة الترتيب (الصورة المثبتة)', 'Leaderboard channel (pinned image)', 'Ranglisten-Kanal (angepinntes Bild)'), '<select data-am="fnstats.panelChannelId"><option value="">' + esc(L('بدون لوحة', 'No panel', 'Keine Rangliste')) + '</option>' + channelOptions('text', fc.panelChannelId) + '</select>', fc.panelMessageId ? L('اللوحة منشورة وتتحدث تلقائيا', 'Panel posted, updates automatically', 'Rangliste gepostet') : '')
       + aiRow(L('أقل عدد ماتشات للدخول في الترتيب', 'Minimum matches to be ranked', 'Mindestanzahl Matches'), amNum('fnstats.minMatches', fc.minMatches ?? 20, 0, 1000))
       + amSw('fnstats.requireReview', Boolean(fc.requireReview), L('كل الصور تحتاج موافقة الإدارة', 'Every submission needs staff approval', 'Jede Einreichung braucht Freigabe'))
       + amSw('fnstats.checkEpicName', fc.checkEpicName !== false, L('مقارنة الاسم بالحساب المربوط', 'Compare name with linked account', 'Namen mit verknüpftem Konto vergleichen'))
@@ -772,7 +773,7 @@
       keys.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
       o[keys.at(-1)] = v;
     });
-    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'rank.staffChannel', 'fnstats.staffChannel', 'fnstats.weeklyChannel', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
+    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'rank.staffChannel', 'fnstats.staffChannel', 'fnstats.weeklyChannel', 'fnstats.panelChannelId', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
     return out;
   }
   root.addEventListener('click', async (e) => {

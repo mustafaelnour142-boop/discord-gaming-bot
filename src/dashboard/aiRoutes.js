@@ -304,7 +304,7 @@ function sanitizeModConfig(b, s) {
     out.fnstats = {};
     bools(fs_, out.fnstats, ['enabled', 'inAiChannel', 'requireReview', 'checkEpicName', 'weekly']);
     if (fs_.channels !== undefined) out.fnstats.channels = ids(fs_.channels, 'قنوات الإحصائيات');
-    for (const k of ['staffChannel', 'weeklyChannel']) if (fs_[k] !== undefined) out.fnstats[k] = id(fs_[k], 'القناة');
+    for (const k of ['staffChannel', 'weeklyChannel', 'panelChannelId']) if (fs_[k] !== undefined) out.fnstats[k] = id(fs_[k], 'القناة');
     nums(fs_, out.fnstats, { minMatches: [0, 1000], userDaily: [1, 50] });
     if (fs_.keep !== undefined) { if (!['best', 'latest'].includes(fs_.keep)) throw new Error('خيار الحفظ غير صالح'); out.fnstats.keep = fs_.keep; }
   }

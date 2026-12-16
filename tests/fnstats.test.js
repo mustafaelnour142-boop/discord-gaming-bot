@@ -157,11 +157,12 @@ test('routing: non-stats images and unrelated captions fall through to the norma
   settings.set(G, 'fnstats.enabled', true);
 });
 
-test('panel payload has mode/my-rank/refresh controls', () => {
-  const p = fn.panelPayload(G, null, 'UCHIHA CLAN');
-  const ids = p.components.flatMap((r) => r.components.map((c) => c.data.custom_id));
+test('panel payload has mode/my-rank/refresh controls', async () => {
+  const p = await fn.panelPayload(G, null, 'UCHIHA CLAN');
+  const ids = p.components.flatMap((r) => r.components.map((c) => c.data.custom_id || c.data.customId));
   assert.ok(ids.includes('fnstats:me:all') && ids.includes('fnstats:refresh:all'));
-  assert.match(p.embeds[0].data.title, /ترتيب إحصائيات فورتنايت/);
+  assert.equal(p.files.length, 1); // leaderboard image
+  assert.match(p.content, /CAREER/);
 });
 
 test('dashboard config sanitiser accepts fnstats settings and rejects bad values', () => {
