@@ -58,10 +58,10 @@ test('board image with all members renders, and later pages drop the mode sectio
   assert.ok(p3.height < p2.height, 'last page is partial');
   const modeView = await loadImage(await fn.renderBoard(G, 'build', 'S', new Map(), { members: many }));
   const modePlain = await loadImage(await fn.renderBoard(G, 'build', 'S'));
-  assert.equal(modeView.height, modePlain.height, 'mode filter does not repeat the all-members list');
+  assert.ok(modeView.height > modePlain.height, 'mode boards now list the rest of the members too');
 });
 
-test('panel payload adds pager only when needed; mode view has no pager', async () => {
+test('panel payload adds pager only when needed; mode view paginates too', async () => {
   const mk = (n) => { const c = new Map(); for (let i = 0; i < n; i++) c.set(String(i), { id: String(i), displayName: 'm' + i, user: { bot: false }, displayAvatarURL: () => null }); return c; };
   const small = { name: 'S', members: { list: async () => mk(10), cache: new Map() } };
   const big = { name: 'S', members: { list: async () => mk(60), cache: new Map() } };
@@ -70,7 +70,7 @@ test('panel payload adds pager only when needed; mode view has no pager', async 
   const b = await fn.panelPayload(G, null, 'S', big, 1);
   assert.ok(ids(b).includes('fnstats:pg:all:0') && ids(b).includes('fnstats:pg:all:2'));
   assert.ok(b.components.flatMap((r) => r.components).some((c) => c.data.label === 'صفحة 2 / 3'));
-  assert.ok(!ids(await fn.panelPayload(G, 'build', 'S', big)).some((i) => i.startsWith('fnstats:pg')));
+  assert.ok(ids(await fn.panelPayload(G, 'build', 'S', big)).includes('fnstats:pg:build:1'));
 });
 
 test('paging / mode filter from the pinned message replies ephemerally and does not edit it', async () => {

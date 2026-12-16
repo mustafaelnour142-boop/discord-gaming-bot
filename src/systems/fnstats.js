@@ -405,11 +405,11 @@ const TIER_HEX = { legend: '#f1c40f', pro: '#e67e22', advanced: '#3498db', good:
 async function renderBoard(g, mode, guildName, players = new Map(), opts = {}) {
   const { createCanvas, loadImage } = require('@napi-rs/canvas');
   require('./cards');
-  const sections = panelSections(g, mode).map((m) => ({ mode: m, rows: repo().board(g, m).slice(0, 10) }));
+  const sections = panelSections(g, mode).map((m) => ({ mode: m, rows: repo().board(g, m).slice(0, Array.isArray(opts.members) ? 25 : 10) }));
   const W = 1100; const rowH = 74; const headH = 56; const emptyH = 58; const top = 150;
   const page = Math.max(0, opts.page | 0);
-  const showAll = !mode && Array.isArray(opts.members);
-  const allList = showAll ? allMembersList(g, opts.members, players) : [];
+  const showAll = Array.isArray(opts.members); // per-mode pinned boards list every human member (rest = not rated in this mode)
+  const allList = showAll ? allMembersList(g, opts.members, players, mode).filter((x) => !x.rated) : [];
   const pagesAll = showAll ? allMemberPages(allList.length) : 1;
   const laterPage = showAll && page > 0;
   const shownSections = laterPage ? [] : sections;
@@ -426,7 +426,7 @@ async function renderBoard(g, mode, guildName, players = new Map(), opts = {}) {
   const F = (size, w = 'bold') => w + ' ' + size + 'px Cairo, sans-serif';
   ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(44); ctx.fillStyle = '#fff'; ctx.fillText('🏆 أفضل لاعبين فورتنايت', W - 44, 80);
   ctx.font = F(22, 'normal'); ctx.fillStyle = '#9fc1ff';
-  const totalPlayers = new Set(repo().board(g).map((e) => e.user_id)).size;
+  const totalPlayers = new Set(repo().board(g, mode || null).map((e) => e.user_id)).size;
   ctx.fillText((guildName ? guildName + ' • ' : '') + (mode ? 'الوضع: ' + modeLabel(mode) : 'كل الأوضاع') + ' • لاعبين في الترتيب: ' + totalPlayers, W - 44, 120);
 
   let y = top;
@@ -475,17 +475,17 @@ async function renderBoard(g, mode, guildName, players = new Map(), opts = {}) {
     }
     y += 18;
   }
-  if (!mode && Array.isArray(opts.members)) y = await drawAllMembers(ctx, y, W, allList, players, page, F, loadImage);
+  if (Array.isArray(opts.members)) y = await drawAllMembers(ctx, y, W, allList, players, page, F, loadImage, mode);
   ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = F(18, 'normal'); ctx.fillStyle = '#9fc1ff';
   ctx.fillText('أرسل صورة CAREER حقك في 🤖・اسأل-البوت عشان تنقيّم • التقييم من 100 بمعادلة ثابتة • يتحدث تلقائياً', W / 2, H - 32);
   return c.toBuffer('image/png');
 }
 
 const ALL_COLS = 2; const ALL_ROWS = 12; const ALL_PER_PAGE = ALL_COLS * ALL_ROWS;
-/** All human members: rated first (best score across modes), then unrated alphabetically. */
-function allMembersList(g, members, players = new Map()) {
+/** All human members: rated first (best score across modes, or the score in `mode`), then unrated alphabetically. */
+function allMembersList(g, members, players = new Map(), mode = null) {
   const best = new Map();
-  for (const e of repo().board(g)) { const cur = best.get(e.user_id); if (!cur || Number(e.score) > Number(cur.score)) best.set(e.user_id, e); }
+  for (const e of repo().board(g, mode || null)) { const cur = best.get(e.user_id); if (!cur || Number(e.score) > Number(cur.score)) best.set(e.user_id, e); }
   const coll = new Intl.Collator(['ar', 'en'], { sensitivity: 'base', numeric: true });
   const seen = new Set();
   const list = [];
@@ -500,7 +500,7 @@ function allMembersList(g, members, players = new Map()) {
   return [...rated, ...unrated];
 }
 function allMemberPages(n) { return Math.max(1, Math.ceil(n / ALL_PER_PAGE)); }
-async function drawAllMembers(ctx, y, W, members, players, page, F, loadImage) {
+async function drawAllMembers(ctx, y, W, members, players, page, F, loadImage, mode = null) {
   const list = members;
   const pages = allMemberPages(list.length);
   const pg = Math.min(Math.max(0, page | 0), pages - 1);
@@ -508,9 +508,9 @@ async function drawAllMembers(ctx, y, W, members, players, page, F, loadImage) {
   const headH = 56;
   ctx.fillStyle = 'rgba(241, 196, 15, 0.18)'; ctx.beginPath(); ctx.roundRect(40, y, W - 80, headH - 10, 14); ctx.fill();
   ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = F(28); ctx.fillStyle = '#fff';
-  ctx.fillText('👥 كل الأعضاء (' + list.length + ')', W - 62, y + 33);
+  ctx.fillText('👥 باقي الأعضاء (' + list.length + ') — ' + (mode ? 'غير مقيّمين في هذا الوضع' : 'لم يرسلوا معلوماتهم'), W - 62, y + 33);
   ctx.font = F(20, 'normal'); ctx.fillStyle = '#c9d8ff'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
-  ctx.fillText('صفحة ' + (pg + 1) + ' / ' + pages + '   •   قيّموا: ' + list.filter((x) => x.rated).length + '   •   لم يرسلوا: ' + list.filter((x) => !x.rated).length, 560, y + 32);
+  if (pages > 1) ctx.fillText('صفحة ' + (pg + 1) + ' / ' + pages, 300, y + 32);
   y += headH;
   const cellH = 50; const gapX = 16; const colW = (W - 80 - gapX) / ALL_COLS;
   const rows = Math.max(1, Math.ceil(slice.length / ALL_COLS));
@@ -827,7 +827,7 @@ function boardComponents(g, mode = null, page = 0, pages = 1) {
     new ButtonBuilder().setCustomId('fnstats:me:' + mk).setLabel('ترتيبي').setEmoji('🏅').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('fnstats:refresh:' + mk).setLabel('تحديث').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
   ));
-  if (!mode && pages > 1) {
+  if (pages > 1) {
     const pg = Math.min(Math.max(0, page | 0), pages - 1);
     rows.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('fnstats:pg:' + mk + ':' + (pg - 1)).setLabel('السابق').setEmoji('◀️').setStyle(ButtonStyle.Secondary).setDisabled(pg <= 0),
@@ -880,14 +880,14 @@ async function humanMembers(guild) {
 
 /** Panel message: leaderboard IMAGE + instruction + buttons (mode filter, 🏅 ترتيبي, 🔄 تحديث). */
 async function panelPayload(g, mode = null, guildName = '', guild = null, page = 0) {
-  const members = mode ? [] : await humanMembers(guild);
+  const members = await humanMembers(guild);
   const players = await playersFor(guild);
   for (const m of members) if (!players.has(m.id)) players.set(m.id, { displayName: m.displayName, avatarURL: m.avatarURL });
-  const pages = mode ? 1 : allMemberPages(allMembersList(g, members, players).length);
-  const pg = mode ? 0 : Math.min(Math.max(0, page | 0), pages - 1);
+  const pages = allMemberPages(allMembersList(g, members, players, mode).filter((x) => !x.rated).length);
+  const pg = Math.min(Math.max(0, page | 0), pages - 1);
   const base = { content: panelInstruction(g), embeds: [], components: boardComponents(g, mode, pg, pages), allowedMentions: { parse: [] } };
   try {
-    const png = await renderBoard(g, mode, guildName, players, { members: mode ? null : members, page: pg });
+    const png = await renderBoard(g, mode, guildName, players, { members, page: pg });
     return { ...base, files: [new AttachmentBuilder(png, { name: 'top-fortnite-players.png' })], attachments: [] };
   } catch (e) {
     logger.warn('[fnstats] board image: ' + e.message);
@@ -901,14 +901,27 @@ function refreshPanel(guild, mode = null) {
   panelChain = job.catch(() => {});
   return job;
 }
-async function refreshPanelNow(guild, mode = null) {
+/** Saved panel messages: one pinned message per main mode (panelMessages), falling back to the legacy single panelMessageId. */
+function panelTargets(c) {
+  const pm = c.panelMessages && typeof c.panelMessages === 'object' ? c.panelMessages : {};
+  const out = MAIN_MODES.filter((m) => pm[m]).map((m) => ({ mode: m, id: pm[m] }));
+  if (!out.length && c.panelMessageId) out.push({ mode: null, id: c.panelMessageId });
+  return out;
+}
+function panelIds(g) { return panelTargets(cfgOf(g)).map((t) => t.id); }
+async function refreshPanelNow(guild) {
   const c = cfgOf(guild.id);
-  if (!c.panelChannelId || !c.panelMessageId) return false;
+  const targets = panelTargets(c);
+  if (!c.panelChannelId || !targets.length) return false;
   const ch = guild.channels.cache.get(c.panelChannelId) || await guild.channels.fetch(c.panelChannelId).catch(() => null);
-  const msg = ch && await ch.messages.fetch(c.panelMessageId).catch(() => null);
-  if (!msg) return false;
-  await msg.edit(await panelPayload(guild.id, mode, guild.name, guild));
-  return true;
+  if (!ch) return false;
+  let ok = false;
+  for (const t of targets) {
+    const msg = await ch.messages.fetch(t.id).catch(() => null);
+    if (!msg) continue;
+    try { await msg.edit(await panelPayload(guild.id, t.mode, guild.name, guild, 0)); ok = true; } catch (e) { logger.warn('[fnstats] panel edit ' + t.id + ': ' + e.message); }
+  }
+  return ok;
 }
 
 // ---------- components ----------
@@ -920,19 +933,19 @@ async function handleComponent(interaction) {
     const mode = action === 'mode' ? interaction.values?.[0] : arg;
     const m = mode && mode !== 'all' && MODES[mode] ? mode : null;
     const page = action === 'pg' ? Math.max(0, Number(arg2) || 0) : 0;
-    const pinnedId = cfgOf(g).panelMessageId;
-    const onPinned = pinnedId && interaction.message?.id === pinnedId;
+    const onPinned = panelIds(g).includes(interaction.message?.id);
     // Browsing (mode filter / pages) from the pinned panel is private to the clicker, so the pinned message stays on the default view.
     if (action !== 'refresh' && onPinned) {
       return interaction.reply({ ...(await panelPayload(g, m, interaction.guild?.name, interaction.guild, page)), flags: MessageFlags.Ephemeral }).catch(() => {});
     }
     if (action === 'refresh' && onPinned) {
-      await refreshPanel(interaction.guild);
-      return interaction.deferUpdate().catch(() => {});
+      const own = panelTargets(cfgOf(g)).find((t) => t.id === interaction.message?.id);
+      return interaction.update(await panelPayload(g, own ? own.mode : null, interaction.guild?.name, interaction.guild, 0)).catch(() => {});
     }
     if (action === 'refresh') {
       await refreshPanel(interaction.guild);
-      return interaction.update(await panelPayload(g, null, interaction.guild?.name, interaction.guild, 0)).catch(() => {});
+      const own = panelTargets(cfgOf(g)).find((t) => t.id === interaction.message?.id);
+      return interaction.update(await panelPayload(g, own ? own.mode : m, interaction.guild?.name, interaction.guild, 0)).catch(() => {});
     }
     return interaction.update(await panelPayload(g, m, interaction.guild?.name, interaction.guild, page)).catch(() => {});
   }
@@ -1036,13 +1049,13 @@ function _reset() { downUntil.clear(); }
 module.exports = {
   customIdPrefix: 'fnstats', MODES, modeLabel, norm, num, normMode, wantsRating, parseExtraction, extractFromBuffer, validate, computeScore, tierOf, strengthsWeaknesses,
   sha256, dhash, hamming, sameStats, isStatsChannel, processImage, onAiMessage, onMessage, placeOnBoard, positionOf, renderCard, renderBoard, panelSections, playersFor, panelInstruction, resultEmbed, boardEmbed, boardComponents, panelPayload, refreshPanel,
-  handleComponent, removeEntry, onMemberChange, humanMembers, allMembersList, renderBoard, panelPayload, modePickRows, staffComponents, benchmarksFor, modeOf, BENCH_BR, BENCH_RELOAD, PICK_MODES, tick, stats, staffChannelId, FLAG_AR, PROMPT, _reset,
+  handleComponent, removeEntry, onMemberChange, panelTargets, MAIN_MODES, humanMembers, allMembersList, renderBoard, panelPayload, modePickRows, staffComponents, benchmarksFor, modeOf, BENCH_BR, BENCH_RELOAD, PICK_MODES, tick, stats, staffChannelId, FLAG_AR, PROMPT, _reset,
 };
 
 const memberTimers = new Map();
 /** Debounced in-place refresh of the pinned leaderboard after a member joins or leaves. */
 function onMemberChange(guild, delayMs = 15000) {
-  if (!guild?.id || !cfgOf(guild.id).panelMessageId) return;
+  if (!guild?.id || !panelIds(guild.id).length) return;
   clearTimeout(memberTimers.get(guild.id));
   const t = setTimeout(() => { memberTimers.delete(guild.id); refreshPanel(guild).catch((e) => logger.warn('[fnstats] member refresh: ' + e.message)); }, delayMs);
   if (t.unref) t.unref();
