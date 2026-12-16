@@ -214,6 +214,7 @@ function mountAi(guild, { wrap, HttpError }) {
       assistant: { enabled: s.fnai.enabled, channelId: s.fnai.channelId, model: s.fnai.model, persona: s.fnai.persona, tone: s.fnai.tone, userDaily: s.fnai.userDaily, guildDaily: s.fnai.guildDaily },
       welcomeCard: s.welcome?.card !== false,
       rank: s.airank, rankStats: require('../systems/airank').stats(g), rankStaffFallback: s.efootball?.reviewChannel || s.aimod?.reportChannel || s.channels?.modLogs || s.channels?.logs || null, reportFallback: s.channels?.modLogs || s.channels?.logs || null, timeoutAfterWarns: s.automod?.timeoutAfterWarns, autoTimeoutMinutes: s.automod?.timeoutMinutes,
+      fnstats: s.fnstats, fnstatsData: (() => { try { return require('../systems/fnstats').stats(g); } catch { return null; } })(),
       status: { keySet: gemini.hasKey(), modChain: require('../systems/ai/modclassify').CHAIN, media: media.publicStatus(g) },
       stats: aimod.stats(g),
       cases: repo.aimod.cases.recent(g, 40).map((c) => ({ ...c, content: c.content ? guard.redact(c.content).slice(0, 300) : c.content })),
@@ -233,6 +234,11 @@ function mountAi(guild, { wrap, HttpError }) {
     const text = String(req.body?.text || '').slice(0, 500); if (!text.trim()) throw bad('اكتب جملة للتجربة');
     const guildObj = botClient()?.guilds?.cache?.get(req.guildId) || { id: req.guildId, channels: { cache: new Map() } };
     res.json(await require('../systems/aimod').testText(guildObj, text, { useAi: Boolean(req.body?.ai) }));
+  }));
+  guild.post('/ai/fnstats/:id/remove', wrap(async (req, res) => {
+    const ok = require('../systems/fnstats').removeEntry(req.guildId, Number(req.params.id), req.session?.user?.id || null);
+    req.audit('fnstats.remove', '#' + req.params.id);
+    res.json({ ok, removed: ok });
   }));
   guild.post('/ai/media/check', wrap(async (req, res) => { req.audit('ai.media.check'); res.json({ draw: await require('../systems/aimedia').probeDraw() }); }));
 }
@@ -292,6 +298,15 @@ function sanitizeModConfig(b, s) {
     bools(rk, out.airank, ['enabled', 'proofPrecheck']);
     if (rk.staffChannel !== undefined) out.airank.staffChannel = id(rk.staffChannel, 'قناة طلبات الرانك');
     nums(rk, out.airank, { userDaily: [1, 50], cooldownSeconds: [0, 3600] });
+  }
+  const fs_ = b.fnstats && typeof b.fnstats === 'object' ? b.fnstats : null;
+  if (fs_) {
+    out.fnstats = {};
+    bools(fs_, out.fnstats, ['enabled', 'inAiChannel', 'requireReview', 'checkEpicName', 'weekly']);
+    if (fs_.channels !== undefined) out.fnstats.channels = ids(fs_.channels, 'قنوات الإحصائيات');
+    for (const k of ['staffChannel', 'weeklyChannel']) if (fs_[k] !== undefined) out.fnstats[k] = id(fs_[k], 'القناة');
+    nums(fs_, out.fnstats, { minMatches: [0, 1000], userDaily: [1, 50] });
+    if (fs_.keep !== undefined) { if (!['best', 'latest'].includes(fs_.keep)) throw new Error('خيار الحفظ غير صالح'); out.fnstats.keep = fs_.keep; }
   }
   for (const k of Object.keys(out)) if (!Object.keys(out[k]).length) delete out[k];
   return out;

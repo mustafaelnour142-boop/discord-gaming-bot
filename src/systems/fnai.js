@@ -526,6 +526,9 @@ async function handleMessage(client, message) {
     // rank requests in natural language ("أبي أحدد رانكي في فورتنايت") → staff approval flow (systems/airank.js); never assigns ranks itself
     const rankStatus = await require('./airank').onAiMessage(message, { images: att.images, video: att.video });
     if (rankStatus) return 'rank:' + rankStatus;
+    // Fortnite CAREER stats screenshot (image only, or with a caption asking for a stats rating) → rating + leaderboard (systems/fnstats.js)
+    const statsStatus = await require('./fnstats').onAiMessage(message, { images: att.images, video: att.video });
+    if (statsStatus) return 'fnstats:' + statsStatus;
     let question = cleanQuestion(message.content, client.user.id);
     let mediaParts = [];
     if (att.images.length && mcfg.vision !== false) {

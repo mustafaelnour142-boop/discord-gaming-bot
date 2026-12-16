@@ -80,6 +80,20 @@ module.exports = {
     proofPrecheck: true, // advisory AI check of an attached proof image (never approves)
     model: null,
   },
+  fnstats: { // Fortnite career stats screenshots → AI reads them, code scores them, server leaderboard (systems/fnstats.js). Dashboard page "AI Settings".
+    enabled: true,
+    inAiChannel: true, // accept screenshots in the AI channel (🤖・اسأل-البوت)
+    channels: [], // optional extra stats channels
+    staffChannel: null, // null = the eFootball review channel, else AI-mod report / mod-log channel
+    minMatches: 20, // fewer matches → rated but not ranked
+    requireReview: false, // true = every submission waits for staff approval
+    userDaily: 5, // submissions per member per day
+    keep: 'best', // 'best' = the member's highest score counts, 'latest' = the newest approved one
+    minConfidence: 0.75, // below → staff review
+    checkEpicName: true, // flag when the name on the card differs from the member's linked Fortnite account
+    panelChannelId: null, panelMessageId: null,
+    weekly: false, weeklyChannel: null, lastWeekly: null, // optional weekly top-10 post (off by default)
+  },
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)

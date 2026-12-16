@@ -80,6 +80,7 @@ function start(client) {
   // Fortnite pack: item shop (right after the 00:00 UTC reset) + wishlist DMs, weekly leaderboard (Sundays), season reminder
   every('fnshop', 10 * 60_000, () => require('./fnshop').poll(client), true);
   every('fnweekly', 30 * 60_000, () => require('./fnweekly').tick(client));
+  every('fnstats', 30 * 60_000, () => require('./fnstats').tick(client)); // optional weekly top-10 of rated stats screenshots (off by default)
   every('fnseason', 30 * 60_000, () => require('./fnseason').tick(client), true);
   // 'Who is playing Fortnite now' live panel: edits only when the player list changed
   every('fnplaying', 90_000, () => require('./fnplaying').tick(client), true);

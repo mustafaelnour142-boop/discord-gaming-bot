@@ -732,8 +732,33 @@
       + aiRow(L('مهلة بين الطلبات (ثانية)', 'Cooldown between requests (seconds)', 'Wartezeit (Sekunden)'), amNum('rank.cooldownSeconds', rk.cooldownSeconds ?? 30, 0, 3600))
       + amSw('rank.proofPrecheck', rk.proofPrecheck !== false, L('فحص مبدئي لصورة الإثبات', 'Proof image pre-check', 'Vorprüfung des Nachweisbildes'), L('ملاحظة للإدارة فقط — ما يوافق', 'Note for staff only — never approves', 'Nur Hinweis'))
       + '<p class="small muted">' + esc(L('آخر 7 أيام', 'Last 7 days', 'Letzte 7 Tage')) + ': ⏳ ' + num(rw.pending || 0) + ' ' + esc(L('بانتظار الإدارة', 'pending', 'offen')) + ' • ✅ ' + num(rw.approved || 0) + ' ' + esc(L('مقبول', 'approved', 'genehmigt')) + ' • ❌ ' + num(rw.rejected || 0) + ' ' + esc(L('مرفوض', 'rejected', 'abgelehnt')) + '</p>');
+    const fc = d.fnstats || {}; const fd = d.fnstatsData || { board: [], pendingList: [] };
+    const fchOpts = '<option value="">' + esc(L('الافتراضي: قناة مراجعة eFootball', 'Default: eFootball review channel', 'Standard: eFootball-Prüfkanal')) + '</option>' + channelOptions('text', fc.staffChannel);
+    const fwOpts = '<option value="">' + esc(L('الافتراضي: قناة لوحة الترتيب أو قناة الذكاء', 'Default: leaderboard panel or AI channel', 'Standard: KI-Kanal')) + '</option>' + channelOptions('text', fc.weeklyChannel);
+    const fRow = (e, i, pend) => '<tr><td>' + (pend ? '#' + e.id : '<span class="rank-n rank-' + (i + 1) + '">' + (i + 1) + '</span>') + '</td><td class="small" dir="ltr">' + esc(e.epic_name || '—') + '<br><span class="muted">' + esc(mask(e.user_id || '')) + '</span></td><td class="small">' + esc(e.mode || '') + '</td><td><b>' + esc(e.score ?? '—') + '</b></td><td class="small">' + num(e.wins) + ' • ' + esc(e.win_rate ?? '—') + '%</td><td class="small">' + num(e.matches) + '</td><td class="small">' + esc(e.avg_elims ?? '—') + '</td>'
+      + (pend ? '<td class="small">' + esc((() => { try { return JSON.parse(e.flags || '[]').join(', '); } catch { return ''; } })()) + '</td>' : '')
+      + '<td><button class="btn btn-sm btn-danger" type="button" data-fs-rm="' + e.id + '">🗑️</button></td></tr>';
+    const fBoard = (fd.board || []).map((e, i) => fRow(e, i, false)).join('');
+    const fPend = (fd.pendingList || []).map((e) => fRow(e, 0, true)).join('');
+    const fnstatsCard = card('📊 ' + L('تقييم إحصائيات فورتنايت', 'Fortnite stats rating', 'Fortnite-Statistik-Bewertung'),
+      '<p class="small muted">' + esc(L('العضو يرسل صورة CAREER من فورتنايت في قناة الذكاء (صورة بدون كلام، أو مع طلب مثل "قيّم إحصائياتي"). الذكاء يقرأ الأرقام، والبوت يحسب تقييم من 100 بمعادلة ثابتة (نسبة الفوز 35 • معدل القتلات 30 • توب 10 15 • الخبرة 10 • الفوزات 10) ويرد ببطاقة فيها نقاط القوة والضعف وترتيبه. الصور المشكوك فيها (قراءة غير مؤكدة، أرقام مو متطابقة، اسم مختلف عن الحساب المربوط، صورة مكررة) تروح للإدارة للموافقة قبل ما تنحسب.', 'A member posts a Fortnite CAREER screenshot in the AI channel (image only, or with a request like "rate my stats"). The AI reads the numbers, the bot computes a score out of 100 with a fixed formula (win rate 35 • avg elims 30 • top 10 15 • experience 10 • wins 10) and replies with a card showing strengths, weaknesses and rank. Suspicious images (unsure reading, inconsistent numbers, name differs from the linked account, duplicate image) go to staff for approval before they count.', 'Ein Mitglied postet einen Fortnite-CAREER-Screenshot im KI-Kanal. Die KI liest die Zahlen, der Bot berechnet eine Punktzahl von 100 mit fester Formel. Verdächtige Bilder gehen zur Freigabe ans Team.')) + '</p>'
+      + amSw('fnstats.enabled', fc.enabled !== false, L('تفعيل تقييم الإحصائيات', 'Enable stats rating', 'Bewertung aktivieren'))
+      + amSw('fnstats.inAiChannel', fc.inAiChannel !== false, L('استقبال الصور في قناة الذكاء', 'Accept screenshots in the AI channel', 'Screenshots im KI-Kanal annehmen'))
+      + aiRow(L('قنوات إحصائيات إضافية (اختياري)', 'Extra stats channels (optional)', 'Zusätzliche Statistik-Kanäle'), amMulti('fnstats.channels', amChannels(), fc.channels))
+      + aiRow(L('قناة مراجعة الإدارة', 'Staff review channel', 'Prüfkanal des Teams'), '<select data-am="fnstats.staffChannel">' + fchOpts + '</select>')
+      + aiRow(L('أقل عدد ماتشات للدخول في الترتيب', 'Minimum matches to be ranked', 'Mindestanzahl Matches'), amNum('fnstats.minMatches', fc.minMatches ?? 20, 0, 1000))
+      + amSw('fnstats.requireReview', Boolean(fc.requireReview), L('كل الصور تحتاج موافقة الإدارة', 'Every submission needs staff approval', 'Jede Einreichung braucht Freigabe'))
+      + amSw('fnstats.checkEpicName', fc.checkEpicName !== false, L('مقارنة الاسم بالحساب المربوط', 'Compare name with linked account', 'Namen mit verknüpftem Konto vergleichen'))
+      + aiRow(L('صور لكل عضو باليوم', 'Submissions per member / day', 'Einreichungen pro Mitglied / Tag'), amNum('fnstats.userDaily', fc.userDaily ?? 5, 1, 50))
+      + aiRow(L('أي نتيجة تنحفظ للعضو', 'Which result is kept per member', 'Welches Ergebnis behalten wird'), amSel('fnstats.keep', fc.keep || 'best', [['best', L('أفضل نتيجة', 'Best score', 'Beste Punktzahl')], ['latest', L('آخر نتيجة معتمدة', 'Latest approved', 'Letzte freigegebene')]]))
+      + amSw('fnstats.weekly', Boolean(fc.weekly), L('نشر أفضل 10 كل أحد الساعة 8 مساءً', 'Post top 10 every Sunday 8 PM', 'Top 10 jeden Sonntag 20 Uhr posten'))
+      + aiRow(L('قناة النشر الأسبوعي', 'Weekly post channel', 'Kanal für Wochenpost'), '<select data-am="fnstats.weeklyChannel">' + fwOpts + '</select>')
+      + '<p class="small muted">' + esc(L('في الترتيب', 'Ranked', 'Gewertet')) + ': ' + num(fd.counted || 0) + ' • ' + esc(L('بانتظار الإدارة', 'Pending review', 'Offen')) + ': ' + num(fd.pending || 0) + (fc.panelMessageId ? ' • ' + esc(L('لوحة الترتيب منشورة', 'Leaderboard panel posted', 'Rangliste gepostet')) : '') + '</p>'
+      + '<h4 style="margin:12px 0 6px">🏆 ' + esc(L('الترتيب', 'Leaderboard', 'Rangliste')) + '</h4>'
+      + (fBoard ? '<div class="table-wrap"><table><thead><tr><th>#</th><th>' + esc(L('اللاعب', 'Player', 'Spieler')) + '</th><th>' + esc(L('الوضع', 'Mode', 'Modus')) + '</th><th>' + esc(L('التقييم', 'Score', 'Punkte')) + '</th><th>' + esc(L('فوز', 'Wins', 'Siege')) + '</th><th>' + esc(L('ماتشات', 'Matches', 'Matches')) + '</th><th>' + esc(L('معدل', 'Avg', 'Ø')) + '</th><th></th></tr></thead><tbody>' + fBoard + '</tbody></table></div>' : '<div class="empty">' + esc(L('ما في إحصائيات معتمدة للحين', 'No approved stats yet', 'Noch keine freigegebenen Statistiken')) + '</div>')
+      + (fPend ? '<h4 style="margin:12px 0 6px">⏳ ' + esc(L('بانتظار مراجعة الإدارة (الموافقة من أزرار ديسكورد)', 'Waiting for staff (approve with the Discord buttons)', 'Wartet auf das Team')) + '</h4><div class="table-wrap"><table><thead><tr><th>#</th><th>' + esc(L('اللاعب', 'Player', 'Spieler')) + '</th><th>' + esc(L('الوضع', 'Mode', 'Modus')) + '</th><th>' + esc(L('التقييم', 'Score', 'Punkte')) + '</th><th>' + esc(L('فوز', 'Wins', 'Siege')) + '</th><th>' + esc(L('ماتشات', 'Matches', 'Matches')) + '</th><th>' + esc(L('معدل', 'Avg', 'Ø')) + '</th><th>' + esc(L('السبب', 'Reason', 'Grund')) + '</th><th></th></tr></thead><tbody>' + fPend + '</tbody></table></div>' : ''));
     const save = '<div class="row" style="position:sticky;bottom:12px;z-index:5;justify-content:flex-end;margin-top:18px"><button class="btn btn-primary" type="button" id="amSave">💾 ' + esc(L('حفظ إعدادات الذكاء', 'Save AI settings', 'KI-Einstellungen speichern')) + '</button></div>';
-    return '<div data-no-tr>' + head + '<div class="grid g2" style="margin-top:18px;align-items:start"><div>' + power + assistant + mediaCard + '</div><div>' + moderation + rankCard + '</div></div>' + tester + cases + exc + save + '</div>';
+    return '<div data-no-tr>' + head + '<div class="grid g2" style="margin-top:18px;align-items:start"><div>' + power + assistant + mediaCard + '</div><div>' + moderation + rankCard + fnstatsCard + '</div></div>' + tester + cases + exc + save + '</div>';
   };
   function amCollect() {
     const out = {};
@@ -743,7 +768,7 @@
       keys.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
       o[keys.at(-1)] = v;
     });
-    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'rank.staffChannel', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
+    ['assistant.channelId', 'assistant.model', 'moderation.reportChannel', 'rank.staffChannel', 'fnstats.staffChannel', 'fnstats.weeklyChannel', 'moderation.model', 'media.visionModel', 'media.imageModel'].forEach((p) => { const [a, b] = p.split('.'); if (out[a] && out[a][b] === '') out[a][b] = null; });
     return out;
   }
   root.addEventListener('click', async (e) => {
@@ -753,6 +778,7 @@
     const busy = async (fn) => { tg.disabled = true; try { await fn(); } catch (err) { toast('❌ ' + err.message, 'bad'); } finally { tg.disabled = false; } };
     if (tg.id === 'amSave') return busy(async () => { await api(base + '/mod/config', { method: 'PUT', body: amCollect() }); toast('✅ ' + L('تم الحفظ — يطبّق فوراً بدون إعادة تشغيل', 'Saved — applies instantly, no restart', 'Gespeichert – sofort aktiv')); renderPage(true); });
     if (tg.id === 'amDrawCheck') return busy(async () => { await api(base + '/media/check', { method: 'POST', body: {} }); renderPage(true); });
+    if (tg.dataset.fsRm) return busy(async () => { if (!confirm(L('تشيل هذا الإدخال من الترتيب؟', 'Remove this entry from the leaderboard?', 'Eintrag entfernen?'))) return; await api(base + '/fnstats/' + tg.dataset.fsRm + '/remove', { method: 'POST', body: {} }); renderPage(true); });
     if (tg.dataset.amEx) return busy(async () => { await api(base + '/mod/exceptions/' + tg.dataset.amEx, { method: 'DELETE' }); renderPage(true); });
     if (tg.id === 'amTest') return busy(async () => {
       const text = $('#amTestText').value.trim(); if (!text) return; const out = $('#amTestOut'); out.textContent = '…';
