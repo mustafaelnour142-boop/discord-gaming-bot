@@ -19,7 +19,7 @@
     "test:libsql": "node scripts/test-libsql.js"
   },
   "engines": {
-    "node": ">=22 <25"
+    "node": ">=24 <25"
   },
   "license": "MIT",
   "dependencies": {

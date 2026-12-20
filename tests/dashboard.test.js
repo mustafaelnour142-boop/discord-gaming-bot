@@ -15,7 +15,7 @@ db.init(process.env.DATABASE_PATH);
 const settings = require('../src/db/repositories/settings');
 const repo = require('../src/db/repositories');
 const { createApp } = require('../src/dashboard/app');
-const { canManage } = require('../src/dashboard/discord');
+const { canManage, isAdminOrOwner, createDiscordClient, BOT_PERMISSIONS } = require('../src/dashboard/discord');
 const { loadCommands } = require('../src/handlers/loader');
 
 const PUBLIC = 'https://dash.example.com';
@@ -25,7 +25,7 @@ const G_NOBOT = '100000000000000003';    // user admin, bot not in
 const TEXT = '200000000000000001'; const VOICE = '200000000000000002'; const CAT = '200000000000000003';
 const ROLE = '300000000000000001'; const MANAGED = '300000000000000002';
 
-function fakeDiscord({ configured = true } = {}) {
+function fakeDiscord({ configured = true, manageOnly = false } = {}) {
   const calls = [];
   return {
     calls,
@@ -37,7 +37,7 @@ function fakeDiscord({ configured = true } = {}) {
     revokeToken: async () => null,
     userInfo: async () => ({ id: '400000000000000001', username: 'musafa', global_name: 'Musafa', avatar: null }),
     userGuilds: async () => [
-      { id: G_OK, name: 'Gaming', icon: null, owner: false, permissions: '8' },
+      { id: G_OK, name: 'Gaming', icon: null, owner: false, permissions: manageOnly ? '32' : '8' },
       { id: G_NOPERM, name: 'Other', icon: null, owner: false, permissions: '1024' },
       { id: G_NOBOT, name: 'NoBot', icon: null, owner: true, permissions: '0' },
     ],
@@ -320,4 +320,36 @@ test('dashboard i18n: every interface string exists in ar/en/de, every original 
     assert.match(navBlock, new RegExp(`\\['${p}'`), `page ${p} missing from the menu`);
     assert.ok(I.UI.en[`p.${p}`] && I.UI.en[`d.${p}`], `title/description for ${p}`);
   }
+});
+
+test('invite URL uses least-privilege permissions, not Administrator; isAdminOrOwner tiers', () => {
+  const url = createDiscordClient({ clientId: '123' }).inviteUrl('999');
+  const perms = new URL(url).searchParams.get('permissions');
+  assert.strictEqual(perms, BOT_PERMISSIONS);
+  assert.strictEqual(BigInt(perms) & 8n, 0n, 'Administrator bit must not be requested');
+  assert.ok(isAdminOrOwner({ owner: true, permissions: '0' }));
+  assert.ok(isAdminOrOwner({ permissions: '8' }));
+  assert.ok(!isAdminOrOwner({ permissions: '32' }), 'Manage Server alone is not admin tier');
+  assert.ok(canManage({ permissions: '32' }));
+});
+
+test('public health endpoints return only { ok }; details require login', async () => {
+  const { req } = await start();
+  assert.deepStrictEqual((await req('GET', '/health')).json, { ok: true });
+  assert.deepStrictEqual((await req('GET', '/healthz')).json, { ok: true });
+  assert.strictEqual((await req('GET', '/api/health')).status, 401);
+});
+
+test('Manage Server tier: ordinary settings OK, sensitive operations forbidden', async () => {
+  const { req, login } = await start({ manageOnly: true });
+  const csrf = await login();
+  const G = `/api/guilds/${G_OK}`;
+  assert.strictEqual((await req('GET', `${G}/settings`)).status, 200);
+  assert.strictEqual((await req('GET', `${G}/overview`)).status, 200);
+  for (const p of ['backups', 'moderation', 'logs']) {
+    assert.strictEqual((await req('GET', `${G}/${p}`)).status, 403, `${p} is admin-only`);
+  }
+  assert.strictEqual((await req('POST', `${G}/settings/reset`, { body: {}, csrf })).status, 403);
+  assert.strictEqual((await req('POST', `${G}/backups/restore`, { body: { data: {} }, csrf })).status, 403);
+  assert.strictEqual((await req('PUT', `${G}/ai/config`, { body: {}, csrf })).status, 403);
 });

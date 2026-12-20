@@ -32,11 +32,9 @@ test('render entry: one process serves /health + dashboard, self-ping configured
     }
     assert.ok(health, `server did not start:\n${out}`);
     assert.strictEqual(health.status, 200);
-    assert.strictEqual(health.body.ok, true);
-    assert.strictEqual(health.body.bot.ready, false); // offline stub never becomes ready – still healthy within the grace period
-    assert.ok(['sqlite', 'libsql'].includes(health.body.db.driver));
+    assert.deepStrictEqual(health.body, { ok: true }, 'public /health leaks no bot/db details');
     const meta = await (await fetch(`http://127.0.0.1:${port}/healthz`)).json();
-    assert.strictEqual(meta.publicUrl, `http://127.0.0.1:${port}`, 'public URL falls back to RENDER_EXTERNAL_URL');
+    assert.deepStrictEqual(meta, { ok: true }, 'public /healthz leaks no details');
     const page = await fetch(`http://127.0.0.1:${port}/`);
     assert.strictEqual(page.status, 200, 'dashboard SPA served from the same process');
     assert.match(out, /\[keepalive\] self-ping http:\/\/127\.0\.0\.1:\d+\/health every 10 min/);

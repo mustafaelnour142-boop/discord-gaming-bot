@@ -58,7 +58,7 @@ module.exports = {
       const tour = tournaments.get(id);
       const gameRole = s.gameRoles?.[tour.game];
       const poster = await tourSys.posterFile(interaction.guild, tour); // local image, no AI quota (dashboard toggle)
-      const msg = await channel.send({ content: gameRole ? `<@&${gameRole}>` : undefined, ...tourSys.card(g, tour), files: poster ? [poster] : [] });
+      const msg = await channel.send({ content: gameRole ? `<@&${gameRole}>` : undefined, allowedMentions: { roles: gameRole ? [gameRole] : [] }, ...tourSys.card(g, tour), files: poster ? [poster] : [] });
       tournaments.update(id, { message_id: msg.id });
       return reply.ok(interaction, 'tournaments.created', { name: tour.name, channel: `<#${channel.id}>`, id }, true);
     }

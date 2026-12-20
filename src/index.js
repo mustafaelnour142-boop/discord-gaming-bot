@@ -5,10 +5,23 @@ const logger = require('./utils/logger');
 const db = require('./db');
 const { loadCommands, loadEvents, loadComponentHandlers } = require('./handlers/loader');
 
-/** Global safety nets (never crash on a single bad promise). */
-function installSafetyNets() {
+/** Global safety nets. A rejected promise is logged and survived; an uncaught exception leaves the
+ *  process in an unknown state, so shut down (bounded) and exit non-zero for a clean restart. */
+let fatalShutdownStarted = false;
+function installSafetyNets(onFatal) {
   process.on('unhandledRejection', (reason) => logger.error('[unhandledRejection]', reason));
-  process.on('uncaughtException', (err) => logger.error('[uncaughtException]', err));
+  process.on('uncaughtException', (err) => {
+    logger.error('[uncaughtException] shutting down for a clean restart', err);
+    if (fatalShutdownStarted) return;
+    fatalShutdownStarted = true;
+    const force = setTimeout(() => process.exit(1), 5000);
+    const done = () => { clearTimeout(force); process.exit(1); };
+    Promise.resolve()
+      .then(() => (onFatal ? onFatal(err) : stopBot()))
+      .then(() => { try { db.close(); } catch { /* noop */ } })
+      .catch(() => {})
+      .finally(done);
+  });
   process.on('warning', (w) => logger.warn('[process warning]', w.message));
 }
 
@@ -89,7 +102,7 @@ async function main({ handleSignals }) {
   client = new Client({
     intents,
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
-    allowedMentions: { parse: ['users', 'roles'], repliedUser: false },
+    allowedMentions: { parse: ['users'], repliedUser: false }, // role pings must be opted into per-message (allowedMentions.roles) so relayed user/AI text cannot ping roles
     presence: { activities: [{ name: '🎮 Fortnite • FC • GTA • skate. • Free Fire | /help', type: ActivityType.Playing }] },
   });
 

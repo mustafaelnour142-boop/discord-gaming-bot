@@ -7,6 +7,12 @@
  */
 const API = 'https://discord.com/api/v10';
 const PERM = { ADMINISTRATOR: 0x8n, MANAGE_GUILD: 0x20n };
+// Least-privilege invite permissions (same list as scripts/invite-url.js) — NOT Administrator:
+// ViewChannel, SendMessages, SendMessagesInThreads, EmbedLinks, AttachFiles, ReadMessageHistory,
+// AddReactions, UseExternalEmojis, ManageMessages, ManageChannels, ManageRoles, ManageNicknames,
+// KickMembers, BanMembers, ModerateMembers, Connect, Speak, MoveMembers, MuteMembers,
+// MentionEveryone, ViewAuditLog.
+const BOT_PERMISSIONS = '1374816824534';
 
 function createDiscordClient({ token, clientId, clientSecret, fetchImpl = fetch } = {}) {
   const cache = new Map();
@@ -40,7 +46,7 @@ function createDiscordClient({ token, clientId, clientSecret, fetchImpl = fetch 
   return {
     oauthConfigured: () => Boolean(clientId && clientSecret),
     authorizeUrl: (redirectUri, state) => `https://discord.com/oauth2/authorize?${new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'identify guilds', redirect_uri: redirectUri, state, prompt: 'none' })}`,
-    inviteUrl: (guildId) => `https://discord.com/oauth2/authorize?${new URLSearchParams({ client_id: clientId, permissions: '8', scope: 'bot applications.commands', ...(guildId ? { guild_id: guildId, disable_guild_select: 'true' } : {}) })}`,
+    inviteUrl: (guildId) => `https://discord.com/oauth2/authorize?${new URLSearchParams({ client_id: clientId, permissions: BOT_PERMISSIONS, scope: 'bot applications.commands', ...(guildId ? { guild_id: guildId, disable_guild_select: 'true' } : {}) })}`,
     exchangeCode: (code, redirectUri) => request('/oauth2/token', { method: 'POST', form: { client_id: clientId, client_secret: clientSecret, grant_type: 'authorization_code', code, redirect_uri: redirectUri } }),
     refreshToken: (refresh) => request('/oauth2/token', { method: 'POST', form: { client_id: clientId, client_secret: clientSecret, grant_type: 'refresh_token', refresh_token: refresh } }),
     revokeToken: (tok) => request('/oauth2/token/revoke', { method: 'POST', form: { client_id: clientId, client_secret: clientSecret, token: tok } }).catch(() => null),
@@ -63,4 +69,11 @@ function canManage(g) {
   try { const p = BigInt(g.permissions ?? 0); return (p & PERM.ADMINISTRATOR) === PERM.ADMINISTRATOR || (p & PERM.MANAGE_GUILD) === PERM.MANAGE_GUILD; } catch { return false; }
 }
 
-module.exports = { createDiscordClient, canManage, PERM };
+/** Sensitive dashboard operations: guild owner or Administrator only (Manage Server is not enough). */
+function isAdminOrOwner(g) {
+  if (!g) return false;
+  if (g.owner) return true;
+  try { const p = BigInt(g.permissions ?? 0); return (p & PERM.ADMINISTRATOR) === PERM.ADMINISTRATOR; } catch { return false; }
+}
+
+module.exports = { createDiscordClient, canManage, isAdminOrOwner, PERM, BOT_PERMISSIONS };

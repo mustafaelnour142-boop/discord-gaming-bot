@@ -1,40 +1,68 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { db, all, run, now, tx } = require('./_base');
 const config = require('../../config');
 
-// Tables scoped directly by guild_id
-const GUILD_TABLES = ['guild_settings', 'custom_messages', 'members', 'game_links', 'warns', 'mod_cases', 'tickets', 'level_roles', 'shop_items', 'inventory',
-  'clans', 'clan_members', 'clan_wars', 'tournaments', 'matches', 'lfg_posts', 'availability', 'custom_challenges', 'challenge_progress', 'potw', 'potw_nominations',
-  'reports', 'giveaways', 'polls', 'autopin_rules', 'events', 'temp_voice', 'command_stats', 'game_activity', 'activity_daily', 'scheduled_actions', 'stream_creators', 'efootball_submissions', 'efootball_ranks', 'efootball_links'];
-// Child tables scoped through a parent id
+// Guild-scoped tables are derived from the live schema (every table with a guild_id column),
+// so new migrations are backed up automatically instead of silently missing from the list.
+// Excluded on purpose: the backups table itself, dashboard sessions/audit (restoring must not
+// rewrite the audit trail), and global caches/meta (no guild_id, listed for clarity).
+const EXCLUDED_TABLES = new Set(['backups', 'dashboard_sessions', 'dashboard_audit', 'schema_migrations', 'bot_meta', 'news_seen', 'ai_search_cache']);
+// Child tables scoped through a parent id (no guild_id column of their own)
 const CHILD_TABLES = {
   clan_invites: ['clan_id', 'clans'], tournament_participants: ['tournament_id', 'tournaments'], tournament_matches: ['tournament_id', 'tournaments'],
   giveaway_entries: ['giveaway_id', 'giveaways'], poll_votes: ['poll_id', 'polls'], potw_votes: ['potw_id', 'potw'], event_participants: ['event_id', 'events'],
+  kill_race_members: ['race_id', 'kill_races'], kill_race_subs: ['race_id', 'kill_races'],
 };
 
+function guildTables() {
+  const names = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((r) => r.name);
+  return names.filter((t) => !EXCLUDED_TABLES.has(t) && !(t in CHILD_TABLES)
+    && db().prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === 'guild_id'));
+}
+
+function schemaVersion() {
+  try { return db().prepare('SELECT MAX(version) AS v FROM schema_migrations').get()?.v ?? null; } catch { return null; }
+}
+
+const checksumOf = (tables) => crypto.createHash('sha256').update(JSON.stringify(tables)).digest('hex');
+
 function exportGuild(guildId) {
-  const data = { format: 'discord-gaming-bot-backup', version: 1, guildId, createdAt: new Date().toISOString(), tables: {} };
-  for (const t of GUILD_TABLES) data.tables[t] = all(`SELECT * FROM ${t} WHERE guild_id = ?`, guildId);
-  for (const [t, [fk, parent]] of Object.entries(CHILD_TABLES)) data.tables[t] = all(`SELECT * FROM ${t} WHERE ${fk} IN (SELECT id FROM ${parent} WHERE guild_id = ?)`, guildId);
-  return data;
+  const tables = {};
+  for (const t of guildTables()) tables[t] = all(`SELECT * FROM ${t} WHERE guild_id = ?`, guildId);
+  for (const [t, [fk, parent]] of Object.entries(CHILD_TABLES)) tables[t] = all(`SELECT * FROM ${t} WHERE ${fk} IN (SELECT id FROM ${parent} WHERE guild_id = ?)`, guildId);
+  return {
+    format: 'discord-gaming-bot-backup', version: 2, schemaVersion: schemaVersion(),
+    guildId, createdAt: new Date().toISOString(), tables, checksum: checksumOf(tables),
+  };
 }
 
 function validate(data) {
-  if (!data || data.format !== 'discord-gaming-bot-backup' || typeof data.tables !== 'object') return false;
-  const known = new Set([...GUILD_TABLES, ...Object.keys(CHILD_TABLES)]);
-  return Object.keys(data.tables).every((t) => known.has(t) && Array.isArray(data.tables[t]));
+  if (!data || data.format !== 'discord-gaming-bot-backup' || typeof data.tables !== 'object' || data.tables === null) return false;
+  if (data.version !== undefined && ![1, 2].includes(data.version)) return false;
+  // v2 backups carry a checksum; v1 backups (no checksum) stay restorable.
+  if (data.checksum !== undefined && data.checksum !== checksumOf(data.tables)) return false;
+  const known = new Set([...guildTables(), ...Object.keys(CHILD_TABLES)]);
+  return Object.entries(data.tables).every(([t, rows]) => known.has(t) && Array.isArray(rows)
+    && rows.every((row) => row && typeof row === 'object' && !Array.isArray(row)
+      // rows must belong to the backup's guild and hold only scalar values
+      && (row.guild_id === undefined || String(row.guild_id) === String(data.guildId))
+      && Object.values(row).every((v) => v === null || ['string', 'number', 'boolean'].includes(typeof v))));
 }
 
 function importGuild(guildId, data, { settingsOnly = false } = {}) {
   if (!validate(data)) throw new Error('INVALID_BACKUP');
   if (data.guildId !== guildId) throw new Error('GUILD_MISMATCH');
-  const tables = settingsOnly ? ['guild_settings', 'custom_messages'] : Object.keys(data.tables);
+  const present = Object.keys(data.tables);
+  const tables = settingsOnly ? ['guild_settings', 'custom_messages'].filter((t) => present.includes(t)) : present;
   tx(() => {
     for (const [t, [fk, parent]] of Object.entries(CHILD_TABLES)) if (tables.includes(t)) run(`DELETE FROM ${t} WHERE ${fk} IN (SELECT id FROM ${parent} WHERE guild_id = ?)`, guildId);
-    for (const t of GUILD_TABLES) if (tables.includes(t)) run(`DELETE FROM ${t} WHERE guild_id = ?`, guildId);
-    for (const t of tables) {
+    for (const t of guildTables()) if (tables.includes(t)) run(`DELETE FROM ${t} WHERE guild_id = ?`, guildId);
+    // parents before children
+    const ordered = [...tables.filter((t) => !(t in CHILD_TABLES)), ...tables.filter((t) => t in CHILD_TABLES)];
+    for (const t of ordered) {
       const cols = new Set(db().prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
       for (const row of data.tables[t] || []) {
         const keys = Object.keys(row).filter((k) => cols.has(k));
@@ -75,4 +103,4 @@ function readFile(name) {
   try { return JSON.parse(row.data); } catch { return null; }
 }
 
-module.exports = { exportGuild, importGuild, validate, createBackup, list, readFile, GUILD_TABLES, CHILD_TABLES };
+module.exports = { exportGuild, importGuild, validate, createBackup, list, readFile, guildTables, CHILD_TABLES };

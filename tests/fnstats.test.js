@@ -13,7 +13,11 @@ const fn = require('../src/systems/fnstats');
 const G = '1579550723077570581';
 const AI = '1582464317289402622';
 settings.set(G, 'fnai.channelId', AI);
-const SAMPLE = fs.readFileSync('/workspace/fn-stats/sample-elnour.jpg');
+// Real sample screenshot lives outside the repo; in CI fall back to a generated JPEG
+// (the tests stub the AI extraction, the image only needs to decode + hash).
+const SAMPLE = fs.existsSync('/workspace/fn-stats/sample-elnour.jpg')
+  ? fs.readFileSync('/workspace/fn-stats/sample-elnour.jpg')
+  : (() => { const { createCanvas } = require('@napi-rs/canvas'); const c = createCanvas(320, 180); const x = c.getContext('2d'); const gr = x.createLinearGradient(0, 0, 320, 180); gr.addColorStop(0, '#123'); gr.addColorStop(1, '#cde'); x.fillStyle = gr; x.fillRect(0, 0, 320, 180); x.fillStyle = '#fff'; x.font = 'bold 32px sans-serif'; x.fillText('FN STATS', 40, 90); return c.toBuffer('image/jpeg'); })();
 
 const base = { isCareer: true, game: 'fortnite', epicName: 'Elnour_X', mode: 'zero_build', wins: 44, winRate: 24.4, top10: 124, top25: 145, matches: 181, avgElims: 5, totalElims: 903, level: 369, confidence: 1, comment: 'حلو', model: 'stub' };
 let seq = 0;

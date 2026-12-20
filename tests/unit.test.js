@@ -186,3 +186,66 @@ test('game roles panel fits Discord component limits', () => {
   for (const g of games.list()) assert.ok(ids.includes(`groles:rank:${g.id}`), `rank button ${g.id}`);
   for (const r of panel.components) assert.ok(r.toJSON().components.length <= 5);
 });
+
+test('backup covers newer guild tables, carries checksum/schemaVersion, rejects tampering', () => {
+  const g = 'g-bak2';
+  const db = require('../src/db').get();
+  db.prepare('INSERT INTO birthdays (guild_id, user_id, day, month, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(g, 'u1', 1, 2, Date.now(), Date.now());
+  db.prepare('INSERT INTO kaljat (guild_id, user_id, quote, added_by, created_at) VALUES (?,?,?,?,?)').run(g, 'u1', 'q', 'u1', Date.now());
+  db.prepare('INSERT INTO fn_stats_entries (guild_id, user_id, mode, created_at, updated_at) VALUES (?,?,?,?,?)').run(g, 'u1', 'br', Date.now(), Date.now());
+  const data = repo.backup.exportGuild(g);
+  for (const t of ['birthdays', 'kaljat', 'fn_stats_entries', 'fortnite_votes', 'ai_kb', 'ai_memory', 'kill_races', 'kill_race_members']) {
+    assert.ok(t in data.tables, `${t} included in backup`);
+  }
+  assert.ok(!('dashboard_sessions' in data.tables) && !('backups' in data.tables));
+  assert.strictEqual(data.version, 2);
+  assert.ok(data.schemaVersion >= 16);
+  assert.match(data.checksum, /^[0-9a-f]{64}$/);
+  assert.ok(repo.backup.validate(data));
+  const tampered = JSON.parse(JSON.stringify(data));
+  tampered.tables.birthdays[0].day = 99;
+  assert.ok(!repo.backup.validate(tampered), 'checksum catches tampering');
+  const foreign = JSON.parse(JSON.stringify(data));
+  delete foreign.checksum;
+  foreign.tables.members = [{ guild_id: 'someone-else', user_id: 'x' }];
+  assert.ok(!repo.backup.validate(foreign), 'rows from another guild rejected');
+  // old v1 backups without checksum still validate/restore
+  const v1 = { format: 'discord-gaming-bot-backup', version: 1, guildId: g, tables: { guild_settings: [] } };
+  assert.ok(repo.backup.validate(v1));
+  db.prepare('DELETE FROM birthdays WHERE guild_id = ?').run(g);
+  repo.backup.importGuild(g, data);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM birthdays WHERE guild_id = ?').get(g).c, 1);
+});
+
+test('shop purchase: last unit cannot be sold twice; failure refunds coins and stock', async () => {
+  const g = 'g-shop-atomic';
+  const mkMember = (id, roleAdd) => ({
+    id, guild: { id: g, roles: { cache: new Map(), create: async () => ({ id: 'r-new' }) } },
+    roles: { add: roleAdd || (async () => {}), remove: async () => {} },
+  });
+  repo.members.addCoins(g, 'buyer1', 1000);
+  repo.members.addCoins(g, 'buyer2', 1000);
+  const itemId = repo.economy.addItem(g, { name: 'آخر قطعة', type: 'custom', price: 100, stock: 1 });
+  // both buys start before either finishes its Discord side effects
+  const results = await Promise.allSettled([economy.buy(mkMember('buyer1'), itemId), economy.buy(mkMember('buyer2'), itemId)]);
+  assert.strictEqual(results.filter((r) => r.status === 'fulfilled').length, 1, 'exactly one buyer wins');
+  assert.strictEqual(repo.economy.getItem(g, itemId).stock, 0);
+  const spent = [repo.members.get(g, 'buyer1').coins, repo.members.get(g, 'buyer2').coins].sort((a, b) => a - b);
+  assert.deepStrictEqual(spent, [900, 1000], 'loser was not charged');
+  // role grant failure: coins refunded AND stock released
+  const roleItem = repo.economy.addItem(g, { name: 'رتبة', type: 'role', price: 50, stock: 1, roleId: 'r1' });
+  await assert.rejects(economy.buy(mkMember('buyer1', async () => { throw new Error('Missing Permissions'); }), roleItem));
+  assert.strictEqual(repo.members.get(g, 'buyer1').coins, 900);
+  assert.strictEqual(repo.economy.getItem(g, roleItem).stock, 1);
+});
+
+test('buyVip refunds when the VIP role cannot be granted', async () => {
+  const g = 'g-vip-refund';
+  settings.set(g, 'roles.vip', 'vip-role');
+  repo.members.addCoins(g, 'u-vip', 100000);
+  const before = repo.members.get(g, 'u-vip').coins;
+  const member = { id: 'u-vip', guild: { id: g }, roles: { add: async () => { throw new Error('Missing Permissions'); } } };
+  await assert.rejects(economy.buyVip(member, 'silver'));
+  assert.strictEqual(repo.members.get(g, 'u-vip').coins, before, 'coins refunded');
+  assert.ok(!repo.members.get(g, 'u-vip').vip_tier, 'no VIP recorded');
+});

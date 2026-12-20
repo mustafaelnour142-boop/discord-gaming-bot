@@ -16,7 +16,7 @@ const modules = require('../config/modules');
 const rates = require('../systems/rates');
 const { daysAgoKey } = require('../utils/time');
 const { sessionMiddleware, csrfProtection, randomId, safeEqual } = require('./session');
-const { canManage } = require('./discord');
+const { canManage, isAdminOrOwner } = require('./discord');
 const { buildSchema, validatePatch, applyEntries, validateValue, ValidationError } = require('./schema');
 const pages = require('./pages');
 const { sanitizePrefs } = require('./prefs');
@@ -55,11 +55,12 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     });
     next();
   });
-  // Uptime/health endpoint for Render's health check and external pingers (no secrets, no session).
+  // Uptime/health endpoint for Render's health check and external pingers: public, so it
+  // returns ONLY { ok } — bot/guild/db details live behind login at GET /api/health.
   app.get('/health', (req, res) => {
-    let h = { ok: true };
-    try { if (health) h = health(); } catch (e) { h = { ok: false, error: e.message }; }
-    res.set('Cache-Control', 'no-store').status(h.ok === false ? 503 : 200).json(h);
+    let ok = true;
+    try { if (health) ok = health().ok !== false; } catch { ok = false; }
+    res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).json({ ok });
   });
   app.use(sessionMiddleware({ secure: () => (baseUrl() || '').startsWith('https://') }));
 
@@ -73,7 +74,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     next();
   });
 
-  app.get('/healthz', (req, res) => res.json({ ok: true, loginConfigured: discord.oauthConfigured(), publicUrl: baseUrl() }));
+  app.get('/healthz', (req, res) => res.json({ ok: true }));
 
   // ---------------------------------------------------------------- auth
   app.get('/auth/login', (req, res) => {
@@ -145,6 +146,11 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
 
   const requireAuth = (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'AUTH', message: 'سجّل الدخول أولاً.' }));
   app.use('/api/guilds', requireAuth);
+  app.get('/api/health', requireAuth, (req, res) => {
+    let h = { ok: true };
+    try { if (health) h = health(); } catch (e) { h = { ok: false, error: e.message }; }
+    res.set('Cache-Control', 'no-store').status(h.ok === false ? 503 : 200).json(h);
+  });
 
   // personal dashboard preferences of the signed-in user (theme, language…) — synced across devices
   app.get('/api/me/prefs', requireAuth, (req, res) => res.json({ prefs: repo.dashboard.getPrefs(req.session.user.id) }));
@@ -190,9 +196,20 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     if (!entry || !canManage(entry)) throw new HttpError(403, 'FORBIDDEN', 'ليست لديك صلاحية "إدارة السيرفر" في هذا السيرفر.');
     if (!(await discord.botGuildIds()).has(id)) throw new HttpError(404, 'BOT_NOT_IN_GUILD', 'البوت غير موجود في هذا السيرفر.');
     req.guildId = id;
+    req.guildEntry = entry;
     req.audit = (action, detail) => repo.dashboard.audit(id, req.session.user.id, req.session.user.globalName || req.session.user.username, action, detail);
     next();
   }), guild);
+
+  // Sensitive operations (backups, reset, moderation data, AI config): guild owner / Administrator
+  // only, re-verified against a FRESH guild list (bypasses the 5-minute cache) so a just-revoked
+  // permission stops working immediately. Manage Server keeps ordinary settings.
+  const requireAdmin = wrap(async (req, res, next) => {
+    const entry = (await userGuilds(req, true)).find((g) => g.id === req.guildId);
+    if (!entry || !isAdminOrOwner(entry)) throw new HttpError(403, 'ADMIN_ONLY', 'هذه العملية لمالك السيرفر أو من عنده صلاحية Administrator فقط.');
+    req.guildEntry = entry;
+    next();
+  });
 
   const ctxFor = async (g) => ({ guildId: g, channels: await discord.channels(g), roles: await discord.roles(g), commandNames });
   const userName = async (g, uid) => {
@@ -246,7 +263,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     res.json({ ok: true, settings: settings.get(g) });
   }));
 
-  guild.post('/settings/reset', (req, res) => { settings.reset(req.guildId); req.audit('settings.reset'); res.json({ ok: true, settings: settings.get(req.guildId) }); });
+  guild.post('/settings/reset', requireAdmin, (req, res) => { settings.reset(req.guildId); req.audit('settings.reset'); res.json({ ok: true, settings: settings.get(req.guildId) }); });
 
   // ---- custom messages (feature 44)
   const messageKeys = new Set(i18n.keys());
@@ -326,7 +343,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
   });
 
   // ---- moderation
-  guild.get('/moderation', wrap(async (req, res) => {
+  guild.get('/moderation', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId;
     res.json({
       warns: await withNames(g, repo.moderation.recentWarns(g, 50)),
@@ -335,7 +352,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
       reports: await withNames(g, repo.moderation.listReports(g), 'target_id'),
     });
   }));
-  guild.delete('/warns/:id', (req, res) => {
+  guild.delete('/warns/:id', requireAdmin, (req, res) => {
     if (!repo.moderation.removeWarn(req.guildId, Number(req.params.id))) throw new HttpError(404, 'NOT_FOUND', 'التحذير غير موجود.');
     req.audit('warns.remove', `#${req.params.id}`);
     res.json({ ok: true });
@@ -353,26 +370,26 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
       clans: repo.clans.list(g).slice(0, 20),
     });
   });
-  guild.get('/logs', wrap(async (req, res) => {
+  guild.get('/logs', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId;
     res.json({ audit: repo.dashboard.auditLog(g, 60), cases: await withNames(g, repo.moderation.recentCases(g, 30)) });
   }));
 
   // ---- backups (feature 40)
-  guild.get('/backups', (req, res) => res.json({ backups: repo.backup.list(req.guildId) }));
-  guild.post('/backups', wrap(async (req, res) => {
+  guild.get('/backups', requireAdmin, (req, res) => res.json({ backups: repo.backup.list(req.guildId) }));
+  guild.post('/backups', requireAdmin, wrap(async (req, res) => {
     const { jsonFile } = await repo.backup.createBackup(req.guildId, req.session.user.id);
     req.audit('backup.create', path.basename(jsonFile));
     res.json({ ok: true, backups: repo.backup.list(req.guildId) });
   }));
   const findBackup = (g, id) => repo.backup.list(g).find((b) => b.id === Number(id));
-  guild.get('/backups/:id/download', (req, res) => {
+  guild.get('/backups/:id/download', requireAdmin, (req, res) => {
     const b = findBackup(req.guildId, req.params.id);
     const data = b && repo.backup.readFile(b.file);
     if (!data || data.guildId !== req.guildId) throw new HttpError(404, 'NOT_FOUND', 'النسخة غير موجودة.');
     res.set('Content-Disposition', `attachment; filename="${path.basename(b.file)}"`).type('application/json').send(JSON.stringify(data, null, 2));
   });
-  guild.post('/backups/restore', (req, res) => {
+  guild.post('/backups/restore', requireAdmin, (req, res) => {
     const g = req.guildId; const b = req.body || {};
     let data = b.data;
     if (b.backupId != null) { const row = findBackup(g, b.backupId); data = row && repo.backup.readFile(row.file); }
@@ -385,7 +402,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
   });
 
   // ---------------------------------------------------------------- AI Intelligence page
-  require('./aiRoutes').mountAi(guild, { wrap, HttpError });
+  require('./aiRoutes').mountAi(guild, { wrap, HttpError, requireAdmin });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'غير موجود.' }));
 

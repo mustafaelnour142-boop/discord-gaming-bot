@@ -8,6 +8,9 @@ const KEY = /'([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_]+)+)'/g;
 function extract() {
   const keys = new Map();
   for (const file of walk(path.join(__dirname, '..', 'src'))) {
+    // The dashboard SPA has its own i18n dictionary (src/dashboard/public/i18n.js);
+    // its t() keys are not bot locale keys and must not be checked against ar.json.
+    if (file.includes(`${path.sep}dashboard${path.sep}public${path.sep}`)) continue;
     const src = fs.readFileSync(file, 'utf8');
     let m;
     while ((m = CALL.exec(src))) {

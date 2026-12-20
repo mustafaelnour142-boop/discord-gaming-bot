@@ -41,7 +41,7 @@ module.exports = {
       const id = clans.createWar(g, { clanA: mine.id, clanB: opp.id, game: interaction.options.getString('game'), format: interaction.options.getString('format') || 'BO3', scheduledAt, createdBy: interaction.user.id });
       const e = embeds.base(g, 'warning').setTitle(t(g, 'clanwars.challengeTitle', { id }))
         .setDescription(t(g, 'clanwars.challengeDesc', { a: name(mine.id), b: name(opp.id), game: games.displayName(interaction.options.getString('game')), format: interaction.options.getString('format') || 'BO3', time: scheduledAt ? ts(scheduledAt, 'F') : '—' }));
-      return interaction.reply({ content: `<@${opp.leader_id}>${opp.role_id ? ` <@&${opp.role_id}>` : ''}`, embeds: [e], components: [clanSys.warRow(g, id)] });
+      return interaction.reply({ content: `<@${opp.leader_id}>${opp.role_id ? ` <@&${opp.role_id}>` : ''}`, allowedMentions: { users: [opp.leader_id], roles: opp.role_id ? [opp.role_id] : [] }, embeds: [e], components: [clanSys.warRow(g, id)] });
     }
     if (sub === 'result') {
       const war = clans.getWar(interaction.options.getInteger('id'));
