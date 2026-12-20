@@ -43,7 +43,7 @@ async function broadcast(client, gameId, item, isUpdate) {
     const ch = chId && guild.channels.cache.get(chId);
     if (!ch?.isTextBased()) continue;
     const ping = [s.news.pingRole && `<@&${s.news.pingRole}>`, isUpdate && s.gameRoles?.[gameId] && `<@&${s.gameRoles[gameId]}>`].filter(Boolean).join(' ');
-    await ch.send({ content: ping || undefined, embeds: [itemEmbed(guild.id, gameId, item, isUpdate)] }).catch((e) => logger.debug('[news] send', e.message));
+    await ch.send({ content: ping || undefined, allowedMentions: { roles: [s.news.pingRole, isUpdate && s.gameRoles?.[gameId]].filter(Boolean) }, embeds: [itemEmbed(guild.id, gameId, item, isUpdate)] }).catch((e) => logger.debug('[news] send', e.message));
   }
 }
 

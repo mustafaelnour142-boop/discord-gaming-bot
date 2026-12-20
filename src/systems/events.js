@@ -38,7 +38,7 @@ async function setStatus(client, ev, status) {
   const msg = ev.message_id && await ch.messages.fetch(ev.message_id).catch(() => null);
   if (msg) await msg.edit(render(guild.id, updated)).catch(() => {});
   const ping = [s.roles.eventPing && `<@&${s.roles.eventPing}>`, ...events.participants(ev.id).slice(0, 40).map((u) => `<@${u}>`)].filter(Boolean).join(' ');
-  await ch.send({ content: ping || undefined, embeds: [embeds.base(guild.id, status === 'open' ? 'success' : 'warning').setDescription(t(guild.id, status === 'open' ? 'events.openedNotice' : 'events.closedNotice', { name: ev.name }))] }).catch(() => {});
+  await ch.send({ content: ping || undefined, allowedMentions: { roles: s.roles.eventPing ? [s.roles.eventPing] : [], users: events.participants(ev.id).slice(0, 40) }, embeds: [embeds.base(guild.id, status === 'open' ? 'success' : 'warning').setDescription(t(guild.id, status === 'open' ? 'events.openedNotice' : 'events.closedNotice', { name: ev.name }))] }).catch(() => {});
 }
 
 module.exports = {

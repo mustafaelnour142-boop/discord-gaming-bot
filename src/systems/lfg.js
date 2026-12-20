@@ -46,7 +46,7 @@ async function create(interaction, opts) {
   const id = lfg.create({ guildId: g, channelId: channel.id, authorId: interaction.user.id, ...opts, expiresAt: (opts.startAt || Date.now()) + (opts.durationMs || 3 * 3600_000) });
   const post = lfg.get(id);
   const gameRole = s.gameRoles?.[opts.game];
-  const msg = await channel.send({ content: opts.ping && gameRole ? `<@&${gameRole}>` : undefined, ...render(post, g) });
+  const msg = await channel.send({ content: opts.ping && gameRole ? `<@&${gameRole}>` : undefined, allowedMentions: { roles: opts.ping && gameRole ? [gameRole] : [] }, ...render(post, g) });
   lfg.update(id, { message_id: msg.id });
   stats.gameActivity(g, opts.game, 'lfg');
   challenges.track(g, interaction.user.id, 'lfg', 1, opts.game);

@@ -222,6 +222,7 @@ test('sources / stores / status / now / check commands', async () => {
   assert.match(text(st.i), /GamerPower/); assert.ok(st.i.replies[0].flags);
   // now: uses the real global fetch → stub it for the test
   const realFetch = global.fetch; global.fetch = fakeFetch();
+  const realNow = Date.now; Date.now = () => NOW; // fixtures are dated around NOW; don't let the wall clock expire them
   try {
     settings.set(g, 'freegames.epic', true);
     const now = run(w, plain, 'now'); await now.exec();
@@ -229,7 +230,7 @@ test('sources / stores / status / now / check commands', async () => {
     const chk = run(w, adm, 'check'); await chk.exec();
     assert.match(text(chk.i), /\*\*2\*\*/, 'check posts the 2 new games (Epic copy + Dwarven Realms); GamerPower duplicate, mobile and itch are skipped');
     assert.strictEqual(w.posted.length, 2);
-  } finally { global.fetch = realFetch; }
+  } finally { global.fetch = realFetch; Date.now = realNow; }
 });
 
 test('freegames: Epic falls back to the IPv4 host when the main host fails', async () => {

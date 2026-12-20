@@ -58,7 +58,7 @@ async function openTicket(interaction, category, subject) {
   const e = embeds.base(g).setTitle(t(g, 'tickets.openedTitle', { id }))
     .setDescription(t(g, 'tickets.openedDesc', { user: `<@${interaction.user.id}>` }))
     .addFields({ name: t(g, 'tickets.category'), value: t(g, `tickets.categories.${category}`), inline: true }, { name: t(g, 'tickets.subject'), value: subject || '—' });
-  await channel.send({ content: `<@${interaction.user.id}> ${staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => `<@&${r}>`).join(' ')}`, embeds: [e], components: [controls(g, ticket)] });
+  await channel.send({ content: `<@${interaction.user.id}> ${staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => `<@&${r}>`).join(' ')}`, allowedMentions: { users: [interaction.user.id], roles: staffRoles.filter((r) => interaction.guild.roles.cache.has(r)) }, embeds: [e], components: [controls(g, ticket)] });
   await interaction.editReply({ embeds: [embeds.success(g, t(g, 'tickets.created', { channel: `<#${channel.id}>` }))] });
   await logging.send(interaction.guild, 'server', logging.make(interaction.guild, 'info', t(g, 'logs.ticketOpened')).setDescription(`#${id} • <@${interaction.user.id}> • ${category}`));
 }

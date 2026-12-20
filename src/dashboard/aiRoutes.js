@@ -46,7 +46,7 @@ function sanitizeConfig(b, current) {
   return out;
 }
 
-function mountAi(guild, { wrap, HttpError }) {
+function mountAi(guild, { wrap, HttpError, requireAdmin = (req, res, next) => next() }) {
   const bad = (msg) => new HttpError(400, 'VALIDATION', msg);
   const ai = repo.ai;
   const usage = () => require('../systems/ai/usage');
@@ -73,7 +73,7 @@ function mountAi(guild, { wrap, HttpError }) {
     });
   }));
 
-  guild.put('/ai/config', wrap(async (req, res) => {
+  guild.put('/ai/config', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId; const cur = settings.get(g).fnai;
     let patch; try { patch = sanitizeConfig(req.body || {}, cur); } catch (e) { throw bad(e.message); }
     for (const [k, v] of Object.entries(patch)) settings.set(g, 'fnai.' + k, v);
@@ -160,7 +160,7 @@ function mountAi(guild, { wrap, HttpError }) {
 
   // ---- memory
   guild.get('/ai/memory', (req, res) => res.json({ scopes: ai.memory.scopes(req.guildId, 100), rows: ai.memory.count(req.guildId) }));
-  guild.delete('/ai/memory', wrap(async (req, res) => {
+  guild.delete('/ai/memory', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId; const { scope, user, all } = req.query;
     let n = 0;
     if (all === '1') n = ai.memory.clearAll(g);
@@ -170,7 +170,7 @@ function mountAi(guild, { wrap, HttpError }) {
     req.audit('ai.memory.clear', all === '1' ? 'all' : user ? 'user ' + user : 'scope ' + scope);
     res.json({ ok: true, removed: n });
   }));
-  guild.delete('/ai/log', (req, res) => { const n = ai.log.clear(req.guildId); req.audit('ai.log.clear', String(n)); res.json({ ok: true, removed: n }); });
+  guild.delete('/ai/log', requireAdmin, (req, res) => { const n = ai.log.clear(req.guildId); req.audit('ai.log.clear', String(n)); res.json({ ok: true, removed: n }); });
 
   // ---- knowledge gaps (AI drafts → staff edit + approve)
   guild.post('/ai/gaps/:id/suggest', wrap(async (req, res) => {
@@ -203,10 +203,10 @@ function mountAi(guild, { wrap, HttpError }) {
     const r = await require('../systems/ai/websearch').search(q, { guildId: req.guildId, lang: require('../systems/ai/classify').language(q), cacheMinutes: cfg.cacheMinutes || 45, dailyCap: cfg.dailyCap || 150, countToday: usage().searchesToday(req.guildId) });
     res.json(r);
   }));
-  guild.delete('/ai/search/cache', (req, res) => { require('../systems/ai/websearch').clearCache(); req.audit('ai.search.cache.clear'); res.json({ ok: true }); });
+  guild.delete('/ai/search/cache', requireAdmin, (req, res) => { require('../systems/ai/websearch').clearCache(); req.audit('ai.search.cache.clear'); res.json({ ok: true }); });
 
   // ---- AI Settings page: moderation + media + persona (all live, no restart). Staff-only like every guild route.
-  guild.get('/ai/mod', wrap(async (req, res) => {
+  guild.get('/ai/mod', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId; const s = settings.get(g);
     const aimod = require('../systems/aimod'); const media = require('../systems/aimedia');
     res.json({
@@ -221,7 +221,7 @@ function mountAi(guild, { wrap, HttpError }) {
       exceptions: repo.aimod.exceptions.list(g, 100),
     });
   }));
-  guild.put('/ai/mod/config', wrap(async (req, res) => {
+  guild.put('/ai/mod/config', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId; const s = settings.get(g);
     let patch; try { patch = sanitizeModConfig(req.body || {}, s); } catch (e) { throw bad(e.message); }
     const keys = [];
@@ -235,7 +235,7 @@ function mountAi(guild, { wrap, HttpError }) {
     const guildObj = botClient()?.guilds?.cache?.get(req.guildId) || { id: req.guildId, channels: { cache: new Map() } };
     res.json(await require('../systems/aimod').testText(guildObj, text, { useAi: Boolean(req.body?.ai) }));
   }));
-  guild.post('/ai/fnstats/:id/remove', wrap(async (req, res) => {
+  guild.post('/ai/fnstats/:id/remove', requireAdmin, wrap(async (req, res) => {
     const ok = require('../systems/fnstats').removeEntry(req.guildId, Number(req.params.id), req.session?.user?.id || null);
     req.audit('fnstats.remove', '#' + req.params.id);
     res.json({ ok, removed: ok });

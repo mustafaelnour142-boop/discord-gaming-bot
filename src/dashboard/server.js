@@ -66,12 +66,19 @@ module.exports = { startDashboard, resolvePublicUrl };
 
 if (require.main === module) {
   process.on('unhandledRejection', (r) => logger.error('[dashboard] unhandledRejection', r));
-  process.on('uncaughtException', (e) => logger.error('[dashboard] uncaughtException', e));
+  // uncaughtException handler is installed below, once the HTTP server exists (clean restart, exit 1).
   const { server } = startDashboard({
     port: Number(process.env.DASHBOARD_PORT || 3000),
     host: process.env.DASHBOARD_HOST || '127.0.0.1',
     publicUrl: (process.env.DASHBOARD_URL || 'auto').trim() === 'auto' ? 'auto' : resolvePublicUrl(),
   });
   const stop = () => { server.close(); db.close(); process.exit(0); };
+  let fatal = false;
+  process.on('uncaughtException', (e) => {
+    logger.error('[dashboard] uncaughtException, shutting down for a clean restart', e);
+    if (fatal) return; fatal = true;
+    setTimeout(() => process.exit(1), 5000).unref();
+    server.close(() => { try { db.close(); } catch { /* noop */ } process.exit(1); });
+  });
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }

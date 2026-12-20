@@ -45,9 +45,16 @@ async function buy(member, itemId) {
   const g = member.guild.id;
   const item = economy.getItem(g, itemId);
   if (!item) throw new UserError('shop.notFound');
-  if (item.stock !== null && item.stock <= 0) throw new UserError('shop.outOfStock');
   if (['role', 'color'].includes(item.type) && economy.owns(g, member.id, item.id)) throw new UserError('shop.alreadyOwned');
-  if (!members.spendCoins(g, member.id, item.price)) throw new UserError('economy.notEnough');
+  // Reserve stock FIRST with a conditional update (atomic): two buyers racing for the last unit
+  // cannot both pass, unlike the old check-now-decrement-after-Discord flow. Both DB writes below
+  // are synchronous and happen before any await, so no interleaving can split them.
+  const reserved = item.stock !== null;
+  if (reserved && economy.decStock(item.id).changes !== 1) throw new UserError('shop.outOfStock');
+  if (!members.spendCoins(g, member.id, item.price)) {
+    if (reserved) economy.incStock(item.id);
+    throw new UserError('economy.notEnough');
+  }
   try {
     const expires = item.duration_days ? Date.now() + item.duration_days * DAY : null;
     if (item.type === 'role' && item.role_id) await member.roles.add(item.role_id);
@@ -62,32 +69,40 @@ async function buy(member, itemId) {
       if (role) await member.roles.add(role);
     }
     if (item.type === 'xpboost') members.update(g, member.id, { xp_boost_until: Date.now() + (item.duration_days || 1) * DAY });
-    if (item.type === 'vip') await grantVip(member, item.data?.tier || 'silver', item.duration_days || rates.vipTiers(member.guild.id)[item.data?.tier || 'silver'].days, 'purchased');
+    if (item.type === 'vip') await grantVip(member, item.data?.tier || 'silver', item.duration_days || rates.vipTiers(member.guild.id)[item.data?.tier || 'silver'].days, 'purchased', { strictRole: true });
     economy.addInventory(g, member.id, item.id, expires);
-    economy.decStock(item.id);
     return item;
   } catch (err) {
     members.addCoins(g, member.id, item.price); // refund on failure
+    if (reserved) economy.incStock(item.id); // release the reserved unit
     throw err;
   }
 }
 
 /** VIP ranks: purchased, earned or granted (feature 37). */
-async function grantVip(member, tier, days, source = 'granted') {
+async function grantVip(member, tier, days, source = 'granted', { strictRole = false } = {}) {
   if (!rates.vipTiers(member.guild.id)[tier]) throw new UserError('vip.invalidTier');
   const g = member.guild.id;
   const row = members.get(g, member.id);
   const base = row.vip_tier === tier && row.vip_expires && row.vip_expires > Date.now() ? row.vip_expires : Date.now();
-  members.update(g, member.id, { vip_tier: tier, vip_expires: days ? base + days * DAY : null, vip_source: source });
   const s = settings.get(g);
-  if (s.roles.vip) await member.roles.add(s.roles.vip).catch(() => {});
+  // Paid grants: add the role BEFORE recording VIP, so a Discord failure leaves no VIP behind
+  // (the caller refunds). Free/admin grants keep the forgiving order.
+  if (strictRole && s.roles.vip) await member.roles.add(s.roles.vip);
+  members.update(g, member.id, { vip_tier: tier, vip_expires: days ? base + days * DAY : null, vip_source: source });
+  if (!strictRole && s.roles.vip) await member.roles.add(s.roles.vip).catch(() => {});
 }
 
 async function buyVip(member, tier) {
   const def = rates.vipTiers(member.guild.id)[tier];
   if (!def) throw new UserError('vip.invalidTier');
   if (!members.spendCoins(member.guild.id, member.id, def.price)) throw new UserError('economy.notEnough');
-  await grantVip(member, tier, def.days, 'purchased');
+  try {
+    await grantVip(member, tier, def.days, 'purchased', { strictRole: true });
+  } catch (err) {
+    members.addCoins(member.guild.id, member.id, def.price); // refund: paid but VIP not granted
+    throw err;
+  }
   return def;
 }
 
