@@ -12,6 +12,8 @@ const { createApp } = require('../src/dashboard/app');
 const alerts = require('../src/utils/alerts');
 const guildCreate = require('../src/events/guildCreate');
 const guildDelete = require('../src/events/guildDelete');
+const { Routes } = require('discord.js');
+const registerCommands = require('../src/utils/registerCommands');
 
 test('legal pages: /privacy and /terms are public, Arabic + English summary', async (t) => {
   const discord = {
@@ -120,4 +122,46 @@ test('guildDelete: deletes only that guild data (incl. children/backups/audit), 
   }
   assert.strictEqual(all('SELECT * FROM poll_votes WHERE poll_id = ?', poll.lastInsertRowid).length, 0, 'child rows cleaned');
   assert.strictEqual(all('SELECT * FROM members WHERE guild_id = ?', OTHER).length, 1, 'other guild untouched');
+});
+
+test('registerGlobalCommands: opt-in only, global PUT then guild clear, once per process, failure-safe', async () => {
+  const client = {
+    user: { id: 'app1' },
+    commands: new Collection([
+      ['ping', { data: { toJSON: () => ({ name: 'ping', description: 'pong' }) } }],
+      ['help', { data: { toJSON: () => ({ name: 'help', description: 'help' }) } }],
+    ]),
+  };
+  const base = { token: 'tok', clientId: 'app1', guildId: 'guild1' };
+
+  // disabled: no REST calls, and the once-guard is not consumed
+  registerCommands._reset();
+  const calls = [];
+  const rest = { put: async (route, opts) => { calls.push([route, opts]); return opts.body; } };
+  assert.strictEqual(await registerCommands.registerGlobalCommands(client, { ...base, env: {}, rest }), false);
+  assert.strictEqual(calls.length, 0);
+
+  // enabled: global registration first, then clear guild-scoped commands
+  assert.strictEqual(await registerCommands.registerGlobalCommands(client, { ...base, env: { REGISTER_GLOBAL_COMMANDS: 'true' }, rest }), true);
+  assert.strictEqual(calls.length, 2);
+  assert.strictEqual(calls[0][0], Routes.applicationCommands('app1'));
+  assert.deepStrictEqual(calls[0][1].body.map((c) => c.name), ['ping', 'help']);
+  assert.strictEqual(calls[1][0], Routes.applicationGuildCommands('app1', 'guild1'));
+  assert.deepStrictEqual(calls[1][1].body, []);
+
+  // once per process: second call is a no-op
+  assert.strictEqual(await registerCommands.registerGlobalCommands(client, { ...base, env: { REGISTER_GLOBAL_COMMANDS: 'true' }, rest }), false);
+  assert.strictEqual(calls.length, 2);
+
+  // global failure: returns false, does not throw, guild commands left untouched
+  registerCommands._reset();
+  const failCalls = [];
+  const failRest = { put: async (route) => { failCalls.push(route); throw new Error('discord down'); } };
+  assert.strictEqual(await registerCommands.registerGlobalCommands(client, { ...base, env: { REGISTER_GLOBAL_COMMANDS: 'true' }, rest: failRest }), false);
+  assert.deepStrictEqual(failCalls, [Routes.applicationCommands('app1')]);
+
+  // guild-clear failure after global success: still true, does not throw
+  registerCommands._reset();
+  const halfRest = { put: async (route, opts) => { if (route.includes('/guilds/')) throw new Error('nope'); return opts.body; } };
+  assert.strictEqual(await registerCommands.registerGlobalCommands(client, { ...base, env: { REGISTER_GLOBAL_COMMANDS: 'TRUE' }, rest: halfRest }), true);
 });
