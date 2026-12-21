@@ -18,7 +18,7 @@ const logger = require('../../utils/logger');
 const gemini = require('./gemini');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
-const BOT_UA = 'ManagementBot/1.0 (+https://discord.com; AI assistant web lookup)';
+const BOT_UA = 'NEXORA/1.0 (+https://discord.com; AI assistant web lookup)';
 const GROUNDING_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
 const mem = new Map(); // key -> { at, provider, result }
 const state = { groundingDownUntil: 0, lastProvider: null, lastError: null, lastAt: 0, providers: {} }; // providers: name -> { ok, fail, lastError, lastOkAt }

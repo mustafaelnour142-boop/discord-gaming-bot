@@ -22,7 +22,7 @@ const GAMERPOWER_URL = 'https://www.gamerpower.com/api/giveaways?type=game';
 const ROLE_NAME = '🎮│ألعاب مجانية';
 const TITLE_DEDUPE_MS = 30 * 864e5;
 const PRUNE_MS = 180 * 864e5;
-const HEADERS = { 'user-agent': 'Mozilla/5.0 (compatible; ManagementBot/1.0; +https://discord.com)', accept: 'application/json' };
+const HEADERS = { 'user-agent': 'Mozilla/5.0 (compatible; NEXORA/1.0; +https://discord.com)', accept: 'application/json' };
 /** GamerPower platform tokens we post by default (mobile, VR and DRM-free store giveaways are skipped). Override with /freegames stores. */
 const DEFAULT_STORES = ['steam', 'epic', 'gog', 'ubisoft', 'ps4', 'ps5', 'playstation', 'xbox', 'nintendo', 'switch', 'battle.net', 'ea app', 'origin'];
 const isStaff = kalja.isAdmin;

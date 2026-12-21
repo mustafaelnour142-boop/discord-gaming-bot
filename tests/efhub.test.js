@@ -115,7 +115,7 @@ test('bootstrap picks the exact eFootball channel (not leaderboard/review) once;
   const r2 = await efhub.poll(w.client, { fetchFn: w.site.fetchFn, nowTs: NOW + 31 * 60_000 });
   assert.strictEqual(r2.posted, 0); assert.strictEqual(w.posted.length, 3);
   assert.ok(w.site.calls.length - calls <= 2, 'only the two list requests (sitemap conditional) after the cache expired');
-  assert.ok(w.site.calls.every((c) => /ManagementBot-eFHUBFeed/.test(c.headers['user-agent'])));
+  assert.ok(w.site.calls.every((c) => /NEXORA-eFHUBFeed/.test(c.headers['user-agent'])));
   assert.strictEqual(repo.efhub.count(w.guild.id, 'pack'), 3); // seeded all three
 });
 

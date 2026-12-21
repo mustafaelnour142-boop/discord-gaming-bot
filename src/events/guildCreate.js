@@ -8,7 +8,7 @@ const { t } = require('../utils/i18n');
 
 /** Onboarding embed for a newly joined guild (setup steps + dashboard + legal links). */
 function onboardingEmbed(guild) {
-  const dashboard = config.dashboardUrl || 'NEXUS';
+  const dashboard = config.dashboardUrl || 'NEXORA';
   return embeds.base(guild.id)
     .setTitle(t(guild.id, 'onboarding.title', { guild: guild.name }))
     .setDescription(t(guild.id, 'onboarding.desc', {
