@@ -30,7 +30,7 @@ const LINKS = {
   site: SITE, players: SITE + '/players', newPlayers: SITE + '/new-players', packs: SITE + '/packs', articles: SITE + '/articles', managers: SITE + '/managers',
   ios: 'https://apps.apple.com/app/id1591724001', android: 'https://play.google.com/store/apps/details?id=com.nova.peshub22', x: 'https://x.com/eFHUBx',
 };
-const HEADERS = { 'user-agent': 'TeamFalconsBot-eFHUBFeed/1.0 (Discord community bot; polls every 30 min; contact via server staff)', accept: 'text/html,application/xml;q=0.9,*/*;q=0.8', 'accept-language': 'en' };
+const HEADERS = { 'user-agent': 'ManagementBot-eFHUBFeed/1.0 (Discord community bot; polls every 30 min; contact via server staff)', accept: 'text/html,application/xml;q=0.9,*/*;q=0.8', 'accept-language': 'en' };
 const LIST_TTL_MS = 10 * 60_000;
 const DETAIL_TTL_MS = 6 * 3600_000;
 const BLOCK_PAUSE_MS = 2 * 3600_000;

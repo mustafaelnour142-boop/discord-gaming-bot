@@ -2,7 +2,7 @@
 
 **الألعاب المدعومة:** 🪂 Fortnite · ⚽ eFootball · 🥅 EA SPORTS FC · 🚗 GTA 6 / GTA Online · 🛹 skate. · 🔥 Free Fire
 
-**👨‍💻 المصمم:** Mustafa El Nour — [GitHub](https://github.com/mustafaelnour142-boop)
+**👨‍💻 المصمم والمطوّر:** Mustafa Elnour — [GitHub](https://github.com/mustafaelnour142-boop) · [Instagram](https://www.instagram.com/eln0ur_) · [TikTok](https://www.tiktok.com/@eln0ur_1)
 
 ### ⚡ قدرات البوت باختصار
 - رتب لكل لعبة ورتب رانك، وربط حسابك في اللعبة (`/link`).
@@ -20,7 +20,7 @@
 
 بوت متكامل بالعربية (مع بنية جاهزة لإضافة الإنجليزية) لإدارة سيرفر ألعاب: إدارة ورقابة، تذاكر، مستويات واقتصاد، كلانات وبطولات، LFG، أخبار تلقائية، وأكثر من 45 ميزة — كلها **أوامر سلاش** (Slash Commands).
 
-- **التقنيات:** Node.js (LTS ‏18.17+ / 20 / 22)، discord.js v14، SQLite عبر better-sqlite3 (طبقة بيانات قابلة للاستبدال بـ MongoDB).
+- **التقنيات:** Node.js 24، discord.js v14، SQLite عبر better-sqlite3 (طبقة بيانات قابلة للاستبدال بـ MongoDB).
 - **عدد الأوامر:** 49 أمراً رئيسياً تحتوي 182 أمراً فرعياً (أقل بكثير من حد ديسكورد 100 أمر).
 - **24/7:** ملفات جاهزة لـ PM2 و Docker / docker-compose.
 
@@ -130,7 +130,7 @@ docker compose logs -f bot
 ### الخيار ج: VPS من الصفر (Ubuntu)
 ```bash
 sudo apt update && sudo apt install -y curl git build-essential
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 # ارفع المشروع (scp أو git clone) ثم:
 cd discord-gaming-bot && npm install && cp .env.example .env && nano .env

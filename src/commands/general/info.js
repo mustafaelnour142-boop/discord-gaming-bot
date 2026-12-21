@@ -64,7 +64,7 @@ module.exports = {
       const e = embeds.base(g).setTitle(client.user.username).setThumbnail(client.user.displayAvatarURL())
         .setDescription(t(g, 'about.botDescription', { games: games.list().map((x) => `${x.emoji} ${x.name.en}`).join(' • ') }))
         .addFields(
-          { name: t(g, 'about.designerTitle'), value: t(g, 'about.designerValue', { name: about.designer.name, github: about.designer.github }), inline: false },
+          { name: t(g, 'about.designerTitle'), value: t(g, 'about.designerValue', { name: about.designer.name, github: about.designer.github, instagram: about.designer.instagram, tiktok: about.designer.tiktok }), inline: false },
           { name: t(g, 'about.abilitiesTitle'), value: t(g, 'about.abilities'), inline: false },
           { name: t(g, 'info.uptime'), value: formatDuration(client.uptime), inline: true },
           { name: t(g, 'info.ping'), value: `${client.ws.ping}ms`, inline: true },

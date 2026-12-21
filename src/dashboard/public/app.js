@@ -1160,7 +1160,8 @@
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
       </section>
-      <section class="w-features">${feat.map(([ic, k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(`${k}d`))}</span></div>`).join('')}</section></div>`;
+      <section class="w-features">${feat.map(([ic, k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(`${k}d`))}</span></div>`).join('')}</section>
+      <footer class="w-credit" style="text-align:center;padding:18px 12px 26px;opacity:.8;font-size:.9rem">👨‍💻 ${esc(t('w.designer'))} <b>Mustafa Elnour</b> · <a href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram</a> · <a href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>${Number.isFinite(S.me?.botGuilds) ? `<div style="margin-top:6px">🥷 ${esc(t('w.serversCount', { n: S.me.botGuilds }))}</div>` : ''}</footer></div>`;
     $('#otherAcct')?.addEventListener('click', () => { localStorage.removeItem('nx.user'); renderWelcome({}); });
     $('#installBtn')?.addEventListener('click', promptInstall);
     $('#wTheme').addEventListener('click', () => { setPrefs({ theme: resolvedTheme() === 'dark' ? 'light' : 'dark' }); renderWelcome(opts); });

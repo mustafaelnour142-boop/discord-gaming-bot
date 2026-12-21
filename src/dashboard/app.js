@@ -19,6 +19,7 @@ const { sessionMiddleware, csrfProtection, randomId, safeEqual } = require('./se
 const { canManage, isAdminOrOwner } = require('./discord');
 const { buildSchema, validatePatch, applyEntries, validateValue, ValidationError } = require('./schema');
 const pages = require('./pages');
+const legal = require('./legal');
 const { sanitizePrefs } = require('./prefs');
 
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -76,6 +77,10 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
 
+  // Public legal pages (no login): required by Discord Developer Portal / bot listings.
+  app.get('/privacy', (req, res) => res.type('html').send(legal.privacyPage()));
+  app.get('/terms', (req, res) => res.type('html').send(legal.termsPage()));
+
   // ---------------------------------------------------------------- auth
   app.get('/auth/login', (req, res) => {
     if (!discord.oauthConfigured()) return res.status(200).type('html').send(pages.notConfigured());
@@ -127,9 +132,13 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
 
   app.get('/api/me', (req, res) => {
     const s = req.session;
+    // Public marketing stat: how many servers use the bot (count only, no ids/names).
+    let botGuilds = null;
+    try { const g = health?.()?.bot?.guilds; if (Number.isFinite(g)) botGuilds = g; } catch { /* health unavailable */ }
     res.json({
       loginConfigured: discord.oauthConfigured(), publicUrl: baseUrl(), redirectUri: redirectUri(),
       authenticated: Boolean(s?.user), user: s?.user || null, csrf: s?.user ? s.csrf : null, inviteUrl: discord.inviteUrl(),
+      botGuilds,
     });
   });
 

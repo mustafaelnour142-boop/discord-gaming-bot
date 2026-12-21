@@ -48,7 +48,13 @@
       "community": "Community",
       "fun": "Fun"
     },
-    "gamesTitle": "🎮 Supported games"
+    "gamesTitle": "🎮 Supported games",
+    "legalTitle": "⚖️ Privacy & Terms",
+    "legalValue": "[Privacy Policy]({privacy}) • [Terms of Service]({terms})"
+  },
+  "onboarding": {
+    "title": "🥷 Welcome! Thanks for adding the bot to {guild}",
+    "desc": "I'm an Arabic-first gaming & community bot: levels and economy, moderation and tickets, tournaments, game news, and an AI that knows your server.\n\n**Get started in two minutes:**\n1️⃣ Run `/setup quick` in your server to create the basic channels and roles automatically.\n2️⃣ Open the **NEXUS** dashboard to configure every system from your phone: {dashboard}\n3️⃣ Try `/help` for all commands and `/setup panel` to toggle systems.\n\n⚖️ [Privacy Policy]({privacy}) • [Terms of Service]({terms})\nRemoving the bot from the server deletes the server's data from the database.\n\n👨‍💻 Designed & developed by **{designer}** — [Instagram]({instagram}) · [TikTok]({tiktok})"
   },
   "welcome": {
     "title": "👋 Welcome to {server}!",
@@ -79,7 +85,7 @@
   "about": {
     "botDescription": "🎮 All-in-one gaming bot supporting: {games}",
     "designerTitle": "👨‍💻 Designer",
-    "designerValue": "**{name}** — [GitHub]({github})",
+    "designerValue": "**{name}** — [GitHub]({github}) · [Instagram]({instagram}) · [TikTok]({tiktok})",
     "abilitiesTitle": "⚡ What I can do",
     "abilities": "• Game & rank roles + account linking\n• Looking-for-group (LFG) and squads\n• Automatic game news + YouTube & Twitch stream alerts\n• Tournaments with image brackets, clans, matches and challenges\n• XP levels with automatic reward roles, economy, shop and VIP\n• Designed welcome card, moderation, automod, tickets and logs\n• eFootball ranking from division screenshots with staff review and a 👑 King role\n• Fun: jokes, challenges, drop spots, formations, tricks\n• Web dashboard that works on mobile"
   },
