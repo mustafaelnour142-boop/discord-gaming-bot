@@ -5,6 +5,7 @@ const embeds = require('../../utils/embeds');
 const perms = require('../../utils/permissions');
 const games = require('../../config/games');
 const about = require('../../config/about');
+const config = require('../../config');
 
 const CATEGORY_EMOJI = { general: '📌', moderation: '🛡️', admin: '⚙️', gaming: '🎮', economy: '🪙', community: '🤝', fun: '🎉' };
 
@@ -50,7 +51,10 @@ module.exports = {
     const cats = [...new Set([...client.commands.values()].map((c) => c.category))];
     e.addFields({ name: t(g, 'help.gamesTitle'), value: games.list().map((x) => games.displayName(x.id, settingsLang(g))).join(' • '), inline: false });
     for (const c of cats) e.addFields({ name: `${CATEGORY_EMOJI[c] || '📁'} ${t(g, `help.categories.${c}`)}`, value: [...client.commands.values()].filter((x) => x.category === c).map((x) => `\`/${x.data.name}\``).join(' '), inline: false });
-    e.addFields({ name: t(g, 'about.designerTitle'), value: t(g, 'about.designerValue', { name: about.designer.name, github: about.designer.github }), inline: false });
+    e.addFields({ name: t(g, 'about.designerTitle'), value: t(g, 'about.designerValue', { name: about.designer.name, github: about.designer.github, instagram: about.designer.instagram, tiktok: about.designer.tiktok }), inline: false });
+    if (config.dashboardUrl) {
+      e.addFields({ name: t(g, 'help.legalTitle'), value: t(g, 'help.legalValue', { privacy: `${config.dashboardUrl}/privacy`, terms: `${config.dashboardUrl}/terms` }), inline: false });
+    }
     return interaction.reply({ embeds: [e], components: [menu(g, client)], flags: MessageFlags.Ephemeral });
   },
   async autocomplete(interaction, client) {

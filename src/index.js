@@ -2,6 +2,7 @@
 const { Client, GatewayIntentBits, Partials, Collection, ActivityType, Status } = require('discord.js');
 const config = require('./config');
 const logger = require('./utils/logger');
+const { sendAlert } = require('./utils/alerts');
 const db = require('./db');
 const { loadCommands, loadEvents, loadComponentHandlers } = require('./handlers/loader');
 
@@ -9,14 +10,18 @@ const { loadCommands, loadEvents, loadComponentHandlers } = require('./handlers/
  *  process in an unknown state, so shut down (bounded) and exit non-zero for a clean restart. */
 let fatalShutdownStarted = false;
 function installSafetyNets(onFatal) {
-  process.on('unhandledRejection', (reason) => logger.error('[unhandledRejection]', reason));
+  process.on('unhandledRejection', (reason) => {
+    logger.error('[unhandledRejection]', reason);
+    sendAlert('unhandledRejection', reason).catch(() => {});
+  });
   process.on('uncaughtException', (err) => {
     logger.error('[uncaughtException] shutting down for a clean restart', err);
     if (fatalShutdownStarted) return;
     fatalShutdownStarted = true;
     const force = setTimeout(() => process.exit(1), 5000);
     const done = () => { clearTimeout(force); process.exit(1); };
-    Promise.resolve()
+    // Alert first, but bounded: shutdown never waits on the webhook.
+    Promise.race([sendAlert('uncaughtException', err).catch(() => {}), new Promise((r) => setTimeout(r, 2000))])
       .then(() => (onFatal ? onFatal(err) : stopBot()))
       .then(() => { try { db.close(); } catch { /* noop */ } })
       .catch(() => {})
@@ -116,17 +121,20 @@ async function main({ handleSignals }) {
     if (event.once) client.once(event.name, fn); else client.on(event.name, fn);
   }
 
-  client.on('error', (e) => logger.error('[client]', e));
+  client.on('error', (e) => { logger.error('[client]', e); sendAlert('clientError', e).catch(() => {}); });
   client.rest.on('rateLimited', (i) => logger.warn(`[rest] rate limited: ${i.method} ${i.route} retry in ${i.retryAfter}ms (global ${i.global})`));
   client.rest.on('invalidRequestWarning', (i) => logger.warn(`[rest] invalid requests warning: ${i.count}`));
   client.on('debug', (m) => { if (/Fetched Gateway|Connecting to|Identifying|Session Info|Resum|Reconnect|Destroy|Invalid|zombie|Close/i.test(m) && !/heartbeat/i.test(m)) logger.info('[discord]', String(m).replace(/\s+/g, ' ').slice(0, 200)); });
-  client.on('shardError', (e) => logger.error('[shard]', e));
+  client.on('shardError', (e) => { logger.error('[shard]', e); sendAlert('shardError', e).catch(() => {}); });
   // Gateway lifecycle: a silently dropped/stuck shard used to be invisible (client.ws.status never leaves Ready).
-  client.on('shardDisconnect', (ev, id) => logger.warn(`[gateway] shard ${id} disconnected (code ${ev?.code})`));
+  client.on('shardDisconnect', (ev, id) => {
+    logger.warn(`[gateway] shard ${id} disconnected (code ${ev?.code})`);
+    sendAlert('gatewayDisconnect', `shard ${id} code ${ev?.code}`).catch(() => {});
+  });
   client.on('shardReconnecting', (id) => logger.warn(`[gateway] shard ${id} reconnecting`));
   client.on('shardResume', (id, replayed) => logger.info(`[gateway] shard ${id} resumed (${replayed} events replayed)`));
   client.on('shardReady', (id) => logger.info(`[gateway] shard ${id} ready`));
-  client.on('invalidated', () => logger.error('[gateway] session invalidated'));
+  client.on('invalidated', () => { logger.error('[gateway] session invalidated'); sendAlert('gatewayInvalidated', 'session invalidated').catch(() => {}); });
 
   if (handleSignals) {
     const shutdown = async (signal) => {

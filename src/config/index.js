@@ -16,6 +16,9 @@ const config = {
   newsPollMinutes: Number(process.env.NEWS_POLL_MINUTES || 15),
   streamPollMinutes: Number(process.env.STREAM_POLL_MINUTES || 5),
   logLevel: process.env.LOG_LEVEL || 'info',
+  // Public dashboard base URL (for /privacy + /terms links in /help and onboarding).
+  // DASHBOARD_URL may be "auto" (tunnel) — then only RENDER_EXTERNAL_URL is usable here.
+  dashboardUrl: (/^https:\/\//.test(process.env.DASHBOARD_URL || '') ? process.env.DASHBOARD_URL : process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, ''),
 
   // Default command cooldown (seconds) — can be overridden per command and per guild
   defaultCooldown: 3,
