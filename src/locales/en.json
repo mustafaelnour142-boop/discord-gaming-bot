@@ -54,7 +54,7 @@
   },
   "onboarding": {
     "title": "🥷 Welcome! Thanks for adding the bot to {guild}",
-    "desc": "I'm an Arabic-first gaming & community bot: levels and economy, moderation and tickets, tournaments, game news, and an AI that knows your server.\n\n**Get started in two minutes:**\n1️⃣ Run `/setup quick` in your server to create the basic channels and roles automatically.\n2️⃣ Open the **NEXUS** dashboard to configure every system from your phone: {dashboard}\n3️⃣ Try `/help` for all commands and `/setup panel` to toggle systems.\n\n⚖️ [Privacy Policy]({privacy}) • [Terms of Service]({terms})\nRemoving the bot from the server deletes the server's data from the database.\n\n👨‍💻 Designed & developed by **{designer}** — [Instagram]({instagram}) · [TikTok]({tiktok})"
+    "desc": "NEXORA — a complete Arabic gaming & management bot: Fortnite, eFootball, FC and GTA, economy and levels, tournaments, support tickets, automod, AI and a control dashboard. Developed by Mustafa Elnour\n\n**Get started in two minutes:**\n1️⃣ Run `/setup quick` in your server to create the basic channels and roles automatically.\n2️⃣ Open the **NEXORA** dashboard to configure every system from your phone: {dashboard}\n3️⃣ Try `/help` for all commands and `/setup panel` to toggle systems.\n\n⚖️ [Privacy Policy]({privacy}) • [Terms of Service]({terms})\nRemoving the bot from the server deletes the server's data from the database.\n\n👨‍💻 Designed & developed by **{designer}** — [Instagram]({instagram}) · [TikTok]({tiktok})"
   },
   "welcome": {
     "title": "👋 Welcome to {server}!",

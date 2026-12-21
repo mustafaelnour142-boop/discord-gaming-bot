@@ -1,4 +1,6 @@
-# 🎮 بوت ديسكورد لسيرفرات الألعاب — متعدد الألعاب
+# 🥷 NEXORA — بوت ألعاب وإدارة عربي متكامل
+
+NEXORA — بوت ألعاب وإدارة عربي متكامل: Fortnite وeFootball وFC وGTA، اقتصاد ومستويات، بطولات، تذاكر دعم، إشراف تلقائي، ذكاء اصطناعي ولوحة تحكم. من تطوير Mustafa Elnour
 
 **الألعاب المدعومة:** 🪂 Fortnite · ⚽ eFootball · 🥅 EA SPORTS FC · 🚗 GTA 6 / GTA Online · 🛹 skate. · 🔥 Free Fire
 

@@ -930,7 +930,7 @@
       return `<div class="nav-sec${closed ? ' closed' : ''}" data-sec="${g}"><button class="nav-head" type="button" data-sec-toggle="${g}" aria-expanded="${!closed}"><span>${esc(t(`g.${g}`))}</span>${icon('chev', 'chev')}</button>
         <div class="nav-items"><div>${items.map(([id, ic]) => link(`#/g/${S.gid}/${id}`, id, ic, t(`p.${id}`))).join('')}</div></div></div>`;
     };
-    sb.innerHTML = `<a class="side-brand" href="#/" data-tip="Nexus">${logo()}<span class="bt"><b>NEXUS</b><small>${esc(t('app.tagline'))}</small></span></a>
+    sb.innerHTML = `<a class="side-brand" href="#/" data-tip="NEXORA">${logo()}<span class="bt"><b>NEXORA</b><small>${esc(t('app.tagline'))}</small></span></a>
       <div class="side-scroll">
         ${inGuild ? `<button class="guild-switch" type="button" id="guildSwitch" data-tip="${esc(S.dc.guild.name)}">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>${esc(t('s.switch'))}</small></span>${icon('chevUpDown')}</button>${NAV.map(sec).join('')}`
           : `<div class="nav-sec"><div class="nav-items"><div>${link('#/', 'servers', 'server', t('p.servers'))}</div></div></div>`}
@@ -967,7 +967,7 @@
     else if (S.view === 'notfound') parts.push(sep(true), `<span class="cur">404</span>`);
     c.innerHTML = parts.join('');
   }
-  const setTitle = (s) => { document.title = s ? `${s} · NEXUS` : t('app.title'); };
+  const setTitle = (s) => { document.title = s ? `${s} · NEXORA` : t('app.title'); };
   function enableSwipe(el) {
     let x0 = null;
     el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
@@ -1106,7 +1106,7 @@
     setPrefs({ lang: code }); I18N.setLang(code);
     rerenderView(); toast(t('st.langSet'), 'info');
   }
-  function localizeStatic() { $('#saveBar .msg span').textContent = t('sb.unsaved'); $('#discardBtn').textContent = t('sb.discard'); $('#saveBtn').textContent = t('sb.save'); $('#splash .splash-title').textContent = 'NEXUS'; }
+  function localizeStatic() { $('#saveBar .msg span').textContent = t('sb.unsaved'); $('#discardBtn').textContent = t('sb.discard'); $('#saveBtn').textContent = t('sb.save'); $('#splash .splash-title').textContent = 'NEXORA'; }
   function rerenderView() {
     localizeStatic();
     if (S.view === 'welcome') return renderWelcome(S.welcomeOpts || {});
@@ -1137,19 +1137,21 @@
     const notConf = !S.me?.loginConfigured;
     const last = readJSON('nx.user', null);
     const cancelled = /login=cancelled/.test(location.hash);
-    const feat = [['shield', 'w.f1'], ['star', 'w.f2'], ['trophy', 'w.f3'], ['radio', 'w.f4']];
+    const feat = [['shield', 'w.f1'], ['star', 'w.f2'], ['trophy', 'w.f3'], ['radio', 'w.f4'], ['ticket', 'w.f5'], ['sparkle', 'w.f6']];
+    const addBtn = S.me?.inviteUrl ? `<a class="btn btn-primary" href="${esc(S.me.inviteUrl)}" target="_blank" rel="noopener noreferrer">${icon('plus')}${esc(t('w.addBot'))}</a>` : '';
     const cta = notConf
       ? `<div class="card" style="max-width:520px"><h3>${icon('lock')} ${esc(t('w.notConf'))}</h3><p class="muted" style="margin:0">${esc(t('w.notConfD'))} <a href="/login-not-configured">${esc(t('w.details'))}</a></p></div>`
       : last && (opts.expired || !cancelled)
-        ? `<div class="w-cta"><a class="btn btn-discord" data-login href="${loginHref()}">${last.avatar ? `<img class="avatar" src="${esc(last.avatar)}" alt="" style="width:26px;height:26px">` : DISCORD_SVG}${esc(t('w.continueAs', { name: last.name }))}</a><button class="btn btn-ghost" type="button" id="otherAcct">${esc(t('w.otherAccount'))}</button></div>`
-        : `<div class="w-cta"><a class="btn btn-discord" data-login href="${loginHref()}">${DISCORD_SVG}${esc(t('w.login'))}</a>${S.installEvt ? `<button class="btn btn-ghost" type="button" id="installBtn">${icon('download')}${esc(t('w.install'))}</button>` : ''}</div>`;
+        ? `<div class="w-cta"><a class="btn btn-discord" data-login href="${loginHref()}">${last.avatar ? `<img class="avatar" src="${esc(last.avatar)}" alt="" style="width:26px;height:26px">` : DISCORD_SVG}${esc(t('w.continueAs', { name: last.name }))}</a>${addBtn}<button class="btn btn-ghost" type="button" id="otherAcct">${esc(t('w.otherAccount'))}</button></div>`
+        : `<div class="w-cta"><a class="btn btn-discord" data-login href="${loginHref()}">${DISCORD_SVG}${esc(t('w.login'))}</a>${addBtn}${S.installEvt ? `<button class="btn btn-ghost" type="button" id="installBtn">${icon('download')}${esc(t('w.install'))}</button>` : ''}</div>`;
     root.innerHTML = `<div class="welcome">
-      <header class="w-top"><div class="w-brand">${logo()}<span>NEXUS</span></div><div class="row" style="gap:8px">${langPill()}<button class="icon-btn" type="button" id="wTheme" aria-label="${esc(t('q.toggleTheme'))}">${icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')}</button></div></header>
+      <header class="w-top"><div class="w-brand">${logo()}<span>NEXORA</span></div><div class="row" style="gap:8px">${langPill()}<button class="icon-btn" type="button" id="wTheme" aria-label="${esc(t('q.toggleTheme'))}">${icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')}</button></div></header>
       <section class="w-hero page-enter">
         <div>
           <div class="w-badge"><i></i>${esc(t('w.badge'))}</div>
           <h1 class="w-title">${esc(t('w.title1'))}<br><span class="grad-text">${esc(t('w.title2'))}</span></h1>
           <p class="w-sub">${esc(t('w.sub'))}</p>
+          ${Number.isFinite(S.me?.botGuilds) ? `<div class="w-stat">🥷 <b>${esc(String(S.me.botGuilds))}</b><span>${esc(t('w.serversCount', { n: S.me.botGuilds }))}</span></div>` : ''}
           ${cta}
           ${opts.expired ? `<div class="w-alert info">${esc(t('w.expired'))}</div>` : ''}
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
@@ -1161,7 +1163,7 @@
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
       </section>
       <section class="w-features">${feat.map(([ic, k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(`${k}d`))}</span></div>`).join('')}</section>
-      <footer class="w-credit" style="text-align:center;padding:18px 12px 26px;opacity:.8;font-size:.9rem">👨‍💻 ${esc(t('w.designer'))} <b>Mustafa Elnour</b> · <a href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram</a> · <a href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>${Number.isFinite(S.me?.botGuilds) ? `<div style="margin-top:6px">🥷 ${esc(t('w.serversCount', { n: S.me.botGuilds }))}</div>` : ''}</footer></div>`;
+      <footer class="w-credit" style="text-align:center;padding:18px 12px 26px;opacity:.8;font-size:.9rem">👨‍💻 ${esc(t('w.designer'))} <b>Mustafa Elnour</b> · <a href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram</a> · <a href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok</a> · <a href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer></div>`;
     $('#otherAcct')?.addEventListener('click', () => { localStorage.removeItem('nx.user'); renderWelcome({}); });
     $('#installBtn')?.addEventListener('click', promptInstall);
     $('#wTheme').addEventListener('click', () => { setPrefs({ theme: resolvedTheme() === 'dark' ? 'light' : 'dark' }); renderWelcome(opts); });

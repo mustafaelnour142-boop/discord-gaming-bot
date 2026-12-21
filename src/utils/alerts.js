@@ -47,7 +47,7 @@ async function sendAlert(kind, err, opts = {}) {
   recent.set(key, now);
   lastSentAt = now;
   sentThisHour.push(now);
-  const content = `🚨 **Management-Bot alert** \`${sanitize(kind)}\`${detail ? `\n${detail}` : ''}\n<t:${Math.floor(now / 1000)}:f>`;
+  const content = `🚨 **NEXORA alert** \`${sanitize(kind)}\`${detail ? `\n${detail}` : ''}\n<t:${Math.floor(now / 1000)}:f>`;
   try {
     const doFetch = opts.fetchImpl || fetch;
     const res = await doFetch(url, {

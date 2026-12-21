@@ -1,4 +1,4 @@
-/* ===== Nexus — premium dark dashboard. Mobile-first, RTL/LTR via logical properties, light theme, accent theming. ===== */
+/* ===== NEXORA — premium dark dashboard. Mobile-first, RTL/LTR via logical properties, light theme, accent theming. ===== */
 @font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Cairo"; src: url("/fonts/cairo.woff2") format("woff2"); font-weight: 200 1000; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
 :root {
@@ -331,6 +331,9 @@ html[dir="rtl"] .bar > i { transform-origin: right; }
 html[lang="ar"] .w-title { line-height: 1.3; letter-spacing: 0; }
 .grad-text { background: linear-gradient(120deg, var(--a1), var(--a2) 55%, var(--a3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .w-sub { color: var(--muted); font-size: 1.08rem; max-width: 540px; margin: 0 0 28px; }
+.w-stat { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; margin: -8px 0 22px; border-radius: 14px; border: 1px solid rgba(var(--a1-rgb), .35); background: rgba(var(--a1-rgb), .1); font-size: .95rem; }
+.w-stat b { font-size: 1.35rem; font-weight: 850; }
+.w-stat span { color: var(--muted); }
 .w-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .w-note { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: .82rem; margin-top: 16px; max-width: 520px; }
 .w-note .i { width: 16px; height: 16px; color: var(--ok); }
@@ -346,7 +349,7 @@ html[lang="ar"] .w-title { line-height: 1.3; letter-spacing: 0; }
 .float-card { position: absolute; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line2); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-lg); font-size: .84rem; font-weight: 650; animation: float 5s var(--ease) infinite; }
 .float-card .fi { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(var(--a1-rgb), .18); color: var(--a1); }
 .fc1 { top: 10%; inset-inline-start: -2%; } .fc2 { top: 46%; inset-inline-end: -6%; animation-delay: -1.6s; } .fc3 { bottom: 8%; inset-inline-start: 8%; animation-delay: -3s; }
-.w-features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 1180px; width: 100%; margin: 0 auto; padding: 0 22px calc(40px + var(--safe-b)); }
+.w-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 1180px; width: 100%; margin: 0 auto; padding: 0 22px calc(40px + var(--safe-b)); }
 .w-feature { padding: 18px; }
 .w-feature .fi { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, rgba(var(--a1-rgb), .22), rgba(var(--a2-rgb), .14)); color: var(--text); margin-bottom: 12px; }
 .w-feature b { display: block; margin-bottom: 2px; } .w-feature span { color: var(--muted); font-size: .86rem; }
