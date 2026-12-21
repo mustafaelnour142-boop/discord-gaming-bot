@@ -291,7 +291,7 @@ function linkedEpic(g, userId) {
 // ---------- channels / staff ----------
 function staffChannelId(g) {
   const s = settings.get(g);
-  return cfgOf(g).staffChannel || s.efootball?.reviewChannel || s.aimod?.reportChannel || s.channels?.modLogs || s.channels?.logs || null;
+  return cfgOf(g).staffChannel || s.aimod?.reportChannel || s.channels?.modLogs || s.channels?.logs || null;
 }
 function isStaff(member) { return require('./airank').isStaff(member); }
 function isStatsChannel(g, channel) {

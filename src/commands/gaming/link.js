@@ -12,7 +12,7 @@ const { UserError } = require('../../utils/errors');
 
 /** Link a game account (any supported game) to Discord (feature 38) + set rank role (feature 16). */
 module.exports = {
-  data: new SlashCommandBuilder().setName('link').setDescription('ربط حساب لعبتك (فورت نايت، FC، GTA، سكيت، فري فاير…) بحسابك')
+  data: new SlashCommandBuilder().setName('link').setDescription('ربط حساب لعبتك (فورت نايت، GTA، فري فاير) بحسابك')
     .addSubcommand((s) => s.setName('set').setDescription('ربط حساب')
       .addStringOption((o) => o.setName('game').setDescription('اللعبة').setRequired(true).addChoices(...games.choices()))
       .addStringOption((o) => o.setName('account').setDescription('اسم الحساب أو الـ ID في اللعبة (Epic، EA ID، Rockstar، UID…)').setRequired(true).setMaxLength(64))

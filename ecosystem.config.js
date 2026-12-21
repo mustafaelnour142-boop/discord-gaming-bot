@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 
 const pass = (...keys) => Object.fromEntries(keys.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-const shared = pass('DISCORD_TOKEN', 'CLIENT_ID', 'GUILD_ID', 'FORTNITE_API_KEY', 'OWNER_IDS', 'DATABASE_PATH', 'BACKUP_DIR', 'LOG_LEVEL', 'TZ', 'ENABLE_PRESENCE', 'EFOOTBALL_RSS_URL', 'FORTNITE_RSS_URL', 'NEWS_POLL_MINUTES', 'DEFAULT_LANGUAGE');
+const shared = pass('DISCORD_TOKEN', 'CLIENT_ID', 'GUILD_ID', 'FORTNITE_API_KEY', 'OWNER_IDS', 'DATABASE_PATH', 'BACKUP_DIR', 'LOG_LEVEL', 'TZ', 'ENABLE_PRESENCE', 'FORTNITE_RSS_URL', 'NEWS_POLL_MINUTES', 'DEFAULT_LANGUAGE');
 const dashboardPort = process.env.DASHBOARD_PORT || '3000';
 const metrics = process.env.CLOUDFLARED_METRICS || '127.0.0.1:20241';
 const cloudflared = process.env.CLOUDFLARED_BIN || [path.join(os.homedir(), '.local/bin/cloudflared'), '/usr/local/bin/cloudflared', '/usr/bin/cloudflared'].find((p) => fs.existsSync(p));

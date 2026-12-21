@@ -10,13 +10,13 @@ module.exports = {
   },
   categories: { tickets: null, clans: null, tempVoice: null },
   roles: { admin: [], mod: [], muted: null, vip: null, potw: null, inactive: null, eventPing: null, autoJoin: [] },
-  gameRoles: {}, // { fortnite: roleId, efootball: roleId, fc: roleId, gta: roleId, skate: roleId, freefire: roleId }
+  gameRoles: {}, // { fortnite: roleId, gta: roleId, freefire: roleId }
   welcome: { enabled: true, dm: false, image: null, card: true },
   leave: { enabled: true },
   automod: {
     enabled: true,
     antiSpam: true, spamMessages: 6, spamSeconds: 5,
-    antiLinks: true, allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'efootball.konami.net', 'ea.com', 'rockstargames.com', 'ff.garena.com', 'youtube.com', 'youtu.be'],
+    antiLinks: true, allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'rockstargames.com', 'ff.garena.com', 'youtube.com', 'youtu.be'],
     antiInvites: true,
     bannedWords: [],
     maxMentions: 6,
@@ -27,7 +27,6 @@ module.exports = {
   leveling: { enabled: true, announce: true, stackRoles: true, noXpChannels: [] },
   economy: { enabled: true },
   streams: { enabled: true, pingRole: null },
-  efootball: { enabled: true, leaderboardChannel: null, reviewChannel: null, leaderboardMessage: null, kingRole: null, kingUser: null, staffRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
   fnai: { // AI intelligence (Gemini): dedicated channel, server/bot knowledge (RAG), general knowledge, web search. All editable live from the dashboard "AI Intelligence" page.
@@ -69,13 +68,12 @@ module.exports = {
     draw: true, drawDaily: 3, // image generation (needs a Gemini key with image quota)
     guildDaily: 80, // all media AI calls of the server per day
     tournamentImages: true, // local poster + champion card (no AI quota)
-    efootballPrecheck: true, // advisory screenshot pre-check for the eFootball review (never approves)
     visionModel: null, imageModel: null,
     panelChannelId: null, panelMessageId: null,
   },
   airank: { // AI rank requests (systems/airank.js): member tells the AI their rank → staff approve/reject/edit. Dashboard page "AI Settings".
     enabled: true,
-    staffChannel: null, // null = the eFootball review channel (existing verification), else mod-log / logs channel
+    staffChannel: null, // null = mod-log / logs channel
     userDaily: 5, cooldownSeconds: 30, // per member
     proofPrecheck: true, // advisory AI check of an attached proof image (never approves)
     model: null,
@@ -84,7 +82,7 @@ module.exports = {
     enabled: true,
     inAiChannel: true, // accept screenshots in the AI channel (🤖・اسأل-البوت)
     channels: [], // optional extra stats channels
-    staffChannel: null, // null = the eFootball review channel, else AI-mod report / mod-log channel
+    staffChannel: null, // null = AI-mod report / mod-log channel
     minMatches: 20, // fewer matches → rated but not ranked
     requireReview: false, // true = every submission waits for staff approval
     userDaily: 5, // submissions per member per day
@@ -97,7 +95,6 @@ module.exports = {
   playing: { enabled: true, channelId: null, messageId: null, manual: {}, bootstrapped: false }, // "who is playing Fortnite now" live panel
   birthdays: { enabled: true, channelId: null, roleId: null, coins: 100, timezone: 'Europe/Berlin', hour: 8 }, // birthday congrats: channel, 24h role, yearly coin gift, guild timezone + greeting hour
   freegames: { enabled: true, channelId: null, pingRoleId: null, epic: true, gamerpower: true, stores: [], maxPerPoll: 3 }, // free game alerts (stores [] = default list)
-  efhub: { enabled: true, channelId: null, panelMessageId: null, bootstrapped: false, packs: true, articles: true, maxPerPoll: 2 }, // eFHUB feed: new packs + articles in the eFootball channel + pinned link panel
   fnpack: { // Fortnite pack: item shop, weekly leaderboard, season countdown, kill races
     channelId: null, // where the shop / weekly / season posts go (the Fortnite channel)
     shop: { enabled: true, pingRoleId: null },

@@ -1,7 +1,7 @@
 {
   "name": "discord-gaming-bot",
   "version": "1.0.0",
-  "description": "بوت ديسكورد احترافي متعدد الألعاب: Fortnite و eFootball و EA FC و GTA و skate. و Free Fire (عربي أولاً)",
+  "description": "بوت ديسكورد احترافي متعدد الألعاب: Fortnite و GTA و Free Fire (عربي أولاً)",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",

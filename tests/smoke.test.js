@@ -24,7 +24,7 @@ function sampleValue(opt, ctx) {
   switch (opt.type) {
     case 3: { // string
       if (opt.choices?.length) return opt.choices[0].value;
-      const map = { duration: '1h', time: '21:00', start: '2h', end: '4h', options: 'فورت نايت | eFootball | كلاهما', color: '#ff0055', domain: 'example.com', words: 'كلمة,bad',
+      const map = { duration: '1h', time: '21:00', start: '2h', end: '4h', options: 'فورت نايت | GTA | كلاهما', color: '#ff0055', domain: 'example.com', words: 'كلمة,bad',
         word: 'bad', key: 'welcome.title', text: 'مرحبا {user}', tag: 'TST', account: 'NinjaTest', message_id: '123', mode: 'Solo', rank: 'Gold', challenge: 'd_fn_win',
         tournament: '1', clan: '1', event: '1', user_id: '99', list: 'support,report', command: 'ping', name: `Name${Math.floor(Math.random() * 1e6)}`, link: 'https://example.com/proof.png', lang: 'ar' };
       return map[n] ?? 'test value';

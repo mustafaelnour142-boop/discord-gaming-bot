@@ -24,7 +24,7 @@ let seq = 0;
 function fakeGuild() {
   const posts = [];
   const review = { isTextBased: () => true, send: async (p) => { posts.push(p); return { id: 's' + posts.length, edit: async () => {} }; } };
-  settings.set(G, 'efootball.reviewChannel', 'review');
+  settings.set(G, 'aimod.reportChannel', 'review');
   return { guild: { id: G, name: 'UCHIHA CLAN', channels: { cache: new Map([['review', review]]), fetch: async () => null } }, posts };
 }
 function msg(guild, userId, { content = '', channel = AI, staff = false } = {}) {

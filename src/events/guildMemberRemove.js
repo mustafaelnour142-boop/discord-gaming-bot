@@ -9,7 +9,6 @@ module.exports = {
     require('../systems/fnstats').onMemberChange(member.guild);
     if (member.partial) return;
     await welcome.onLeave(member);
-    await require('../systems/efootball').onMemberLeave(member).catch(() => {});
     await require('../systems/fnvote').onMemberLeave(member).catch(() => {});
     await require('../systems/birthdays').onMemberLeave(member).catch(() => {});
     try { const fp = require('../db/repositories').fnpack; fp.wishlist.purgeUser(member.guild.id, member.id); fp.snapshots.purgeUser(member.guild.id, member.id); } catch { /* ignore */ }

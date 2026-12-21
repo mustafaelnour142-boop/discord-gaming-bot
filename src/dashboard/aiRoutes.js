@@ -213,7 +213,7 @@ function mountAi(guild, { wrap, HttpError, requireAdmin = (req, res, next) => ne
       config: s.aimod, media: s.aimedia,
       assistant: { enabled: s.fnai.enabled, channelId: s.fnai.channelId, model: s.fnai.model, persona: s.fnai.persona, tone: s.fnai.tone, userDaily: s.fnai.userDaily, guildDaily: s.fnai.guildDaily },
       welcomeCard: s.welcome?.card !== false,
-      rank: s.airank, rankStats: require('../systems/airank').stats(g), rankStaffFallback: s.efootball?.reviewChannel || s.aimod?.reportChannel || s.channels?.modLogs || s.channels?.logs || null, reportFallback: s.channels?.modLogs || s.channels?.logs || null, timeoutAfterWarns: s.automod?.timeoutAfterWarns, autoTimeoutMinutes: s.automod?.timeoutMinutes,
+      rank: s.airank, rankStats: require('../systems/airank').stats(g), rankStaffFallback: s.aimod?.reportChannel || s.channels?.modLogs || s.channels?.logs || null, reportFallback: s.channels?.modLogs || s.channels?.logs || null, timeoutAfterWarns: s.automod?.timeoutAfterWarns, autoTimeoutMinutes: s.automod?.timeoutMinutes,
       fnstats: s.fnstats, fnstatsData: (() => { try { return require('../systems/fnstats').stats(g); } catch { return null; } })(),
       status: { keySet: gemini.hasKey(), modChain: require('../systems/ai/modclassify').CHAIN, media: media.publicStatus(g) },
       stats: aimod.stats(g),
@@ -279,7 +279,7 @@ function sanitizeModConfig(b, s) {
   }
   const md = b.media && typeof b.media === 'object' ? b.media : null;
   if (md) {
-    bools(md, out.aimedia, ['vision', 'clips', 'draw', 'tournamentImages', 'efootballPrecheck']);
+    bools(md, out.aimedia, ['vision', 'clips', 'draw', 'tournamentImages']);
     nums(md, out.aimedia, { visionDaily: [0, 200], clipDaily: [0, 50], clipMaxMB: [1, 14], clipCooldownMinutes: [0, 1440], drawDaily: [0, 50], guildDaily: [0, 2000] });
     if (md.visionModel !== undefined) out.aimedia.visionModel = model(md.visionModel);
     if (md.imageModel !== undefined) out.aimedia.imageModel = model(md.imageModel);
