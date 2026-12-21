@@ -3,10 +3,12 @@
  * Opt-in global slash-command registration on startup (REGISTER_GLOBAL_COMMANDS=true).
  * Lets the bot be published for any server without shell access to the host
  * (e.g. Render) to run `npm run deploy:global`. Runs once per process, after
- * the client is ready. When GUILD_ID is set, that guild's guild-scoped
- * commands are cleared afterwards so the home server does not show every
- * command twice (global + guild). Failure is logged, never fatal: the bot
- * keeps running with whatever commands Discord already has.
+ * the client is ready. Afterwards the guild-scoped commands of every guild
+ * the bot serves (client.guilds.cache) are cleared so no server shows every
+ * command twice (global + guild); GUILD_ID is attempted too when set and not
+ * already in the cache (it may be stale / a guild the bot left). Per-guild
+ * clear failures only warn. Failure is logged, never fatal: the bot keeps
+ * running with whatever commands Discord already has.
  */
 const { REST, Routes } = require('discord.js');
 const config = require('../config');
@@ -39,13 +41,28 @@ async function registerGlobalCommands(client, opts = {}) {
     const data = await rest.put(Routes.applicationCommands(clientId), { body });
     const count = Array.isArray(data) ? data.length : body.length;
     logger.info(`[commands] ✅ تم تسجيل ${count} أمر عالمياً — قد تستغرق حتى ساعة للظهور في كل السيرفرات.`);
-    if (guildId) {
+    // Clear guild-scoped duplicates everywhere the bot currently serves,
+    // plus GUILD_ID when set and not cached (attempt only — may be stale).
+    const guildIds = new Set();
+    const cache = client?.guilds?.cache;
+    if (cache && typeof cache.keys === 'function') {
+      for (const id of cache.keys()) if (id) guildIds.add(String(id));
+    } else if (cache && typeof cache.values === 'function') {
+      for (const guild of cache.values()) if (guild?.id) guildIds.add(String(guild.id));
+    }
+    if (guildId) guildIds.add(String(guildId));
+
+    let cleared = 0;
+    for (const id of guildIds) {
       try {
-        await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: [] });
-        logger.info(`[commands] 🧹 تم مسح أوامر السيرفر ${guildId} المحلية لمنع تكرار الأوامر فيه.`);
+        await rest.put(Routes.applicationGuildCommands(clientId, id), { body: [] });
+        cleared += 1;
       } catch (err) {
-        logger.warn(`[commands] ⚠️ نجح التسجيل العالمي لكن فشل مسح أوامر السيرفر ${guildId} المحلية: ${err.message} — قد تظهر الأوامر مكررة فيه مؤقتاً.`);
+        logger.warn(`[commands] ⚠️ فشل مسح أوامر السيرفر ${id} المحلية: ${err.message} — قد تظهر الأوامر مكررة فيه مؤقتاً.`);
       }
+    }
+    if (guildIds.size) {
+      logger.info(`[commands] 🧹 تم مسح الأوامر المحلية في ${cleared} من ${guildIds.size} سيرفر لمنع تكرار الأوامر.`);
     }
     return true;
   } catch (err) {

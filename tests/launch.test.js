@@ -164,4 +164,42 @@ test('registerGlobalCommands: opt-in only, global PUT then guild clear, once per
   registerCommands._reset();
   const halfRest = { put: async (route, opts) => { if (route.includes('/guilds/')) throw new Error('nope'); return opts.body; } };
   assert.strictEqual(await registerCommands.registerGlobalCommands(client, { ...base, env: { REGISTER_GLOBAL_COMMANDS: 'TRUE' }, rest: halfRest }), true);
+
+  // clears guild-scoped commands in EVERY served guild (+ stale GUILD_ID attempt),
+  // one guild failing neither stops the rest nor fails the whole registration
+  registerCommands._reset();
+  const multiClient = {
+    ...client,
+    guilds: { cache: new Collection([['g1', { id: 'g1' }], ['g2', { id: 'g2' }], ['g3', { id: 'g3' }]]) },
+  };
+  const multiCalls = [];
+  const multiRest = {
+    put: async (route, opts) => {
+      multiCalls.push([route, opts]);
+      if (route === Routes.applicationGuildCommands('app1', 'g2')) throw new Error('missing access');
+      return opts.body;
+    },
+  };
+  assert.strictEqual(
+    await registerCommands.registerGlobalCommands(multiClient, { ...base, guildId: 'staleGuild', env: { REGISTER_GLOBAL_COMMANDS: 'true' }, rest: multiRest }),
+    true,
+  );
+  assert.strictEqual(multiCalls[0][0], Routes.applicationCommands('app1'), 'global first');
+  assert.deepStrictEqual(
+    multiCalls.slice(1).map(([route]) => route),
+    ['g1', 'g2', 'g3', 'staleGuild'].map((id) => Routes.applicationGuildCommands('app1', id)),
+    'every cached guild cleared, stale GUILD_ID attempted last',
+  );
+  assert.ok(multiCalls.slice(1).every(([, opts]) => Array.isArray(opts.body) && opts.body.length === 0));
+
+  // GUILD_ID already in cache: cleared once, not twice
+  registerCommands._reset();
+  const dedupeCalls = [];
+  const dedupeRest = { put: async (route, opts) => { dedupeCalls.push(route); return opts.body; } };
+  assert.strictEqual(
+    await registerCommands.registerGlobalCommands(multiClient, { ...base, guildId: 'g1', env: { REGISTER_GLOBAL_COMMANDS: 'true' }, rest: dedupeRest }),
+    true,
+  );
+  assert.strictEqual(dedupeCalls.filter((r) => r === Routes.applicationGuildCommands('app1', 'g1')).length, 1);
+  assert.strictEqual(dedupeCalls.length, 4, 'global + 3 guilds');
 });
