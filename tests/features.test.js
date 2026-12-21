@@ -55,7 +55,7 @@ test('orderParticipants: seeded, level, random', () => {
 
 test('seeded 6-player tournament: byes, advancement, champion', () => {
   const g = 'g-seed';
-  const id = repo.tournaments.create(g, { name: 'Seed Cup', game: 'fc', maxPlayers: 8, channelId: 'c', createdBy: 'u' });
+  const id = repo.tournaments.create(g, { name: 'Seed Cup', game: 'fortnite', maxPlayers: 8, channelId: 'c', createdBy: 'u' });
   const ids = ['s1', 's2', 's3', 's4', 's5', 's6'];
   for (const u of ids) repo.tournaments.join(id, u);
   ids.forEach((u, i) => repo.tournaments.setSeed(id, u, i + 1));

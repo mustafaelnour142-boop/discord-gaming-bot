@@ -75,7 +75,7 @@ test('single-elimination bracket with byes', () => {
 
 test('tournament full flow crowns a champion', () => {
   const g = 'g-tour';
-  const id = repo.tournaments.create(g, { name: 'Cup', game: 'efootball', maxPlayers: 8, channelId: 'c', createdBy: 'u' });
+  const id = repo.tournaments.create(g, { name: 'Cup', game: 'fortnite', maxPlayers: 8, channelId: 'c', createdBy: 'u' });
   for (const u of ['p1', 'p2', 'p3', 'p4']) repo.tournaments.join(id, u);
   tournaments.start(repo.tournaments.get(id));
   let champion = null; let guard = 0;
@@ -158,15 +158,14 @@ test('backup export/import round-trip is guild-scoped', () => {
 });
 
 test('game registry exposes all games and choices', () => {
-  assert.deepStrictEqual(games.list().map((g) => g.id), ['fortnite', 'efootball', 'fc', 'gta', 'skate', 'freefire']);
-  assert.strictEqual(games.choices().length, 6);
+  assert.deepStrictEqual(games.list().map((g) => g.id), ['fortnite', 'gta', 'freefire']);
+  assert.strictEqual(games.choices().length, 3);
   assert.ok(games.choices().length <= 25);
   for (const g of games.list()) {
     assert.ok(g.modes.length && g.ranks.length <= 25 && g.ranks.length && g.news && g.info?.about?.ar && g.accountLabel.ar, g.id);
     assert.ok(g.news.type === 'fortnite-api' || /^https:\/\//.test(g.news.rss), `${g.id} news source`);
   }
   assert.deepStrictEqual(games.choicesWith('pois').map((c) => c.value), ['fortnite', 'freefire']);
-  assert.deepStrictEqual(games.choicesWith('formations').map((c) => c.value), ['efootball', 'fc']);
 });
 
 test('every game has fun content and default news toggle', () => {

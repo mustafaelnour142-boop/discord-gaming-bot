@@ -66,7 +66,7 @@ test('Tickets: panel select → modal → channel; claim + close', async () => {
 
 test('Polls: vote, switch vote, multiple', async () => {
   const s = setup();
-  const i = await s.run('poll', s.owner, 'create', { question: 'أفضل لعبة؟', options: 'Fortnite | eFootball' });
+  const i = await s.run('poll', s.owner, 'create', { question: 'أفضل لعبة؟', options: 'Fortnite | GTA' });
   const pollId = Number(ids(i.replies[0])[0].split(':')[2]);
   await s.click(`poll:v:${pollId}:0`, s.p2);
   await s.click(`poll:v:${pollId}:1`, s.p2);
@@ -105,7 +105,7 @@ test('Clans: create, invite, accept; clan war accept + result', async () => {
 
 test('Match: record → opponent confirms → stats', async () => {
   const s = setup();
-  const rec = await s.run('match', s.owner, 'record', { game: 'efootball', opponent: s.p2.user, my_score: 3, opponent_score: 1 });
+  const rec = await s.run('match', s.owner, 'record', { game: 'fortnite', opponent: s.p2.user, my_score: 3, opponent_score: 1 });
   const matchId = Number(ids(rec.replies[0])[0].split(':')[2]);
   assert.strictEqual(repo.matches.get(matchId).status, 'pending');
   await s.click(`match:ok:${matchId}`, s.p2);
@@ -154,6 +154,6 @@ test('Setup quick creates channels, hub and roles', async () => {
   await s.commands.get('setup').execute(i, s.client);
   const cfg = settings.get(s.guild.id);
   for (const k of ['welcome', 'logs', 'news', 'lfg', 'reports', 'transcripts']) assert.ok(cfg.channels[k], `channel ${k}`);
-  assert.ok(cfg.tempVoice.hubChannel && cfg.roles.muted && cfg.gameRoles.efootball);
+  assert.ok(cfg.tempVoice.hubChannel && cfg.roles.muted && cfg.gameRoles.fortnite);
   void ChannelType;
 });

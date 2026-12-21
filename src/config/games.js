@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Game registry (multi-game: Fortnite, eFootball, EA SPORTS FC, GTA, skate., Free Fire).
+ * Game registry (Fortnite, GTA, Free Fire).
  * Game registry. To add a new game, add one entry here — roles, LFG, ranks,
  * challenges, news, fun commands and stats all read from this registry.
  *
@@ -34,54 +34,6 @@ const games = {
     imagesUrl: 'https://fortnite-api.com/v2/cosmetics/new',
     pois: ['Tilted Towers', 'Pleasant Park', 'Retail Row', 'Salty Springs', 'Lazy Lake', 'Misty Meadows', 'Sweaty Sands', 'Holly Hedges', 'Slurpy Swamp', 'Catty Corner', 'Frenzy Fields', 'Coral Castle'],
   },
-  efootball: {
-    id: 'efootball',
-    name: { ar: 'إي فوتبول', en: 'eFootball' },
-    emoji: '⚽',
-    color: 0x1e88e5,
-    roleName: 'eFootball',
-    modes: ['1v1', 'Co-op 2v2', 'Co-op 3v3', 'Event', 'Friend Match', 'Division'],
-    ranks: ['Division 10', 'Division 9', 'Division 8', 'Division 7', 'Division 6', 'Division 5', 'Division 4', 'Division 3', 'Division 2', 'Division 1'],
-    maxSquad: 3,
-    accountLabel: { ar: 'معرّف eFootball (ID)', en: 'eFootball user ID' },
-    info: {
-      publisher: 'KONAMI',
-      platforms: 'PlayStation • Xbox • PC • Mobile',
-      website: 'https://www.konami.com/efootball',
-      about: { ar: 'لعبة كرة القدم المجانية من KONAMI: مباريات أونلاين وأحداث وديفيجنات.', en: 'KONAMI\'s free-to-play football: online matches, events and divisions.' },
-    },
-    news: {
-      type: 'rss',
-      rss: process.env.EFOOTBALL_RSS_URL || 'https://news.google.com/rss/search?q=eFootball&hl=ar&gl=SA&ceid=SA:ar',
-    },
-    stats: { provider: 'internal' },
-    formations: ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '4-1-2-1-2', '5-2-1-2', '3-4-3', '4-2-2-2'],
-    teams: ['Real Madrid', 'FC Barcelona', 'Manchester City', 'Liverpool', 'Bayern München', 'Paris Saint-Germain', 'Inter', 'Juventus', 'Al Hilal', 'Al Nassr', 'Arsenal', 'Bayer Leverkusen'],
-  },
-  fc: {
-    id: 'fc',
-    name: { ar: 'إي إيه سبورتس إف سي', en: 'EA SPORTS FC' },
-    emoji: '🥅',
-    color: 0x00c853,
-    roleName: 'EA FC',
-    modes: ['Ultimate Team', 'Division Rivals', 'FUT Champions', 'Squad Battles', 'Clubs', 'Rush', 'Kick-Off', 'Career Mode'],
-    ranks: ['Division 10', 'Division 9', 'Division 8', 'Division 7', 'Division 6', 'Division 5', 'Division 4', 'Division 3', 'Division 2', 'Division 1', 'Elite Division'],
-    maxSquad: 4,
-    accountLabel: { ar: 'معرّف EA ID', en: 'EA ID' },
-    info: {
-      publisher: 'EA SPORTS',
-      platforms: 'PlayStation • Xbox • PC • Switch',
-      website: 'https://www.ea.com/games/ea-sports-fc',
-      about: { ar: 'لعبة كرة القدم من EA SPORTS: ألتميت تيم، الرايفلز، كلوبز ووضع المسيرة.', en: 'EA SPORTS football: Ultimate Team, Rivals, Clubs and Career Mode.' },
-    },
-    news: {
-      type: 'rss',
-      rss: process.env.FC_RSS_URL || 'https://news.google.com/rss/search?q=EA%20SPORTS%20FC&hl=ar&gl=SA&ceid=SA:ar',
-    },
-    stats: { provider: 'internal' },
-    formations: ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '4-1-2-1-2', '5-2-1-2', '3-4-2-1', '4-3-2-1', '4-2-2-2', '4-4-1-1'],
-    teams: ['Real Madrid', 'FC Barcelona', 'Manchester City', 'Liverpool', 'Arsenal', 'Bayern München', 'Paris Saint-Germain', 'Inter', 'AC Milan', 'Juventus', 'Borussia Dortmund', 'Atlético de Madrid', 'Al Hilal', 'Al Nassr', 'Al Ittihad'],
-  },
   gta: {
     id: 'gta',
     name: { ar: 'جي تي إيه 6 / أونلاين', en: 'GTA 6 / GTA Online' },
@@ -104,29 +56,6 @@ const games = {
     },
     stats: { provider: 'internal' },
     activities: ['Cayo Perico Heist', 'Diamond Casino Heist', 'Doomsday Heist', 'Street Race', 'Stunt Race', 'Contact Missions', 'Business Sell Mission', 'Bounty Hunting', 'Survival', 'Free Roam Car Meet', 'Roleplay Server Night', 'Crew Photo Session'],
-  },
-  skate: {
-    id: 'skate',
-    name: { ar: 'سكيت', en: 'skate.' },
-    emoji: '🛹',
-    color: 0xff3d00,
-    roleName: 'Skate',
-    modes: ['Free Skate', 'Sessions', 'Challenges', 'Spot Battles', 'Throwdowns', 'Crew'],
-    ranks: ['Beginner', 'Amateur', 'Sponsored', 'Pro', 'Legend'],
-    maxSquad: 4,
-    accountLabel: { ar: 'اسم حساب EA', en: 'EA account name' },
-    info: {
-      publisher: 'EA (Full Circle)',
-      platforms: 'PlayStation • Xbox • PC',
-      website: 'https://www.ea.com/games/skate/skate',
-      about: { ar: 'لعبة التزلج المجانية skate. من EA: تريكات، سبوتات، سشنات مع الأصدقاء في سان فانستردام.', en: 'EA\'s free-to-play skate.: tricks, spots and sessions with friends in San Vansterdam.' },
-    },
-    news: {
-      type: 'rss',
-      rss: process.env.SKATE_RSS_URL || 'https://news.google.com/rss/search?q=%22skate.%22%20EA%20game&hl=en-US&gl=US&ceid=US:en',
-    },
-    stats: { provider: 'internal' },
-    tricks: ['Kickflip', 'Heelflip', 'Tre Flip (360 Flip)', 'Varial Kickflip', 'Hardflip', 'Laser Flip', 'Pop Shove-it', 'Nollie Flip', 'Impossible', '50-50 Grind', '5-0 Grind', 'Crooked Grind', 'Boardslide', 'Nosegrind', 'Manual', 'Darkslide', 'Late Flip', 'Casper Flip'],
   },
   freefire: {
     id: 'freefire',

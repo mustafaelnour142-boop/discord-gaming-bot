@@ -108,7 +108,7 @@ async function main({ handleSignals }) {
     intents,
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.GuildMember, Partials.User],
     allowedMentions: { parse: ['users'], repliedUser: false }, // role pings must be opted into per-message (allowedMentions.roles) so relayed user/AI text cannot ping roles
-    presence: { activities: [{ name: '🎮 Fortnite • FC • GTA • skate. • Free Fire | /help', type: ActivityType.Playing }] },
+    presence: { activities: [{ name: '🎮 Fortnite • GTA • Free Fire | /help', type: ActivityType.Playing }] },
   });
 
   client.commands = new Collection(loadCommands());

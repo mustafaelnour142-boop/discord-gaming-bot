@@ -26,7 +26,7 @@ function world() {
   guild.client = client;
   const staff = M.makeMember(guild, M.makeUser('900', 'staff'));
   const player = (id, name) => { const u = M.makeUser(id, name); const m = M.makeMember(guild, u); m.permissions = noPerms; return m; };
-  settings.set(guild.id, 'efootball.reviewChannel', review.id);
+  settings.set(guild.id, 'aimod.reportChannel', review.id);
   settings.set(guild.id, 'fnai.channelId', ai.id);
   ar._reset();
   return { guild, ai, review, staffPosts, staffEdits, dms, client, staff, player };
@@ -64,17 +64,13 @@ test('game + rank mapping to existing options', () => {
   assert.equal(ar.localExtract('ابي احدد رانكي فورتنايت تشامبيون').rank, 'Champion');
   assert.equal(ar.mapRank('fortnite', 'diamond 2'), 'Diamond');
   assert.equal(ar.mapRank('fortnite', 'الماسي'), 'Diamond');
-  assert.equal(ar.localExtract('رانكي في اي فوتبول ديفيجن ٣ و ١٢٠٠ نقطة').rank, 'Division 3');
-  assert.equal(ar.localExtract('رانكي في اي فوتبول ديفيجن ٣ و ١٢٠٠ نقطة').points, 1200);
-  assert.equal(ar.localExtract('رانكي في اي فوتبول ديفيجن ٣ و ١٢٠٠ نقطة').efootballRanking, true);
-  assert.equal(ar.localExtract('ابي احدد رانكي في efootball ديفيجن 5').rank, 'Division 5');
-  assert.equal(ar.localExtract('ابي احدد رانكي في efootball ديفيجن 5').efootballRanking, false);
-  assert.equal(ar.localExtract('اريد تحديد رانكي في فيفا النخبة').rank, 'Elite Division');
   assert.equal(ar.mapRank('gta', 'level 150'), 'Rank 100-199');
   assert.equal(ar.mapRank('freefire', 'grandmaster'), 'Grandmaster');
-  assert.equal(ar.mapRank('skate', 'legend'), 'Legend');
   assert.equal(ar.mapRank('fortnite', 'heroic'), null);
   assert.equal(ar.detectGame('my rank is Diamond 2 in Rocket League').unsupported, 'Rocket League');
+  assert.equal(ar.detectGame('رانكي في اي فوتبول').unsupported, 'eFootball');
+  assert.equal(ar.detectGame('بدي حدد رانكي في فيفا').unsupported, 'EA FC');
+  assert.equal(ar.detectGame('set my skate rank').unsupported, 'skate.');
   for (const g of games.list()) for (const r of g.ranks) assert.equal(ar.mapRank(g.id, r), r, g.id + ' ' + r);
 });
 
@@ -190,32 +186,14 @@ test('edit rank: staff changes the rank, then approval applies the edited rank',
   assert.equal(repo.members.getLinks(w.guild.id, '51').find((l) => l.game === 'fortnite').rank, 'Champion');
 });
 
-test('eFootball server ranking: asks for points + screenshot, approval writes the verified ranking', async () => {
+test('removed games are explained as unsupported, nothing posted', async () => {
   const w = world(); const p = w.player('61', 'ef');
-  repo.efootball.addLink ? null : null;
-  require('../src/systems/efootball').linkAccount(w.guild.id, '61', 'efplayer', 'ABC123456');
-  let r = await send(w, p, 'ابي احدد رانكي في تصنيف اي فوتبول حق السيرفر ديفيجن 2');
-  assert.equal(r.st, 'ask-points');
-  r = await send(w, p, '1500');
-  assert.equal(r.st, 'ask-proof');
-  r = await send(w, p, '', [{ url: 'http://127.0.0.1:1/p.png', mime: 'image/png' }]);
-  assert.equal(r.st, 'submitted');
-  const req = repo.airank.requests.pendingFor(w.guild.id, '61', 'efootball');
-  assert.equal(req.mode, 'efrank'); assert.equal(req.rank, 'Division 2'); assert.equal(req.points, 1500); assert.ok(req.proof_url);
-  const ok = button(w, w.staff, 'approve', req.id);
-  await ar.handleComponent(ok, { action: 'approve', args: [String(req.id)] });
-  const rank = repo.efootball.getRank(w.guild.id, '61');
-  assert.equal(rank.division, 2); assert.equal(rank.points, 1500);
-});
-
-test('eFootball ranking without a linked account is explained, nothing posted', async () => {
-  const w = world(); const p = w.player('62', 'nolink');
-  const r = await send(w, p, 'ابي احدد رانكي في تصنيف اي فوتبول ديفيجن 4 و 800 نقطة', [{ url: 'http://127.0.0.1:1/p.png', mime: 'image/png' }]);
-  assert.equal(r.st, 'ef-not-linked'); assert.match(r.text, /efootball link/);
+  const r = await send(w, p, 'ابي احدد رانكي في اي فوتبول');
+  assert.equal(r.st, 'unsupported-game');
   assert.equal(w.staffPosts.length, 0);
 });
 
-test('staff channel: dashboard override wins, else eFootball review channel', () => {
+test('staff channel: dashboard override wins, else AI-mod report channel', () => {
   const w = world();
   assert.equal(ar.staffChannelId(w.guild.id), w.review.id);
   settings.set(w.guild.id, 'airank.staffChannel', '123456789012345678');

@@ -37,7 +37,7 @@
   },
   "help": {
     "title": "📖 Bot commands",
-    "intro": "I'm an all-in-one gaming bot for Fortnite, eFootball, EA FC, GTA, skate. and Free Fire servers. I have **{count}** slash commands. Pick a category below.",
+    "intro": "I'm an all-in-one gaming bot for Fortnite, GTA and Free Fire servers. I have **{count}** slash commands. Pick a category below.",
     "placeholder": "Choose a category…",
     "categories": {
       "general": "General",
@@ -54,7 +54,7 @@
   },
   "onboarding": {
     "title": "🥷 Welcome! Thanks for adding the bot to {guild}",
-    "desc": "NEXORA — a complete Arabic gaming & management bot: Fortnite, eFootball, FC and GTA, economy and levels, tournaments, support tickets, automod, AI and a control dashboard. Developed by Mustafa Elnour\n\n**Get started in two minutes:**\n1️⃣ Run `/setup quick` in your server to create the basic channels and roles automatically.\n2️⃣ Open the **NEXORA** dashboard to configure every system from your phone: {dashboard}\n3️⃣ Try `/help` for all commands and `/setup panel` to toggle systems.\n\n⚖️ [Privacy Policy]({privacy}) • [Terms of Service]({terms})\nRemoving the bot from the server deletes the server's data from the database.\n\n👨‍💻 Designed & developed by **{designer}** — [Instagram]({instagram}) · [TikTok]({tiktok})"
+    "desc": "NEXORA — a complete Arabic gaming & management bot: Fortnite, Free Fire and GTA, economy and levels, tournaments, support tickets, automod, AI and a control dashboard. Developed by Mustafa Elnour\n\n**Get started in two minutes:**\n1️⃣ Run `/setup quick` in your server to create the basic channels and roles automatically.\n2️⃣ Open the **NEXORA** dashboard to configure every system from your phone: {dashboard}\n3️⃣ Try `/help` for all commands and `/setup panel` to toggle systems.\n\n⚖️ [Privacy Policy]({privacy}) • [Terms of Service]({terms})\nRemoving the bot from the server deletes the server's data from the database.\n\n👨‍💻 Designed & developed by **{designer}** — [Instagram]({instagram}) · [TikTok]({tiktok})"
   },
   "welcome": {
     "title": "👋 Welcome to {server}!",
@@ -70,10 +70,7 @@
     "joke": "Joke",
     "challenge": "Challenge of the day",
     "drop": "Where do we drop?",
-    "formation": "Your formation",
-    "team": "Your team",
     "mission": "Your next mission",
-    "trick": "Your next trick",
     "coin": "🪙 Result: **{side}**",
     "heads": "Heads 👑",
     "tails": "Tails ✍️",
@@ -87,7 +84,7 @@
     "designerTitle": "👨‍💻 Designer",
     "designerValue": "**{name}** — [GitHub]({github}) · [Instagram]({instagram}) · [TikTok]({tiktok})",
     "abilitiesTitle": "⚡ What I can do",
-    "abilities": "• Game & rank roles + account linking\n• Looking-for-group (LFG) and squads\n• Automatic game news + YouTube & Twitch stream alerts\n• Tournaments with image brackets, clans, matches and challenges\n• XP levels with automatic reward roles, economy, shop and VIP\n• Designed welcome card, moderation, automod, tickets and logs\n• eFootball ranking from division screenshots with staff review and a 👑 King role\n• Fun: jokes, challenges, drop spots, formations, tricks\n• Web dashboard that works on mobile"
+    "abilities": "• Game & rank roles + account linking\n• Looking-for-group (LFG) and squads\n• Automatic game news + YouTube & Twitch stream alerts\n• Tournaments with image brackets, clans, matches and challenges\n• XP levels with automatic reward roles, economy, shop and VIP\n• Designed welcome card, moderation, automod, tickets and logs\n• Fun: jokes, challenges, drop spots, GTA missions\n• Web dashboard that works on mobile"
   },
   "games": {
     "listTitle": "🎮 Supported games ({count})",
@@ -168,70 +165,6 @@
     "channelTypes": {
       "streams": "🔴 Stream alerts"
     }
-  },
-  "efootball": {
-    "divisionN": "Division {n}",
-    "pts": "pts",
-    "division": "🏅 Division",
-    "points": "⭐ Points",
-    "player": "👤 Player",
-    "position": "📍 Position",
-    "verified": "✅ Verified on",
-    "topTitle": "🏆 Top {n} eFootball players",
-    "boardTitle": "⚽👑 eFootball Leaderboard — TOP {n}",
-    "empty": "No verified players yet. Be the first! Link your account with `/efootball link`, then send your screenshot with `/efootball submit`.",
-    "howTitle": "📸 How do I get ranked?",
-    "howValue": "1️⃣ `/efootball link` link your in-game name & ID (once)\n2️⃣ `/efootball submit` send your division + points screenshot\n3️⃣ Staff review and verify ✅\nBest = lowest division, then most points, then earliest verified.",
-    "footer": "Verified players: {total} • updates automatically",
-    "rankTitle": "📊 {user}'s ranking",
-    "kingLine": "👑 **The server's eFootball King!**",
-    "noRankSelf": "You have no verified rank yet. Link your account with `/efootball link`, then use `/efootball submit`.",
-    "noRankOther": "{user} has no verified rank.",
-    "linkedIdentity": "🎮 In-game account",
-    "linked": "Account linked ✅\n👤 Name: **{name}**\n🆔 ID: `{id}`\nYou can now use `/efootball submit`. To change it, ask staff.",
-    "alreadyLinked": "You're already linked: **{name}** (`{id}`). Ask staff to change it (`/efootball relink`).",
-    "idTaken": "That ID is already linked to another Discord account. Each eFootball ID can belong to one account only. If it's really yours, contact staff.",
-    "badId": "Invalid ID. Enter the User ID from your eFootball profile page (letters/digits, 6–24).",
-    "badName": "Enter your in-game name (at least 2 characters).",
-    "linkFirst": "Link your account first with `/efootball link name:<your name> id:<your ID>` before submitting.",
-    "notLinked": "{user} has no linked account.",
-    "unlinked": "Unlinked {user} ✅ (they can link again, or use `/efootball relink`).",
-    "relinked": "Linked {user} to **{name}** (`{id}`) ✅",
-    "notSetup": "Ranking isn't set up yet. Ask staff to run `/efootball setup`.",
-    "notImage": "Attach an image (PNG/JPG/WebP) as the screenshot.",
-    "imageTooBig": "That image is too big (8MB max).",
-    "alreadyPending": "You already have a submission under review. Wait for staff's decision before sending another.",
-    "reviewPostFailed": "Couldn't post your request to the review channel. Tell staff.",
-    "submitted": "Your request #{id} was sent for review ✅ You'll get a notice with the decision.",
-    "reviewTitle": "⚽ Ranking request #{id}",
-    "checkTitle": "⚠️ تحقق قبل القبول / Check before approving",
-    "checkInstruction": "✅ اقبل **فقط** إذا كان الاسم والمعرّف في الصورة يطابقان الاسم والمعرّف أعلاه.\nApprove **only** if the name/ID in the screenshot matches the linked name/ID above.",
-    "currentRank": "📌 Current rank (will be replaced)",
-    "approve": "Approve",
-    "reject": "Reject",
-    "requestProof": "Request proof",
-    "rejectModalTitle": "Reject request",
-    "rejectReason": "Reason (optional)",
-    "proofRequestedTitle": "🎥 Proof requested",
-    "proofRequestedValue": "The player was asked for a short in-game profile video • {when}",
-    "proofRequestedBy": "🎥 {mod} requested a proof video from the player. The request is still pending.",
-    "dmProofRequest": "For ranking request #{id} on **{server}**, staff ask you for a **short video** showing your eFootball profile (name & ID), division and points.\nSend it to staff (e.g. {mod}) so they can finish the review. Your request is still pending.",
-    "resultApproved": "✅ Approved by {mod}",
-    "resultRejected": "❌ Rejected by {mod}",
-    "dmFailed": "⚠️ Couldn't DM the player (DMs closed).",
-    "done": {
-      "approved": "Approved ✅",
-      "rejected": "Rejected ❌"
-    },
-    "dmApproved": "🎉 Your rank on **{server}** is verified!\n🏅 Division {division} • ⭐ {points} pts\n📍 Current position: **#{position}**",
-    "dmRejected": "Your ranking request on **{server}** was rejected. Make sure the screenshot is clear and shows your name, ID, division and points, then submit again.",
-    "dmRejectedReason": "Your ranking request on **{server}** was rejected.\n**Reason:** {reason}",
-    "notFound": "Request not found.",
-    "alreadyHandled": "This request was already handled.",
-    "staffOnly": "This action is for staff only (Manage Server permission or the configured staff role).",
-    "botCantPost": "I can't post in {channel}. Give me View Channel / Send Messages / Embed Links / Attach Files.",
-    "setupDone": "eFootball ranking is set up ✅\n🏆 Leaderboard: {board}\n🔎 Review: {review}\n👑 King role: {role}{warn}",
-    "removed": "Removed {user} from the ranking ✅"
   },
   "kalja": {
     "entryTitle": "🤣 Kalja #{id}",
@@ -517,41 +450,5 @@
     "reminder": "About **{days}** days left in the season 🔥 Ends {rel}\n📅 {when}\nFinish your battle pass before it is gone!",
     "setDone": "Season end saved ✅ {when} ({rel}). I will remind everyone 7 days before.",
     "cleared": "Season date cleared 🗑️"
-  },
-  "efhub": {
-    "packTitle": "📦 New eFHUB pack: {title}",
-    "articleTitle": "📰 New eFHUB article: {title}",
-    "footer": "eFHUB • efhub.com",
-    "date": "📅 Date",
-    "players": "👥 Players",
-    "andMore": "…and **{n}** more players in the pack",
-    "openPack": "Open pack on eFHUB",
-    "openArticle": "Read on eFHUB",
-    "panelTitle": "🌐 eFHUB — eFootball database",
-    "panelDesc": "**eFHUB** is a community site for eFootball: a player and manager database (stats and ratings), new player packs, articles and analysis, and a squad builder.\n\nIn this channel the bot **automatically** posts every new pack and article published on eFHUB, with a button that opens the page. 👇",
-    "panelFooter": "eFHUB is independent and not affiliated with Konami • content and links from efhub.com",
-    "btn": {
-      "site": "Website",
-      "players": "Player database",
-      "newPlayers": "New players",
-      "packs": "Packs",
-      "articles": "Articles",
-      "managers": "Managers"
-    },
-    "staffOnly": "This command is for staff only.",
-    "badChannel": "Pick a text channel.",
-    "botCantPost": "I can't post in {channel}. I need: View Channel, Send Messages and Embed Links.",
-    "setupDone": "Done ✅ {channel} is now connected to eFHUB. The pinned link panel is posted and new packs and articles will be posted automatically (every 30 minutes).",
-    "notConfigured": "Set the channel first with /efhub setup",
-    "checkDone": "Checked ✅ new posts: **{n}**.",
-    "checkDoneErrors": "Checked, new posts: **{n}**. ⚠️ Problem reaching the site ({sources}); will retry later.",
-    "panelDone": "Pinned panel updated ✅ ({result}).",
-    "statusTitle": "🌐 eFHUB connection status",
-    "statusChannel": "Channel",
-    "statusEnabled": "Enabled",
-    "statusPanel": "Panel",
-    "statusKinds": "Sources",
-    "statusLatest": "Latest posted",
-    "statusNone": "Nothing yet"
   }
 }
