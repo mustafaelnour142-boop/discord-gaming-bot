@@ -68,7 +68,7 @@ function parseVerdict(raw) {
  * opts: { content, context: [{ content, self }], rules, examples, model (preferred), timeout }
  */
 async function classify({ content, context = [], rules = '', examples = [], model = null, timeout = 12_000 }) {
-  if (!gemini.hasKey()) throw new gemini.GeminiError('GEMINI_API_KEY missing', 401);
+  if (!gemini.hasKey() && !gemini.hasKey2()) throw new gemini.GeminiError('GEMINI_API_KEY missing', 401);
   const chain = [...new Set([model, ...CHAIN].filter(Boolean))];
   const now = Date.now();
   const order = [...chain.filter((m) => (downUntil.get(m) || 0) <= now), ...chain.filter((m) => (downUntil.get(m) || 0) > now)];
@@ -80,7 +80,9 @@ async function classify({ content, context = [], rules = '', examples = [], mode
   let last;
   for (const m of order.slice(0, 3)) {
     try {
-      const json = await gemini.request(encodeURIComponent(m) + ':generateContent', { body, timeout });
+      let json;
+      try { json = await gemini.request(encodeURIComponent(m) + ':generateContent', { body, timeout, key: gemini.hasKey2() ? 'key2' : 'key1' }); }
+      catch (e) { if ((e.status === 429 || e.status === 401) && gemini.hasKey2() && gemini.hasKey()) json = await gemini.request(encodeURIComponent(m) + ':generateContent', { body, timeout, key: 'key1' }); else throw e; }
       const text = (json?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
       if (!text) throw new gemini.GeminiError('empty verdict (' + (json?.promptFeedback?.blockReason || json?.candidates?.[0]?.finishReason || 'none') + ')', 0);
       const v = parseVerdict(text);

@@ -32,7 +32,7 @@ module.exports = {
   fnai: { // AI intelligence (Gemini): dedicated channel, server/bot knowledge (RAG), general knowledge, web search. All editable live from the dashboard "AI Intelligence" page.
     enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null,
     model: null, // null = GEMINI_MODEL env or the built-in default (gemini-4-hydrogen) with fallbacks
-    temperature: 0.5, answerLength: 'normal', // short | normal | long
+    temperature: 0.35, answerLength: 'normal', // short | normal | long
     language: 'auto', // auto (answer in the member's language) | ar | en | de
     generalKnowledge: true, // answer any topic (science, football, coding, anime...), not only server/Fortnite
     webSearch: { enabled: true, perQuestion: 3, dailyCap: 150, cacheMinutes: 45 },
@@ -51,10 +51,14 @@ module.exports = {
     exemptRoles: [], skipStaff: true,
     reportChannel: null, // null = the mod-log channel (channels.modLogs), else the logs channel
     thresholds: { log: 0.4, report: 0.6, auto: 0.9 }, // Gemini confidence: below "log" nothing; log-only; report to staff with buttons; act automatically
-    autoAction: true, // act alone when confidence >= thresholds.auto (never ban/kick)
+    autoAction: true, // act alone when confidence >= thresholds.auto (delete + warn + escalating timeout; ban per escalation.banMode)
     autoMinSeverity: 'medium', // low | medium | high: auto actions only for verdicts at least this severe
     actions: { delete: true, warn: true, notify: true },
     timeoutMinutes: 10, // the ⏱️ button
+    escalation: { enabled: true, banMode: 'confirm', banAfterWarns: 5, severeBan: true },
+    // punishment ladder on auto action: medium = timeout, high/repeat = longer timeout (doubling, cap 7d).
+    // Ban candidate = high severity threat/hate (severeBan) or warns >= banAfterWarns. banMode: 'confirm' (default, staff
+    // button in the report) | 'auto' (bot bans itself, only at confidence >= 0.95) | 'off'.
     warnMessage: '⚠️ تنبيه من إدارة {server}: رسالتك في {channel} انحذفت لأنها خالفت قانون السيرفر ({rule}). {reason}\nهذا تحذير رسمي (رقم {warns}) وتكرار المخالفة يعرّضك للتايم آوت. نرجو الالتزام بالاحترام 🙏',
     extraWords: [], allowWords: [],
     checkRules: true, // give Gemini the server rules text

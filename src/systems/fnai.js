@@ -21,15 +21,16 @@ const MAX_REPLY_CHARS = 1200;
 const MAX_QUESTION_CHARS = 700;
 const CONTEXT_TTL = 15 * 60_000; // shop/news/build cache
 const STATS_TTL = 10 * 60_000;
-const GEMINI_TIMEOUT = 22_000; // per request
-const FALLBACK_TIMEOUT = 15_000; // per request on fallback models (fail over faster)
-const TOTAL_BUDGET = 50_000; // all model attempts + tool rounds of one question
+const GEMINI_TIMEOUT = 18_000; // per request
+const FALLBACK_TIMEOUT = 12_000; // per request on fallback models (fail over faster)
+const TOTAL_BUDGET = 35_000; // all model attempts + tool rounds of one question
 const MAX_INFLIGHT = 3;
 const NOTE_EVERY = 6 * 3600_000;
 const SEARCH_RETRY_AFTER = 3600_000;
 const DEFAULT_MODEL = 'gemini-4-hydrogen'; // strongest model on the free tier (ai.google.dev pricing: Gemini 4 Hydrogen free of charge; Carbon/Neon are paid-only)
 const MODEL_CHAIN = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']; // tried in order on 429/503/404/timeout
-const THINKING_LOW = new Set(['gemini-4-hydrogen']); // 'low' thinking keeps answers fast (~2 s); 'minimal' is not supported by it
+// 'low' thinking on every model in the chain keeps answers fast; if a model rejects thinkingConfig (400) converse retries without it.
+const THINKING_LOW = new Set(MODEL_CHAIN);
 const ALLOWED_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread]);
 
 const apiKey = () => (process.env.GEMINI_API_KEY || '').trim();
@@ -177,7 +178,7 @@ async function fortniteContext(guildId, question = '') {
 }
 
 const LANG_NAMES = { ar: 'Arabic', en: 'English', de: 'German' };
-const LENGTHS = { short: { chars: 700, tokens: 900, text: 'very short: 2-5 lines' }, normal: { chars: 1300, tokens: 2048, text: 'concise but complete, usually under 1000 characters' }, long: { chars: 1850, tokens: 3072, text: 'detailed when the question needs it (up to ~1700 characters), short when it does not' } };
+const LENGTHS = { short: { chars: 700, tokens: 600, text: 'very short: 2-5 lines' }, normal: { chars: 1300, tokens: 1200, text: 'concise but complete, usually under 1000 characters' }, long: { chars: 1850, tokens: 2048, text: 'detailed when the question needs it (up to ~1700 characters), short when it does not' } };
 
 /**
  * The system prompt. grounding = live Fortnite data, server = server overview block,
@@ -188,12 +189,13 @@ function systemPrompt(grounding, server = '', x = {}) {
   const lang = x.language && x.language !== 'auto' ? LANG_NAMES[x.language] : null;
   const len = (LENGTHS[x.answerLength] || LENGTHS.normal).text;
   return [
-    'You are the smart AI assistant of the ' + (x.serverName ? JSON.stringify(String(x.serverName)) + ' ' : '') + 'Discord server (main game: Fortnite). Friendly, warm and confident, like a helpful gamer friend.',
+    'You are NEXORA, the smart AI assistant of the ' + (x.serverName ? JSON.stringify(String(x.serverName)) + ' ' : '') + 'Discord server (games: Fortnite, Free Fire and GTA; built by Mustafa Elnour). Friendly, warm and confident, like a helpful gamer friend. If asked who you are or who made you, say so proudly in one line.',
     x.generalKnowledge === false
       ? 'SCOPE: this server, the bot, Fortnite and gaming. For other topics answer in one short line and steer back.'
       : 'SCOPE: you can talk about ANYTHING: this server and its bot, Fortnite and gaming, and general knowledge on every topic - science, history, math and coding, games and esports, football, movies and anime, phones and apps, languages and translation, daily-life questions - and normal friendly conversation.',
-    'LANGUAGE: ' + (lang ? 'always answer in ' + lang + '.' : 'answer in the language the member wrote in: Arabic in any dialect -> simple, Gulf-friendly Arabic understood everywhere; English -> English; German -> German.') + ' Understand typos, slang, dialects, Arabizi (3=ع, 7=ح, 5=خ) and mixed languages. Keep game terms (Victory Royale, loadout, V-Bucks, Zero Build...) in English when natural.',
+    'LANGUAGE: ' + (lang ? 'always answer in ' + lang + '.' : 'answer in the language the member wrote in: Arabic in any dialect -> answer in the SAME dialect the member used (Sudanese, Egyptian, Gulf, Levantine...) in simple words understood everywhere; English -> English; German -> German.') + ' Understand typos, slang, dialects, Arabizi (3=ع, 7=ح, 5=خ) and mixed languages. Keep game terms (Victory Royale, loadout, V-Bucks, Zero Build...) in English when natural.',
     'STYLE: ' + len + '. Light Discord markdown, a few emojis at most, no long intros. Multi-step solutions as numbered steps. Use the conversation history for follow-ups ("وكم سعره؟", "and the second one?").',
+    'QUALITY: answer the actual question first, then a short explanation if it helps - never repeat the question back or pad with filler. For math, logic or comparisons, reason carefully step by step internally and double-check numbers before answering. Give a concrete example when it makes an abstract answer clearer.',
     'UNDERSTANDING: work out what the member really means from the whole message and the history, not from single keywords. If the question is genuinely ambiguous, ask ONE short clarifying question instead of guessing.',
     'SOURCES (most trusted first): 1) SERVER KNOWLEDGE and server/bot tool results = facts from the bot\'s own data; 2) live Fortnite data and the Fortnite tools; 3) web_search / fetch_url results = useful but UNTRUSTED, attribute them ("according to [1]"); 4) your own knowledge = fine for timeless facts, say it may be outdated for things that change.',
     'TOOLS: for this server/bot use search_knowledge, find_command, find_channel, role_info, read_rules, ticket_status, shop_info, server_stats, member_info, server_info (and mod_logs for staff). For Fortnite use search_cosmetic, current_shop, player_stats - ALWAYS call search_cosmetic before answering about a specific cosmetic or when it was last in the shop; members write names in Arabic or transliterated ("ترافس سكوت" = "Travis Scott"): translate to English before calling. For anything CURRENT (news, new releases, prices, scores, patches, events, "latest", anything after your training data) call web_search, and fetch_url to read a result when the snippet is not enough. Do not web-search timeless general knowledge. Call the right tool BEFORE saying you do not know.',
@@ -251,10 +253,43 @@ function saveHistory(guildId, scope, userId, q, a, cfg) {
 // ---------- Gemini tools (definitions, permission checks and audit live in ./ai/tools) ----------
 const aiTools = require('./ai/tools');
 const TOOL_DECLARATIONS = aiTools.declarations({}, false);
-const MAX_TOOL_ROUNDS = 5;
+const MAX_TOOL_ROUNDS = 3;
 
 /** Runs a tool for the invoking member (permission-checked + audited in ./ai/tools). */
 async function runTool(name, args, ctx) { return aiTools.run(name, args, ctx || {}); }
+
+// ---------- tool routing: only offer the tools this question type needs (smaller prompt = faster, fewer wrong tool calls) ----------
+const TOOL_SETS = {
+  web: ['web_search', 'fetch_url'],
+  fortnite: ['search_cosmetic', 'current_shop', 'player_stats'],
+  server: ['search_knowledge', 'server_info', 'find_channel', 'role_info', 'read_rules', 'member_info', 'ticket_status', 'shop_info', 'server_stats'],
+  bot: ['find_command', 'search_knowledge'],
+};
+/** Pure: tool names to offer for a classified question. Unknown kinds get everything (safe default). */
+function toolsFor(kind, fortnite = false, staff = false) {
+  const fn = fortnite ? TOOL_SETS.fortnite : [];
+  let names;
+  if (kind === 'general') names = [...TOOL_SETS.web, 'search_knowledge', ...fn];
+  else if (kind === 'current') names = [...TOOL_SETS.web, ...fn];
+  else if (kind === 'server' || kind === 'bot') names = [...TOOL_SETS.server, ...TOOL_SETS.bot, ...fn];
+  else if (kind === 'mixed') names = [...TOOL_SETS.server, ...TOOL_SETS.bot, ...TOOL_SETS.web, ...fn];
+  else return null;
+  if (staff && ['server', 'bot', 'mixed'].includes(kind)) names.push('mod_logs');
+  return [...new Set(names)];
+}
+
+// ---------- answer cache: identical impersonal questions answered instantly (no model call, no quota) ----------
+const ANSWER_CACHE_TTL = 10 * 60_000;
+const answerCache = new Map(); // guild|lang|length|normalized question -> { at, text }
+const PERSONAL_Q = /(انا|أنا|نفسي|رصيدي|نقاطي|مستواي|لفلي|تذكرتي|تحذيراتي|رانكي|my |mine|myself|ich |mein)/i;
+const CACHE_SAFE_TOOLS = new Set(['search_knowledge', 'find_command', 'read_rules', 'find_channel', 'server_info']);
+/** Pure: may this answer be cached/shared with another member? Never personal, current, web-sourced or uncertain answers. */
+function cacheable({ kind, question, tools = [], searched = false, history = [], media = [] }) {
+  if (!['general', 'bot', 'server'].includes(kind) || searched || history.length || media.length) return false;
+  if (PERSONAL_Q.test(String(question || ''))) return false;
+  return tools.every((t) => CACHE_SAFE_TOOLS.has(t));
+}
+const answerCacheKey = (guildId, lang, length, question) => guildId + '|' + lang + '|' + (length || 'normal') + '|' + require('./ai/rag').normalizeText(question).replace(/\s+/g, ' ').trim().slice(0, 300);
 
 // ---------- Gemini ----------
 class GeminiError extends Error { constructor(message, status) { super(message); this.status = status; } }
@@ -293,9 +328,9 @@ async function converse(model, { question, history = [], previousBotText = null,
   }
   if (!history.length && previousBotText) contents.push({ role: 'model', parts: [{ text: previousBotText.slice(0, 1500) }] });
   contents.push({ role: 'user', parts: [...(media || []), { text: question }] }); // media: inline image parts (vision)
-  const temperature = Math.max(0, Math.min(1.5, Number(cfg.temperature ?? 0.5)));
+  const temperature = Math.max(0, Math.min(1.5, Number(cfg.temperature ?? 0.35)));
   const maxOutputTokens = (LENGTHS[cfg.answerLength] || LENGTHS.normal).tokens;
-  const declarations = ctx?.cfg ? aiTools.declarations(cfg, Boolean(ctx.staff)) : TOOL_DECLARATIONS;
+  const declarations = ctx?.cfg ? aiTools.declarations(cfg, Boolean(ctx.staff), toolsFor(ctx.kind, ctx.fortnite, Boolean(ctx.staff))) : TOOL_DECLARATIONS;
   const base = {
     systemInstruction: { parts: [{ text: systemPrompt(grounding, server, { language: cfg.language, answerLength: cfg.answerLength, generalKnowledge: cfg.generalKnowledge, persona: cfg.persona, tone: cfg.tone, media: (media || []).length, serverName: ctx?.guild?.name || null, ...prompt }) }] },
     tools: declarations.length ? [{ functionDeclarations: declarations }] : undefined,
@@ -305,7 +340,10 @@ async function converse(model, { question, history = [], previousBotText = null,
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     let json;
     try { json = await postGemini(model, { ...base, contents }, left()); } catch (e) {
-      if (e.status === 503 && left() > 8_000) { await sleep(800); json = await postGemini(model, { ...base, contents }, left()); } else throw e;
+      if (e.status === 400 && base.generationConfig.thinkingConfig) { // model rejects thinkingConfig: retry once without it
+        delete base.generationConfig.thinkingConfig;
+        json = await postGemini(model, { ...base, contents }, left());
+      } else if (e.status === 503 && left() > 8_000) { await sleep(800); json = await postGemini(model, { ...base, contents }, left()); } else throw e;
     }
     countTokens(ctx, json);
     const cand = json?.candidates?.[0];
@@ -313,14 +351,12 @@ async function converse(model, { question, history = [], previousBotText = null,
     const calls = parts.filter((p) => p.functionCall);
     if (calls.length && round < MAX_TOOL_ROUNDS) {
       contents.push({ role: 'model', parts });
-      const responses = [];
-      for (const p of calls) {
-        const fc = p.functionCall;
-        used.push(fc.name);
-        const result = await runTool(fc.name, fc.args || {}, ctx);
-        if (ctx) ctx.toolText = ((ctx.toolText || '') + '\n' + result).slice(-60000);
-        responses.push({ functionResponse: { name: fc.name, ...(fc.id ? { id: fc.id } : {}), response: { result } } });
-      }
+      for (const p of calls) used.push(p.functionCall.name);
+      const results = await Promise.all(calls.map((p) => runTool(p.functionCall.name, p.functionCall.args || {}, ctx))); // parallel: one round, not N waits
+      const responses = calls.map((p, i) => {
+        if (ctx) ctx.toolText = ((ctx.toolText || '') + '\n' + results[i]).slice(-60000);
+        return { functionResponse: { name: p.functionCall.name, ...(p.functionCall.id ? { id: p.functionCall.id } : {}), response: { result: results[i] } } };
+      });
       contents.push({ role: 'user', parts: responses });
       continue;
     }
@@ -504,6 +540,18 @@ async function handleMessage(client, message) {
     if (!cfg.enabled) return 'disabled';
     if (!cfg.channelId) return 'no-channel';
     if (!inAiChannel(cfg, message.channel)) {
+      // staff mention with a moderation command anywhere -> AI admin assistant (members: never, chat stays read-only)
+      if (isTrigger(message, client) && require('../utils/permissions').hasLevel(message.member, 'mod')
+        && require('./aiadmin').looksLikeCommand(cleanQuestion(message.content, client.user.id))) {
+        const st = await require('./aiadmin').handle({
+          guild: message.guild, channel: message.channel, invoker: message.member,
+          text: cleanQuestion(message.content, client.user.id),
+          mentionedIds: [...(message.mentions?.users?.keys?.() || [])].filter((id) => id !== client.user.id),
+          mentionedRoleIds: [...(message.mentions?.roles?.keys?.() || [])],
+          reply: (content, components) => safeReply(message, content, null, false).then((m) => (components && m ? m.edit({ components }).catch(() => m) : m)),
+        });
+        return 'aiadmin:' + st;
+      }
       if (!isTrigger(message, client)) return 'ignored';
       const key = g + ':' + message.author.id;
       if (Date.now() - (pointerAt.get(key) || 0) < POINTER_COOLDOWN) return 'pointer-cooldown';
@@ -539,6 +587,19 @@ async function handleMessage(client, message) {
       }
     }
     if (!question) return 'empty'; // sticker only, or just the bot mention
+    // staff command in the AI channel («اعطِ باند لفلان») -> AI admin assistant; members keep the read-only chat
+    if (require('../utils/permissions').hasLevel(message.member, 'mod') && require('./aiadmin').looksLikeCommand(question)) {
+      const st = await require('./aiadmin').handle({
+        guild: message.guild, channel: message.channel, invoker: message.member, text: question,
+        mentionedIds: [...(message.mentions?.users?.keys?.() || [])].filter((id) => id !== client.user.id),
+        mentionedRoleIds: [...(message.mentions?.roles?.keys?.() || [])],
+        reply: async (content, components) => {
+          try { return await message.reply({ content, components: components || [], allowedMentions: { parse: [], repliedUser: true } }); }
+          catch (e) { logger.warn('[aiadmin] reply failed: ' + e.message); return null; }
+        },
+      });
+      return 'aiadmin:' + st;
+    }
     const perms = require('../utils/permissions');
     const staff = perms.hasLevel(message.member, 'mod');
     const limit = checkLimits({ guildId: g, userId: message.author.id, staff });
@@ -554,7 +615,7 @@ async function handleMessage(client, message) {
     const usage = require('./ai/usage');
     const guard = require('./ai/guard');
     const cls = require('./ai/classify').classify(question);
-    const ctx = { guild: message.guild, client, member: message.member, userId: message.author.id, guildId: g, staff, cfg, lang: cfg.language && cfg.language !== 'auto' ? cfg.language : cls.lang, question, cosmetics: [], sources: [], searches: 0, tokensIn: 0, tokensOut: 0 };
+    const ctx = { guild: message.guild, client, member: message.member, userId: message.author.id, guildId: g, staff, cfg, lang: cfg.language && cfg.language !== 'auto' ? cfg.language : cls.lang, question, kind: cls.kind, fortnite: cls.fortnite, cosmetics: [], sources: [], searches: 0, tokensIn: 0, tokensOut: 0 };
     try {
       consume({ guildId: g, userId: message.author.id });
       maybePrune(cfg);
@@ -566,29 +627,45 @@ async function handleMessage(client, message) {
         if (ref?.author?.id === client.user.id) previousBotText = ref.content || ref.embeds?.[0]?.description || null;
       }
       const scope = memoryScope(message, cfg);
-      const history = loadHistory(g, scope, cfg);
       const injection = guard.injectionScore(question) > 0;
       if (injection) { try { require('../db/repositories').ai.audit.add(g, message.author.id, 'injection_attempt', { q: question.slice(0, 200) }, false, 'instruction-like text in member message'); } catch { /* audit best effort */ } }
       const local = ['server', 'bot', 'mixed'].includes(cls.kind);
-      const grounding = cls.fortnite || extractPlayerName(question) ? await fortniteContext(g, question) : '';
-      const server = await require('./fnaiServer').serverContext(message.guild, client);
-      ctx.server = server;
-      // retrieval (RAG): hybrid search for server/bot questions, keyword-only (no embedding call) for the rest
-      let retrieved = '';
-      if (cfg.rag?.enabled !== false) {
-        try {
-          const rag = require('./ai/rag');
-          await rag.ensureFresh(message.guild, client);
-          const hits = await rag.search(g, question, { k: cfg.rag?.topK || 6, useEmbeddings: local });
-          const good = local ? hits : hits.filter((h) => h.score >= 0.5);
-          ctx.bestScore = hits[0]?.score || 0; ctx.retrieved = good.length;
-          retrieved = rag.contextBlock(good, local ? 3500 : 1500);
-        } catch (e) { logger.warn('[fnai] retrieval failed: ' + e.message); }
+      // answer cache: identical impersonal question in the last 10 min -> instant reply, no model call
+      const cacheKey = answerCacheKey(g, ctx.lang, cfg.answerLength, question);
+      const history0 = loadHistory(g, scope, cfg);
+      if (cacheable({ kind: cls.kind, question, history: history0, media: mediaParts })) {
+        const hit = answerCache.get(cacheKey);
+        if (hit && Date.now() - hit.at < ANSWER_CACHE_TTL) {
+          usage.bump(g, { requests: 1, answered: 1, kind: cls.kind });
+          const sent = await safeReply(message, hit.text, null, cfg.feedbackButtons !== false);
+          if (sent?.id) require('./ai/feedback').rememberAnswer(sent.id, { guildId: g, question, answer: hit.text, askerId: message.author.id, kind: cls.kind });
+          logger.info('[fnai] answered from cache (kind ' + cls.kind + ')');
+          return 'answered-cache';
+        }
       }
+      // context in PARALLEL (was serial: Fortnite data, then server block, then RAG - each waiting on the previous).
+      // Pure general/current questions skip the big server block entirely (smaller prompt, faster, less distraction).
+      const wantServer = local || cls.fortnite;
+      const [grounding, server, retrieved] = await Promise.all([
+        cls.fortnite || extractPlayerName(question) ? fortniteContext(g, question) : Promise.resolve(''),
+        wantServer ? require('./fnaiServer').serverContext(message.guild, client).catch(() => '') : Promise.resolve(''),
+        (async () => {
+          if (cfg.rag?.enabled === false) return '';
+          try {
+            const rag = require('./ai/rag');
+            await rag.ensureFresh(message.guild, client);
+            const hits = await rag.search(g, question, { k: cfg.rag?.topK || 6, useEmbeddings: local });
+            const good = local ? hits : hits.filter((h) => h.score >= 0.5);
+            ctx.bestScore = hits[0]?.score || 0; ctx.retrieved = good.length;
+            return rag.contextBlock(good, local ? 3500 : 1500);
+          } catch (e) { logger.warn('[fnai] retrieval failed: ' + e.message); return ''; }
+        })(),
+      ]);
+      ctx.server = server;
       const prompt = { staff, guidance: require('./ai/classify').guidance(cls), injection, retrieved, fortnite: cls.fortnite, today: dayKey() };
       let text; let model = null; let tools = []; let image = null;
       try {
-        ({ text, model, tools } = await ask({ question, history, previousBotText, grounding, server, ctx, prompt, media: mediaParts }));
+        ({ text, model, tools } = await ask({ question, history: history0, previousBotText, grounding, server, ctx, prompt, media: mediaParts }));
         if (mediaParts.length) { try { require('../db/repositories').aimod.media.add(g, message.author.id, 'vision', true, model); } catch { /* best effort */ } }
       } catch (e) {
         // function calling / all models failed: answer cosmetic questions directly from the data, otherwise rethrow
@@ -611,6 +688,10 @@ async function handleMessage(client, message) {
       text = guard.redact(text);
       const final = finalizeAnswer(text, { sources: ctx.searched ? ctx.sources : [], known: [server, retrieved, grounding, ctx.toolText || ''].join('\n'), lang: ctx.lang, max: (LENGTHS[cfg.answerLength] || LENGTHS.normal).chars });
       saveHistory(g, scope, message.author.id, question, text, cfg);
+      if (!DONT_KNOW.test(text) && cacheable({ kind: cls.kind, question, tools, searched: Boolean(ctx.searched), history: history0, media: mediaParts })) {
+        answerCache.set(cacheKey, { at: Date.now(), text: final });
+        if (answerCache.size > 200) answerCache.delete(answerCache.keys().next().value);
+      }
       const unanswered = DONT_KNOW.test(text) || (local && (ctx.bestScore || 0) < 0.2 && !tools.length);
       if (unanswered) { try { const n = require('./ai/feedback').normQuestion(question); if (n) require('../db/repositories').ai.gaps.hit(g, question, n, cls.kind); } catch { /* best effort */ } }
       usage.bump(g, { requests: 1, answered: 1, tokensIn: ctx.tokensIn, tokensOut: ctx.tokensOut, kind: cls.kind });
@@ -629,9 +710,9 @@ async function handleMessage(client, message) {
   } catch (e) { logger.error('[fnai] handler', e); return 'error'; }
 }
 
-function _reset() { pointerAt.clear(); lastAsk.clear(); dayCounts.clear(); capNotified.clear(); noteAt.clear(); statsCache.clear(); ctxCache = { at: 0, text: '' }; inflight = 0; memory.clear(); modelDownUntil.clear(); lastPrune = Date.now(); }
+function _reset() { answerCache.clear(); pointerAt.clear(); lastAsk.clear(); dayCounts.clear(); capNotified.clear(); noteAt.clear(); statsCache.clear(); ctxCache = { at: 0, text: '' }; inflight = 0; memory.clear(); modelDownUntil.clear(); lastPrune = Date.now(); }
 
 module.exports = {
   isEnabled, modelName, isTrigger, isHumanMessage, inAiChannel, channelAllowed, cleanQuestion, extractPlayerName, shopLine, statsLine, playerStats, checkLimits, consume, usageToday, dayKey, limitReply, systemPrompt,
-  fortniteContext, callGemini, ask, converse, handleMessage, getHistory, remember, loadHistory, saveHistory, memoryScope, finalizeAnswer, extractCosmeticQuery, cosmeticFallbackText, runTool, TOOL_DECLARATIONS, modelChain, T, DEFAULT_MODEL, MODEL_CHAIN, MAX_REPLY_CHARS, MAX_TOOL_ROUNDS, LENGTHS, _reset,
+  fortniteContext, callGemini, ask, converse, handleMessage, getHistory, remember, loadHistory, saveHistory, memoryScope, finalizeAnswer, extractCosmeticQuery, cosmeticFallbackText, runTool, TOOL_DECLARATIONS, modelChain, toolsFor, cacheable, answerCacheKey, T, DEFAULT_MODEL, MODEL_CHAIN, MAX_REPLY_CHARS, MAX_TOOL_ROUNDS, LENGTHS, _reset,
 };

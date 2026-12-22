@@ -6,14 +6,19 @@ const EMBED_DIM = 256;
 
 const apiKey = () => (process.env.GEMINI_API_KEY || '').trim();
 const hasKey = () => Boolean(apiKey());
+// Optional second key for background/admin work (moderation classifier, admin assistant): separate quota,
+// automatic fallback to the main key on 429. Never logged, header only like the main key.
+const apiKey2 = () => (process.env.GEMINI_API_KEY_2 || '').trim();
+const hasKey2 = () => Boolean(apiKey2());
 
 class GeminiError extends Error { constructor(message, status) { super(message); this.status = status; } }
 
-async function request(path, { method = 'POST', body, timeout = 20_000 } = {}) {
-  if (!hasKey()) throw new GeminiError('GEMINI_API_KEY missing', 401);
+async function request(path, { method = 'POST', body, timeout = 20_000, key = 'key1' } = {}) {
+  const k = key === 'key2' ? apiKey2() : apiKey();
+  if (!k) throw new GeminiError(key === 'key2' ? 'GEMINI_API_KEY_2 missing' : 'GEMINI_API_KEY missing', 401);
   let res;
   try {
-    res = await fetch(BASE + path, { method, headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey() }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout) });
+    res = await fetch(BASE + path, { method, headers: { 'content-type': 'application/json', 'x-goog-api-key': k }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout) });
   } catch (e) { throw new GeminiError('network/timeout: ' + e.message, 0); }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new GeminiError(String(json?.error?.status || 'HTTP ' + res.status) + ': ' + String(json?.error?.message || '').slice(0, 160), res.status);
@@ -48,4 +53,4 @@ async function listModels() {
   return list;
 }
 
-module.exports = { BASE, EMBED_MODEL, EMBED_DIM, apiKey, hasKey, request, embed, setBatchPause, normalize, listModels, GeminiError };
+module.exports = { BASE, EMBED_MODEL, EMBED_DIM, apiKey, hasKey, apiKey2, hasKey2, request, embed, setBatchPause, normalize, listModels, GeminiError };
