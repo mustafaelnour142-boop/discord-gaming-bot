@@ -122,6 +122,11 @@ function start(client) {
     }
   }, true);
 
+  // Weekly server summary (hourly check, posts once per configured week)
+  every('weeklySummary', 3600_000, () => require('./weeklySummary').tick(client));
+  // Anti-raid lockdown expiry
+  every('raidGuard', 60_000, () => require('./raidGuard').tick(client));
+
   logger.info('[scheduler] started');
 }
 

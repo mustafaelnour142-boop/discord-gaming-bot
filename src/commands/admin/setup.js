@@ -10,6 +10,7 @@ const tickets = require('../../systems/tickets');
 const mod = require('../../systems/moderation');
 const perms = require('../../utils/permissions');
 const { cid } = require('../../utils/helpers');
+const templates = require('../../systems/templates');
 
 const MODULES = ['welcome.enabled', 'leave.enabled', 'automod.enabled', 'logging.enabled', 'leveling.enabled', 'economy.enabled', 'news.enabled'];
 const get = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
@@ -85,6 +86,9 @@ async function quick(interaction) {
 module.exports = {
   data: new SlashCommandBuilder().setName('setup').setDescription('تجهيز البوت ولوحة التحكم')
     .addSubcommand((s) => s.setName('quick').setDescription('إنشاء كل القنوات والرتب تلقائياً (تجهيز سريع)'))
+    .addSubcommand((s) => s.setName('template').setDescription('قالب سيرفر جاهز حسب نوع سيرفرك (يضيف فقط، لا يحذف شيئاً)')
+      .addStringOption((o) => o.setName('type').setDescription('نوع السيرفر').setRequired(true)
+        .addChoices(...templates.list().map((tpl) => ({ name: `${tpl.emoji} ${tpl.name}`, value: tpl.id })))))
     .addSubcommand((s) => s.setName('panel').setDescription('لوحة التحكم: حالة الأنظمة وتشغيل/إيقاف'))
     .addSubcommand((s) => s.setName('gameroles').setDescription('إرسال لوحة اختيار الألعاب والرتب').addChannelOption((o) => o.setName('channel').setDescription('القناة').addChannelTypes(ChannelType.GuildText)))
     .addSubcommand((s) => s.setName('tickets').setDescription('إرسال لوحة التذاكر').addChannelOption((o) => o.setName('channel').setDescription('القناة').addChannelTypes(ChannelType.GuildText)))
@@ -99,6 +103,18 @@ module.exports = {
       await interaction.editReply({ embeds: [embeds.success(g, t(g, 'setup.quickDone', { list: created.join(' ').slice(0, 3500) }))] });
       return interaction.followUp({ ...panel(g), flags: MessageFlags.Ephemeral });
     }
+    if (sub === 'template') {
+      const type = interaction.options.getString('type');
+      const plan = templates.plan(interaction.guild, type);
+      const e = embeds.base(g).setTitle(t(g, 'setup.templateTitle', { name: `${plan.tpl.emoji} ${plan.tpl.name}` }))
+        .setDescription(`${plan.tpl.desc}\n\n${t(g, 'setup.templateConfirm', { create: plan.create.length, skip: plan.skip.length })}`)
+        .addFields({ name: t(g, 'setup.templateWillCreate'), value: (plan.create.join('\n') || '—').slice(0, 1024) });
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(cid('setup', 'tpl', type)).setLabel(t(g, 'setup.templateApply')).setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(cid('setup', 'tplcancel')).setLabel(t(g, 'common.cancel')).setStyle(ButtonStyle.Secondary),
+      );
+      return interaction.reply({ embeds: [e], components: [row], flags: MessageFlags.Ephemeral });
+    }
     if (sub === 'panel') return interaction.reply({ ...panel(g), flags: MessageFlags.Ephemeral });
     const channel = interaction.options.getChannel('channel') || interaction.channel;
     await channel.send(sub === 'gameroles' ? gameRoles.panel(g) : tickets.panel(g));
@@ -107,6 +123,12 @@ module.exports = {
   async handleComponent(interaction, { action, args }) {
     const g = interaction.guildId;
     if (!perms.hasLevel(interaction.member, 'admin')) return interaction.reply({ embeds: [embeds.error(g, t(g, 'errors.noPermission', { level: t(g, 'permissions.levels.admin') }))], flags: MessageFlags.Ephemeral });
+    if (action === 'tplcancel') return interaction.update({ embeds: [embeds.info(g, t(g, 'setup.templateCancelled'))], components: [] });
+    if (action === 'tpl') {
+      await interaction.deferUpdate();
+      const { created, reused } = await templates.apply(interaction.guild, args[0], interaction.client.user.id);
+      return interaction.editReply({ embeds: [embeds.success(g, t(g, 'setup.templateDone', { created: created.length, reused: reused.length, list: created.join(' ').slice(0, 3000) }))], components: [] });
+    }
     if (action === 'toggle' && MODULES.includes(args[0])) settings.set(g, args[0], !get(settings.get(g), args[0]));
     if (action === 'theme') settings.set(g, 'theme', settings.get(g).theme === 'dark' ? 'light' : 'dark');
     return interaction.update(panel(g));

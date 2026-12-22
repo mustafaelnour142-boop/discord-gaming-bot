@@ -234,4 +234,135 @@ async function championCard(o) {
   return c.toBuffer('image/png');
 }
 
-module.exports = { welcomeCard, bracketImage, tournamentPoster, championCard, fetchImage, lib };
+
+/**
+ * Premium member profile card PNG (1200x675) — NEXORA neon identity.
+ * @param {{ displayName: string, username?: string, avatarURL?: string, serverName: string,
+ *   level: number, rank: number, xpCurrent: number, xpNeeded: number, totalXp: number,
+ *   coins: number, messages: number, voiceMinutes: number, wins: number, losses: number,
+ *   streak: number, vipTier?: string|null, achievements: string[], accent?: number|string }} o
+ */
+async function profileCard(o) {
+  const { createCanvas } = lib();
+  const W = 1200; const H = 675;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const accent = hex(o.accent, '#7c4dff');
+  const cyan = '#00e5ff';
+
+  // --- backdrop: deep navy/violet gradient, circuit traces, glow orbs
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#070b1d'); bg.addColorStop(0.5, '#101736'); bg.addColorStop(1, '#1d0f38');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const orb = (x, y, r, color) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, 'transparent'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+  orb(180, 120, 420, 'rgba(124,77,255,0.35)');
+  orb(1080, 580, 460, 'rgba(0,229,255,0.22)');
+  // circuit traces (deterministic pseudo-random)
+  ctx.save(); ctx.strokeStyle = 'rgba(0,229,255,0.14)'; ctx.fillStyle = 'rgba(0,229,255,0.35)'; ctx.lineWidth = 2;
+  let seed = 42; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 26; i++) {
+    let x = rnd() * W; let y = rnd() * H;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let s = 0; s < 3; s++) { if (rnd() > 0.5) x += (rnd() - 0.5) * 260; else y += (rnd() - 0.5) * 160; ctx.lineTo(x, y); }
+    ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // frame
+  const frame = ctx.createLinearGradient(0, 0, W, H); frame.addColorStop(0, accent); frame.addColorStop(0.5, cyan); frame.addColorStop(1, accent);
+  ctx.strokeStyle = frame; ctx.lineWidth = 5; roundRect(ctx, 14, 14, W - 28, H - 28, 30); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5; roundRect(ctx, 26, 26, W - 52, H - 52, 24); ctx.stroke();
+
+  // --- header brand
+  ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `bold 30px ${FONT}`; ctx.fillStyle = '#ffffff';
+  ctx.fillText('NEX', 56, 76);
+  const nexW = ctx.measureText('NEX').width;
+  ctx.fillStyle = cyan; ctx.fillText('ORA', 56 + nexW, 76);
+  ctx.font = `600 19px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  dir(ctx, o.serverName); ctx.fillText(ellipsize(ctx, o.serverName, 520), 56, 106);
+  // rank pill (top right)
+  const rankText = `#${o.rank}`;
+  ctx.font = `bold 34px ${FONT}`; ctx.direction = 'ltr';
+  const rw = ctx.measureText(rankText).width + 56;
+  const pillGrad = ctx.createLinearGradient(W - 56 - rw, 0, W - 56, 0); pillGrad.addColorStop(0, accent); pillGrad.addColorStop(1, cyan);
+  ctx.fillStyle = pillGrad; roundRect(ctx, W - 56 - rw, 44, rw, 58, 29); ctx.fill();
+  ctx.fillStyle = '#0b0f1e'; ctx.textAlign = 'center'; ctx.fillText(rankText, W - 56 - rw / 2, 86);
+  ctx.font = `600 17px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText('RANK • الترتيب', W - 56 - rw / 2, 128);
+
+  // --- avatar with double neon ring + level badge
+  const cx = 215; const cy = 300; const r = 128;
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 46;
+  ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fillStyle = frame; ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r + 5, 0, Math.PI * 2); ctx.fillStyle = '#0b0f1e'; ctx.fill();
+  const avatar = o.avatarImage || await fetchImage(o.avatarURL);
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  if (avatar) ctx.drawImage(avatar, cx - r, cy - r, r * 2, r * 2);
+  else { ctx.fillStyle = accent; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.fillStyle = '#fff'; ctx.font = `bold 120px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(o.displayName || '?').charAt(0).toUpperCase(), cx, cy); ctx.textBaseline = 'alphabetic'; }
+  ctx.restore();
+  // level badge overlapping avatar bottom
+  const badgeW = 170; const badgeX = cx - badgeW / 2; const badgeY = cy + r - 30;
+  ctx.save(); ctx.shadowColor = cyan; ctx.shadowBlur = 24;
+  ctx.fillStyle = '#0d1330'; roundRect(ctx, badgeX, badgeY, badgeW, 56, 28); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = cyan; ctx.lineWidth = 2.5; roundRect(ctx, badgeX, badgeY, badgeW, 56, 28); ctx.stroke();
+  ctx.direction = 'ltr'; ctx.textAlign = 'center'; ctx.font = `bold 30px ${FONT}`; ctx.fillStyle = '#ffffff';
+  ctx.fillText(`LVL ${o.level}`, cx, badgeY + 40);
+
+  // --- name block
+  const left = 400; const maxW = W - left - 56;
+  ctx.textAlign = 'left';
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 20;
+  ctx.fillStyle = '#ffffff'; fitText(ctx, o.displayName, maxW, 66, 28); dir(ctx, o.displayName);
+  ctx.fillText(ellipsize(ctx, o.displayName, maxW), left, 238); ctx.restore();
+  ctx.direction = 'ltr'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = `500 26px ${FONT}`;
+  const sub = [o.username ? `@${o.username}` : null, o.vipTier ? `💎 VIP ${String(o.vipTier).toUpperCase()}` : null].filter(Boolean).join('   •   ');
+  if (sub) ctx.fillText(ellipsize(ctx, sub, maxW), left, 280);
+
+  // --- XP progress bar
+  const ratio = o.xpNeeded > 0 ? Math.min(1, o.xpCurrent / o.xpNeeded) : 0;
+  ctx.font = `600 22px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillText(`XP  ${Number(o.xpCurrent).toLocaleString('en-US')} / ${Number(o.xpNeeded).toLocaleString('en-US')}`, left, 332);
+  ctx.textAlign = 'right'; ctx.fillStyle = cyan; ctx.font = `bold 24px ${FONT}`;
+  ctx.fillText(`${Math.round(ratio * 100)}%`, left + maxW, 332); ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; roundRect(ctx, left, 348, maxW, 26, 13); ctx.fill();
+  if (ratio > 0) {
+    const barGrad = ctx.createLinearGradient(left, 0, left + maxW, 0); barGrad.addColorStop(0, accent); barGrad.addColorStop(1, cyan);
+    ctx.save(); ctx.shadowColor = cyan; ctx.shadowBlur = 16; ctx.fillStyle = barGrad;
+    roundRect(ctx, left, 348, Math.max(26, maxW * ratio), 26, 13); ctx.fill(); ctx.restore();
+  }
+
+  // --- stat boxes (2 rows x 3)
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const stats = [
+    ['🪙', fmt(o.coins), 'نقاط • Coins'],
+    ['✨', fmt(o.totalXp), 'مجموع XP'],
+    ['💬', fmt(o.messages), 'رسائل'],
+    ['🔊', `${fmt(o.voiceMinutes)}د`, 'صوت • Voice'],
+    ['🏆', `${fmt(o.wins)}W / ${fmt(o.losses)}L`, 'فوز / خسارة'],
+    ['🔥', fmt(o.streak), 'أيام متتالية'],
+  ];
+  const bw = (maxW - 2 * 18) / 3; const bh = 104;
+  stats.forEach(([icon, value, label], i) => {
+    const x = left + (i % 3) * (bw + 18); const y = 404 + Math.floor(i / 3) * (bh + 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; roundRect(ctx, x, y, bw, bh, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1.5; roundRect(ctx, x, y, bw, bh, 18); ctx.stroke();
+    ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.font = `34px ${FONT}`; ctx.fillStyle = '#fff';
+    ctx.fillText(icon, x + 18, y + 46);
+    fitText(ctx, value, bw - 84, 34, 18); ctx.fillStyle = '#ffffff';
+    ctx.fillText(ellipsize(ctx, value, bw - 84), x + 66, y + 46);
+    ctx.font = `600 19px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; dir(ctx, label);
+    ctx.fillText(ellipsize(ctx, label, bw - 36), x + 18, y + 82);
+  });
+
+  // --- achievements row (bottom left, under avatar)
+  const ach = (o.achievements || []).slice(0, 4);
+  if (ach.length) {
+    ctx.textAlign = 'center'; ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = cyan; ctx.direction = 'ltr';
+    ctx.fillText('ACHIEVEMENTS • الإنجازات', cx, 518);
+    ach.forEach((a, i) => {
+      ctx.font = `600 21px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.88)'; dir(ctx, a); ctx.textAlign = 'center';
+      ctx.fillText(ellipsize(ctx, a, 320), cx, 550 + i * 28);
+    });
+  }
+  return c.toBuffer('image/png');
+}
+
+module.exports = { welcomeCard, bracketImage, tournamentPoster, championCard, profileCard, fetchImage, lib };

@@ -450,5 +450,61 @@
     "reminder": "About **{days}** days left in the season 🔥 Ends {rel}\n📅 {when}\nFinish your battle pass before it is gone!",
     "setDone": "Season end saved ✅ {when} ({rel}). I will remind everyone 7 days before.",
     "cleared": "Season date cleared 🗑️"
+  },
+  "setup": {
+    "templateTitle": "🧩 Server template: {name}",
+    "templateConfirm": "**{create}** new items will be created and **{skip}** existing ones skipped.\n⚠️ Nothing existing will be deleted or modified.",
+    "templateWillCreate": "Will be created",
+    "templateApply": "✅ Apply template",
+    "templateCancelled": "Cancelled, nothing changed.",
+    "templateDone": "✅ Template applied! Created {created}, skipped {reused} existing.\n{list}"
+  },
+  "quests": {
+    "title": "🎯 Your quests",
+    "intro": "Complete daily and weekly quests and earn coins 🪙",
+    "daily": "📅 Daily quests",
+    "weekly": "🗓️ Weekly quests",
+    "footer": "🎁 Ready to claim: /quests claim",
+    "nothingToClaim": "No completed quests to claim yet.",
+    "claimed": "🎉 Claimed {n} quest rewards: **{coins}** coins!"
+  },
+  "summary": {
+    "title": "📊 Weekly summary — {server}",
+    "intro": "What happened in the server over the last 7 days 👇",
+    "topActive": "🏆 Most active members",
+    "messages": "Messages",
+    "voice": "Voice minutes",
+    "minutes": "min",
+    "activeMembers": "Active members",
+    "newMembers": "New members",
+    "totalMembers": "Total members",
+    "noActivity": "No activity recorded this week yet.",
+    "footer": "NEXORA • automatic weekly summary",
+    "setupDone": "✅ The weekly summary will be posted in {channel}"
+  },
+  "raid": {
+    "title": "🚨 Anti-raid guard",
+    "alert": "Suspicious join wave: **{joins}** members in {seconds}s ({newAccounts} brand-new accounts).\n🔒 @everyone sending locked in **{channels}** channels for {minutes} minutes, auto-restores after.\nNobody was banned or kicked.",
+    "unlocked": "🔓 Lockdown ended, sending restored in **{channels}** channels."
+  },
+  "minigames": {
+    "guessStart": "🎲 I picked a number 1-100! 7 tries — guess with `/fun guess number:`",
+    "noGame": "No game running, start one first.",
+    "guessWin": "🎉 Correct! It was **{answer}** in {tries} tries — you won **{reward}** coins!",
+    "guessLose": "😢 Out of tries! It was **{answer}**.",
+    "guessHigher": "⬆️ Higher! {left} tries left",
+    "guessLower": "⬇️ Lower! {left} tries left",
+    "quizTitle": "❓ Quick quiz — 50 coins",
+    "quizWin": "🎉 Correct! You won **{reward}** coins!",
+    "quizLose": "❌ Wrong. Correct answer: **{correct}**",
+    "notYourGame": "This quiz belongs to another member.",
+    "wheelTitle": "🎡 Wheel of luck",
+    "wheelResult": "The wheel stopped at: **{segment}**\nYou won **{coins}** coins • balance **{balance}**",
+    "wheelNoCoins": "You need {cost} coins per spin.",
+    "wheelCooldown": "Wait a minute between spins 🎡"
+  },
+  "profile": {
+    "fallback": "Level **{level}** • Rank **#{rank}**",
+    "achievements": "🏅 Achievements"
   }
 }
