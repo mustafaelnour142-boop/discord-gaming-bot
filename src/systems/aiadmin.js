@@ -346,8 +346,20 @@ async function handle(input) {
     await input.reply(out);
     return 'info';
   }
-  if (editPlan) return runEditPlan(editPlan, input, history);
+  if (editPlan) {
+    // Dashboard voice-tool switches: refuse before any confirmation prompt.
+    const gateTool = { tournament_create: 'tournaments', announce_publish: 'announcements',
+      announce_schedule: 'scheduling', reminder_add: 'scheduling', discord_event_create: 'scheduling' }[editPlan.action];
+    const refusal = gateTool && server().toolGate(g, gateTool, input.settingsObj);
+    if (refusal) { audit(g, invoker.id, 'tool_disabled', { action: editPlan.action }); await input.reply(refusal); return 'info'; }
+    return runEditPlan(editPlan, input, history);
+  }
   const announce = parseAnnounceDraft(text, guild, ctx);
+  if (announce && server().toolGate(g, 'announcements', input.settingsObj)) {
+    audit(g, invoker.id, 'tool_disabled', { action: 'announce_draft' });
+    await input.reply(server().toolGate(g, 'announcements', input.settingsObj));
+    return 'info';
+  }
   if (announce) {
     const draft = await providerText(
       'أنت كاتب إعلانات سيرفر Discord عربي. صِغ إعلانًا قصيرًا جذابًا وواضحًا بالعربية من طلب الإدارة، بدون ادعاءات غير موجودة في الطلب. أعد نص الإعلان فقط.',
@@ -425,8 +437,11 @@ function parseAnnounceDraft(text, guild, ctx = {}) {
 async function runExtraTool(plan, input) {
   const { guild, invoker } = input;
   if (plan.tool === 'summarize') {
+    const refusal = server().toolGate(guild.id, 'summarize', input.settingsObj);
+    if (refusal) return refusal;
     const channel = guild.channels?.cache?.get(plan.channelId);
-    const { msgs, error } = await server().fetchForSummary(guild, channel, invoker, 50);
+    const limit = server().clampLimit(server().aiCfg(guild.id, input.settingsObj).tools?.summarize?.messageLimit);
+    const { msgs, error } = await server().fetchForSummary(guild, channel, invoker, limit);
     if (error) return error;
     if (!msgs.length) return '📭 قناة #' + channel.name + ' ما فيها رسائل ألخصها.';
     const transcript = msgs.map((m) => (m.member?.displayName || m.author?.username) + ': '
@@ -443,6 +458,8 @@ async function runExtraTool(plan, input) {
       + '. آخر رسالة: «' + String(msgs.at(-1).content).slice(0, 150) + '» (التلخيص الذكي غير متاح حاليًا: لا مزود متاح).';
   }
   if (plan.tool === 'translate') {
+    const refusal = server().toolGate(guild.id, 'translate', input.settingsObj);
+    if (refusal) return refusal;
     let src = plan.text;
     if (!src && plan.channelId) {
       const channel = guild.channels?.cache?.get(plan.channelId);

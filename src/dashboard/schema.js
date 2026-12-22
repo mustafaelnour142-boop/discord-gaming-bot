@@ -27,6 +27,8 @@ const T = {
   role: () => ({ type: 'role' }),
   roles: (maxItems = 25) => ({ type: 'roles', maxItems }),
   commands: () => ({ type: 'commands' }),
+  days: () => ({ type: 'days' }), // weekday list 0=Sunday..6=Saturday (unique, sorted)
+  goals: () => ({ type: 'goals' }), // aiAdmin goals board [{ text, target, current }], sanitized
 };
 
 function buildSchema(commandNames = []) {
@@ -44,7 +46,18 @@ function buildSchema(commandNames = []) {
     'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
     'inactive.days': T.int(1, 365),
     'weeklySummary.channelId': T.channel('text'), 'aiAdmin.channelId': T.channel('text'), 'weeklySummary.day': T.int(0, 6), 'weeklySummary.hour': T.int(0, 23),
-    'aiAdmin.report.enabled': T.bool(), 'aiAdmin.report.hour': T.int(0, 23), 'aiAdmin.alerts.enabled': T.bool(), 'aiAdmin.health.enabled': T.bool(),
+    'aiAdmin.report.enabled': T.bool(), 'aiAdmin.report.hour': T.int(0, 23), 'aiAdmin.report.minute': T.int(0, 59),
+    'aiAdmin.report.days': T.days(), 'aiAdmin.report.showGoals': T.bool(),
+    'aiAdmin.alerts.enabled': T.bool(), 'aiAdmin.alerts.raid': T.bool(), 'aiAdmin.alerts.spam': T.bool(),
+    'aiAdmin.alerts.suspicious': T.bool(), 'aiAdmin.alerts.alt': T.bool(),
+    'aiAdmin.health.enabled': T.bool(), 'aiAdmin.health.day': T.int(0, 6), 'aiAdmin.health.hour': T.int(0, 23), 'aiAdmin.health.minute': T.int(0, 59),
+    'aiAdmin.tools.search.enabled': T.bool(), 'aiAdmin.tools.search.messageLimit': T.int(5, 100),
+    'aiAdmin.tools.summarize.enabled': T.bool(), 'aiAdmin.tools.summarize.messageLimit': T.int(5, 100),
+    'aiAdmin.tools.translate.enabled': T.bool(),
+    'aiAdmin.tools.tournaments': T.bool(), 'aiAdmin.tools.announcements': T.bool(), 'aiAdmin.tools.scheduling': T.bool(),
+    'aiAdmin.inactive.enabled': T.bool(),
+    'aiAdmin.suspicion.enabled': T.bool(), 'aiAdmin.suspicion.sensitivity': T.enum(['low', 'normal', 'high']),
+    'aiAdmin.smartWelcome': T.bool(), 'aiAdmin.goals': T.goals(),
     'raidGuard.joinThreshold': T.int(3, 100), 'raidGuard.newAccountThreshold': T.int(2, 100),
     'raidGuard.windowSeconds': T.int(10, 600), 'raidGuard.newAccountDays': T.int(1, 90), 'raidGuard.lockdownMinutes': T.int(1, 120),
     'roles.admin': T.roles(), 'roles.mod': T.roles(), 'roles.autoJoin': T.roles(10),
@@ -135,6 +148,25 @@ function validateValue(path, rule, value, ctx) {
       const out = [...new Set(value.map(String))];
       for (const c of out) if (!ctx.commandNames.includes(c) || ['config', 'setup'].includes(c)) fail(`أمر غير صالح: ${c}`);
       return out;
+    }
+    case 'days': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة أيام');
+      const out = [...new Set(value.map(Number))].sort((a, b) => a - b);
+      for (const d of out) if (!Number.isInteger(d) || d < 0 || d > 6) fail('يوم غير صالح (0=الأحد … 6=السبت)');
+      return out;
+    }
+    case 'goals': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة أهداف');
+      if (value.length > 20) fail('الحد الأقصى 20 هدفًا');
+      return value.map((g) => {
+        if (!g || typeof g !== 'object' || Array.isArray(g)) fail('هدف غير صالح');
+        const text = typeof g.text === 'string' ? g.text.trim() : '';
+        if (text.length < 2 || text.length > 160) fail('نص الهدف يجب أن يكون بين 2 و 160 حرفًا');
+        const target = Number(g.target); const current = Number(g.current ?? 0);
+        if (!Number.isInteger(target) || target < 1 || target > 10_000_000) fail('قيمة الهدف يجب أن تكون رقمًا صحيحًا بين 1 و 10000000');
+        if (!Number.isInteger(current) || current < 0 || current > 10_000_000) fail('التقدم الحالي يجب أن يكون رقمًا صحيحًا بين 0 و 10000000');
+        return { text, target, current }; // extra keys are dropped, never stored
+      });
     }
     default: fail('نوع غير معروف');
   }

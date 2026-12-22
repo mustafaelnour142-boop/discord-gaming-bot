@@ -33,6 +33,29 @@ const clip = (s, n = 1900) => (String(s).length > n ? String(s).slice(0, n - 1) 
 const repos = () => require('../db/repositories');
 const settingsRepo = () => require('../db/repositories/settings');
 
+/* ---------------- dashboard settings (aiAdmin.*) enforcement ----------------
+ * Every switch on the dashboard «مساعد الإدارة» page is read here (or in
+ * aiadmin.js / welcome.js / guildMemberAdd.js) — nothing is cosmetic.
+ * Missing keys mean "on" with the documented defaults, so guilds that never
+ * opened the page keep today's behaviour. */
+const aiCfg = (guildId, settingsObj) => (settingsObj || settingsRepo().get(guildId))?.aiAdmin || {};
+const clampLimit = (v, fallback = 50) => Math.min(100, Math.max(5, Number.isInteger(v) ? v : fallback));
+
+/** Voice-tool gate: returns an Arabic refusal when the dashboard switch is off, else null. */
+function toolGate(guildId, tool, settingsObj) {
+  const tools = aiCfg(guildId, settingsObj).tools || {};
+  const off = (label) => '⛔ ' + label + ' مقفلة من إعدادات مساعد الإدارة في لوحة التحكم. فعّلها من هناك لو عايز تستخدمها.';
+  switch (tool) {
+    case 'search': return tools.search?.enabled === false ? off('البحث في رسائل القنوات') : null;
+    case 'summarize': return tools.summarize?.enabled === false ? off('تلخيص القنوات') : null;
+    case 'translate': return tools.translate?.enabled === false ? off('الترجمة') : null;
+    case 'tournaments': return tools.tournaments === false ? off('إنشاء البطولات بالكلام') : null;
+    case 'announcements': return tools.announcements === false ? off('صياغة ونشر الإعلانات بالكلام') : null;
+    case 'scheduling': return tools.scheduling === false ? off('الجدولة بالكلام (تذكيرات/منشورات مجدولة/أحداث)') : null;
+    default: return null;
+  }
+}
+
 /* ---------------- entity resolution (live cache only, never model IDs) ---------------- */
 
 function channelList(guild) { return [...(guild.channels?.cache?.values() || [])]; }
@@ -440,6 +463,9 @@ async function runInfo(plan, { guild, invoker, settingsObj }) {
 /* ---------------- server edit intents ---------------- */
 
 const SETTING_TOGGLES = [
+  { re: /ترحيب ذكي/, path: 'aiAdmin.smartWelcome', label: 'الترحيب الذكي' },
+  { re: /صحه السيرفر|تحليل السيرفر الاسبوعي/, path: 'aiAdmin.health.enabled', label: 'تقرير صحة السيرفر الأسبوعي' },
+  { re: /جدوله بالكلام|الجدوله/, path: 'aiAdmin.tools.scheduling', label: 'الجدولة بالكلام' },
   { re: /ترحيب/, path: 'welcome.enabled', label: 'الترحيب' },
   { re: /اوتومود|automod|حمايه تلقائيه/, path: 'automod.enabled', label: 'الحماية التلقائية (automod)' },
   { re: /رقابه ذكيه|مراقبه الشتائم|منع السب/, path: 'aimod.enabled', label: 'الرقابة الذكية' },
@@ -756,6 +782,11 @@ async function executeEdit(plan, { guild, invoker }) {
   if (!perms.hasLevel(invoker, 'admin')) {
     return '⛔ تعديلات السيرفر (قنوات/رتب/إعدادات) للإدارة العليا (admin) فقط.';
   }
+  // Dashboard voice-tool switches (defense in depth: aiadmin.js gates before
+  // confirmation too, so a disabled tool never even asks «نعم؟»).
+  const gateTool = { tournament_create: 'tournaments', announce_publish: 'announcements',
+    announce_schedule: 'scheduling', reminder_add: 'scheduling', discord_event_create: 'scheduling' }[plan.action];
+  if (gateTool) { const refusal = toolGate(guild.id, gateTool); if (refusal) return refusal; }
   const reason = 'مساعد الإدارة (طلب <@' + invoker.id + '>)';
   const channel = plan.channelId ? guild.channels?.cache?.get(plan.channelId) : null;
   const role = plan.roleId ? guild.roles?.cache?.get(plan.roleId) : null;
@@ -989,6 +1020,12 @@ async function alertStaff(guild, text, kind = 'alert') {
   try {
     const s = settingsRepo().get(guild.id);
     if (s.aiAdmin?.enabled === false || s.aiAdmin?.alerts?.enabled === false) return false;
+    // Per-type dashboard switches: kind is 'raid' | 'spam:<uid>' |
+    // 'suspicious:<uid>' | 'alt:<uid>' | 'alt+suspicious:<uid>' (mixed join
+    // signals alert when ANY of their types is still enabled).
+    const types = String(kind).split(':')[0].split('+')
+      .filter((x) => ['raid', 'spam', 'suspicious', 'alt'].includes(x));
+    if (types.length && !types.some((x) => s.aiAdmin?.alerts?.[x] !== false)) return false;
     const key = guild.id + ':' + kind;
     if (Date.now() - (alertSeen.get(key) || 0) < 10 * 60_000) return false;
     alertSeen.set(key, Date.now());
@@ -1039,12 +1076,15 @@ async function buildDailyReport(guild, now = new Date()) {
     + '• أنشط الأعضاء: ' + (top.length ? top.map((r) => '<@' + r.user_id + '> (' + (r.msgs || 0) + ' رسالة)').join('، ') : 'لا نشاط مسجل') + '\n'
     + '• أنشط القنوات: ' + (chanCounts.length ? chanCounts.slice(0, 3).map((c) => '#' + c.name + ' (' + c.n + ')').join('، ') : 'لا رسائل اليوم') + '\n'
     + '• مشاكل تحتاج نظركم: ' + (problems.length ? problems.join('؛ ') : 'لا شيء عاجل ✅')
-    + (goalsOf(settingsRepo().get(g)).length ? '\n' + goalsText(guild) : ''));
+    + (aiCfg(g).report?.showGoals !== false && goalsOf(settingsRepo().get(g)).length ? '\n' + goalsText(guild) : ''));
 }
 
 /** Inactive members + activation suggestions. Suggestion only — never kicks/deletes. */
 function infoInactive(guild, days) {
   const s = settingsRepo().get(guild.id);
+  if (s.aiAdmin?.inactive?.enabled === false) {
+    return '⛔ كشف الأعضاء الخاملين مقفل من إعدادات مساعد الإدارة في لوحة التحكم. فعّله من هناك لو عايز تستخدمه.';
+  }
   const d = Math.min(365, Math.max(1, days || s.inactive?.days || 30));
   const since = Date.now() - d * 864e5;
   let rows = new Map();
@@ -1063,8 +1103,11 @@ function infoInactive(guild, days) {
 
 /** Search recent messages across channels the bot AND the asker can view. Bounded. */
 async function searchMessages(guild, query, { invoker } = {}) {
+  const refusal = toolGate(guild.id, 'search');
+  if (refusal) return refusal;
   const q = norm(query);
   if (!q) return '⚠️ ابحث عن إيش؟ اكتب الكلمة بين «».';
+  const messageLimit = clampLimit(aiCfg(guild.id).tools?.search?.messageLimit);
   const botMember = guild.members?.me;
   const canView = (ch, who) => {
     if (!who || !ch.permissionsFor) return true;
@@ -1078,7 +1121,7 @@ async function searchMessages(guild, query, { invoker } = {}) {
   const hits = [];
   for (const ch of channels) {
     try {
-      const fetched = await ch.messages.fetch({ limit: 50 });
+      const fetched = await ch.messages.fetch({ limit: messageLimit });
       for (const m of fetched?.values?.() || []) {
         if (m.content && norm(m.content).includes(q)) hits.push({ ch, m });
       }
@@ -1104,7 +1147,7 @@ async function fetchForSummary(guild, channel, invoker, limit = 50) {
   if (invoker && !perms.hasLevel(invoker, 'admin') && !canView(invoker)) {
     return { error: '⛔ قناة #' + channel.name + ' ما تقدر تشوفها بصلاحياتك.' };
   }
-  const fetched = await channel.messages.fetch({ limit }).catch(() => null);
+  const fetched = await channel.messages.fetch({ limit: clampLimit(limit) }).catch(() => null);
   const msgs = [...(fetched?.values?.() || [])]
     .filter((m) => m.content && !m.author?.bot)
     .sort((a, b) => (a.createdTimestamp || 0) - (b.createdTimestamp || 0));
@@ -1121,22 +1164,28 @@ async function tick(client, now = new Date()) {
       const s = settingsRepo().get(guild.id);
       if (s.aiAdmin?.enabled === false) continue;
       const adminCh = require('./aiadmin').findChannel(guild, s);
-      // morning report
+      // morning report at the configured time on the configured weekdays
+      // (days missing = every day, [] = never; minute missing = :00)
       const rep = s.aiAdmin?.report || {};
       const today = now.toISOString().slice(0, 10);
-      if (rep.enabled !== false && adminCh?.send && now.getHours() >= (rep.hour ?? 9) && rep.lastDay !== today) {
+      const atOrAfter = (hour, minute) => now.getHours() * 60 + now.getMinutes() >= (hour ?? 9) * 60 + (minute ?? 0);
+      const reportDays = Array.isArray(rep.days) ? rep.days : [0, 1, 2, 3, 4, 5, 6];
+      if (rep.enabled !== false && adminCh?.send && reportDays.includes(now.getDay())
+        && atOrAfter(rep.hour, rep.minute) && rep.lastDay !== today) {
         await adminCh.send({ content: await buildDailyReport(guild, now), allowedMentions: { parse: [] } });
         settingsRepo().set(guild.id, 'aiAdmin.report.lastDay', today);
       }
-      // weekly health analysis (once per week, with the morning report hour)
+      // weekly health analysis on its own configured day/time (default Fri 09:00)
       const health = s.aiAdmin?.health || {};
       const week = now.getFullYear() + '-W' + Math.ceil(((now - new Date(now.getFullYear(), 0, 1)) / 864e5 + 1) / 7);
-      if (health.enabled !== false && adminCh?.send && now.getDay() === 5
-        && now.getHours() >= (rep.hour ?? 9) && health.lastWeek !== week) {
+      if (health.enabled !== false && adminCh?.send && now.getDay() === (health.day ?? 5)
+        && atOrAfter(health.hour, health.minute) && health.lastWeek !== week) {
         await adminCh.send({ content: await healthReport(guild), allowedMentions: { parse: [] } });
         settingsRepo().set(guild.id, 'aiAdmin.health.lastWeek', week);
       }
-      // due reminders + announcements
+      // due reminders + announcements (paused, not dropped, while the
+      // dashboard scheduling switch is off)
+      if (s.aiAdmin?.tools?.scheduling === false) continue;
       const due = (arr) => (arr || []).filter((x) => x.at <= now.getTime());
       const reminders = due(s.aiAdmin?.reminders);
       if (reminders.length && adminCh?.send) {
@@ -1221,10 +1270,12 @@ function goalsText(guild, s) {
  * brand-new account, same avatar as an existing member, or a near-identical
  * username to an existing member / recently warned member.
  */
-function altSignals(guild, member) {
+function altSignals(guild, member, { newAccountDays = 1 } = {}) {
   const signals = [];
   const ageMs = Date.now() - (member.user?.createdTimestamp || Date.now());
-  if (ageMs < 864e5) signals.push('حساب عمره أقل من يوم');
+  if (ageMs < newAccountDays * 864e5) {
+    signals.push(newAccountDays <= 1 ? 'حساب عمره أقل من يوم' : 'حساب عمره أقل من ' + newAccountDays + ' أيام');
+  }
   const normName = (n) => norm(n).replace(/[^a-z0-9؀-ۿ]/g, '');
   const mine = normName(member.user?.username);
   for (const m of memberList(guild)) {
@@ -1242,10 +1293,36 @@ function altSignals(guild, member) {
   return signals;
 }
 
+/**
+ * Dashboard-controlled suspicious/alt join detection. Returns
+ * { signals, kind } when staff should be alerted, else null. ALERT ONLY.
+ * Sensitivity: high = any single signal (new account < 7 days counts);
+ * normal = today's behaviour (>= 2 signals, or same avatar alone);
+ * low = >= 2 signals including an alt signal (avatar/name match).
+ * kind feeds the per-type alert switches: 'alt', 'suspicious', or both.
+ */
+function suspicionAlert(guild, member, settingsObj) {
+  const cfg = aiCfg(guild.id, settingsObj).suspicion || {};
+  if (cfg.enabled === false) return null;
+  const sensitivity = ['low', 'normal', 'high'].includes(cfg.sensitivity) ? cfg.sensitivity : 'normal';
+  const signals = altSignals(guild, member, { newAccountDays: sensitivity === 'high' ? 7 : 1 });
+  if (!signals.length) return null;
+  const alt = signals.filter((x) => x.includes('نفس صورة') || x.includes('اسم قريب'));
+  const suspicious = signals.filter((x) => x.includes('حساب عمره'));
+  const sameAvatar = signals.some((x) => x.includes('نفس صورة'));
+  const fire = sensitivity === 'high' ? signals.length >= 1
+    : sensitivity === 'low' ? signals.length >= 2 && alt.length >= 1
+      : signals.length >= 2 || sameAvatar;
+  if (!fire) return null;
+  const kind = [alt.length ? 'alt' : null, suspicious.length ? 'suspicious' : null].filter(Boolean).join('+') || 'suspicious';
+  return { signals, kind };
+}
+
 module.exports = {
   parseInfo, runInfo, parseEdit, executeEdit, looksServerish, serverSummary,
   resolveChannel, resolveTextChannel, resolveCategory, resolveRoleAny, resolveMember,
   roleMembers, readChannel, SETTING_TOGGLES, PERM_NAMES,
   parseExtraInfo, buildDailyReport, infoInactive, searchMessages, fetchForSummary,
-  alertStaff, tick, healthReport, goalsText, goalsOf, altSignals, parseWhen,
+  alertStaff, tick, healthReport, goalsText, goalsOf, altSignals, suspicionAlert, parseWhen,
+  toolGate, aiCfg, clampLimit,
 };

@@ -17,7 +17,7 @@
   const t = (k, v) => I18N.t(k, v);
   const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
-  const PAGE_IDS = ['overview', 'ai', 'aimod', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
+  const PAGE_IDS = ['overview', 'ai', 'aimod', 'aiadmin', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
   const DEF_PREFS = { theme: 'dark', accent: '#8b5cf6', lang: 'ar', toasts: true, alerts: true, saveGuard: true, defaultPage: 'overview', rememberServer: true, compact: false, reduceMotion: false, hideIds: false, sync: true, sidebarCollapsed: false, navClosed: [], updatedAt: 0 };
   const PREF_KEYS = Object.keys(DEF_PREFS);
   let prefs = { ...DEF_PREFS, ...readJSON('nx.prefs', {}) };
@@ -218,7 +218,7 @@
     if (t === 'toggle') setDraft(p, el.checked);
     else if (t === 'num') setDraft(p, el.value === '' ? null : Number(el.value));
     else if (t === 'channel' || t === 'role') setDraft(p, el.value || null);
-    else if (t === 'select') setDraft(p, el.value === '__default' ? null : el.value);
+    else if (t === 'select') setDraft(p, el.value === '__default' ? null : S.fields[p]?.numeric ? Number(el.value) : el.value);
   });
   root.addEventListener('input', (e) => { const el = e.target; if (el.dataset.type === 'text') setDraft(el.dataset.path, el.value.trim() === '' && S.fields[el.dataset.path]?.nullable !== false ? null : el.value); });
   root.addEventListener('click', (e) => {
@@ -286,7 +286,7 @@
   // ------------------------------------------------------------------ navigation model (all original pages, regrouped)
   const NAV = [
     ['dashboard', [['overview', 'grid']]],
-    ['ai', [['ai', 'sparkle'], ['aimod', 'shield']]],
+    ['ai', [['ai', 'sparkle'], ['aimod', 'shield'], ['aiadmin', 'activity']]],
     ['setup', [['general', 'sliders'], ['systems', 'power'], ['channels', 'hash'], ['messages', 'message']]],
     ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy']]],
     ['moderation', [['moderation', 'shield'], ['tickets', 'ticket'], ['logs', 'scroll']]],
@@ -340,6 +340,85 @@
   P.systems = () => `<div class="notice">فعّل أو عطّل أي نظام — التغيير يُطبّق على البوت مباشرة بعد الحفظ. الأوامر التابعة لنظام معطّل ترد برسالة توضيحية.</div>
     <div class="grid g2">${S.meta.modules.map((m) => { S.fields[m.path] = { type: 'toggle', path: m.path, label: m.name }; const on = val(m.path) !== false;
       return `<div class="card mod-card${on ? '' : ' off'}" data-field="${esc(m.path)}"><div class="me">${m.emoji}</div><div class="mt"><b>${esc(m.name)}</b><span class="muted small">${esc(m.desc)}</span></div><label class="switch"><input type="checkbox" data-path="${esc(m.path)}" data-type="toggle"${on ? ' checked' : ''}><span></span></label></div>`; }).join('')}</div>`;
+
+  // ------------------------------------------------------------------ AI admin assistant page («مساعد الإدارة»)
+  // Every field below maps to an aiAdmin.* setting the bot actually enforces
+  // (systems/aiadminServer.js, aiadmin.js, welcome.js, guildMemberAdd.js).
+  // Saving aiAdmin.* is admin-only on the server (owner/Administrator).
+  const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  P.aiadmin = () => {
+    const days = val('aiAdmin.report.days') ?? [0, 1, 2, 3, 4, 5, 6];
+    const goals = Array.isArray(val('aiAdmin.goals')) ? val('aiAdmin.goals') : [];
+    const dayBoxes = `<div class="field stack"><div><div class="lbl">أيام التقرير</div><div class="help">الأيام اللي يوصلك فيها التقرير الصباحي (بدون أي يوم = ما يوصل أبدًا)</div></div>
+      <div class="ctl"><div class="chips">${DAY_NAMES.map((n, i) => `<label class="chip"><input type="checkbox" data-report-day="${i}"${days.includes(i) ? ' checked' : ''}> ${n}</label>`).join('')}</div></div></div>`;
+    const goalRows = goals.length ? goals.map((g, i) => {
+      const pct = g.target ? Math.min(100, Math.round(((g.current || 0) / g.target) * 100)) : 0;
+      return `<div class="field stack" data-goal-row="${i}"><div><div class="lbl">${i + 1}. ${esc(g.text || '')}</div><div class="help">${pct}% (${num(g.current || 0)} / ${num(g.target || 0)})</div></div>
+        <div class="ctl"><div class="row" style="flex-wrap:wrap;gap:8px">
+          <input type="text" data-goal-field="text" data-goal-i="${i}" value="${esc(g.text || '')}" maxlength="160" placeholder="نص الهدف" style="flex:2;min-width:160px">
+          <input type="number" inputmode="numeric" data-goal-field="current" data-goal-i="${i}" value="${esc(g.current ?? 0)}" min="0" max="10000000" placeholder="الحالي" style="flex:1;min-width:90px">
+          <input type="number" inputmode="numeric" data-goal-field="target" data-goal-i="${i}" value="${esc(g.target ?? '')}" min="1" max="10000000" placeholder="الهدف" style="flex:1;min-width:90px">
+          <button type="button" class="btn btn-sm btn-danger" data-goal-remove="${i}">حذف</button>
+        </div></div></div>`;
+    }).join('') : '<div class="empty">لا توجد أهداف بعد — ضيف أول هدف، أو قل في قناة مساعد الإدارة: «ضيف هدف: نوصل 100 عضو»</div>';
+    return `<div class="notice">🤖 إعدادات قناة «مساعد-الإدارة» وأدواتها — الحفظ هنا لمالك السيرفر أو Administrator فقط، ويُطبّق على البوت فورًا بعد الحفظ. مفاتيح الذكاء نفسها تبقى في الاستضافة ولا تظهر هنا أبدًا.</div>
+    <div class="grid g2"><div>
+      ${card('🤖 المساعد والقناة', F('toggle', 'aiAdmin.enabled', 'تفعيل مساعد الإدارة', { help: 'إيقافه يوقف الردود والتقارير والتنبيهات في قناة الإدارة' })
+        + F('channel', 'aiAdmin.channelId', 'قناة مساعد الإدارة', { help: 'القناة الخاصة بالإدارة — تُنشأ تلقائيًا عند إضافة البوت أو /setup' })
+        + F('toggle', 'aiAdmin.smartWelcome', '🎮 الترحيب الذكي', { help: 'رسالة الترحيب توجّه العضو المعروفة لعبته لقناة لعبته ورتبتها' }))}
+      ${card('🌅 التقرير الصباحي', F('toggle', 'aiAdmin.report.enabled', 'تفعيل التقرير الصباحي')
+        + F('num', 'aiAdmin.report.hour', 'الساعة', { min: 0, max: 23 })
+        + F('num', 'aiAdmin.report.minute', 'الدقيقة', { min: 0, max: 59 })
+        + dayBoxes
+        + F('toggle', 'aiAdmin.report.showGoals', '🎯 إظهار الأهداف في التقرير'))}
+      ${card('🚨 تنبيهات الخطر الفورية', F('toggle', 'aiAdmin.alerts.enabled', 'تفعيل كل التنبيهات')
+        + F('toggle', 'aiAdmin.alerts.raid', '🛡️ تنبيهات الريد (دخول جماعي سريع)')
+        + F('toggle', 'aiAdmin.alerts.spam', '📨 تنبيهات السبام')
+        + F('toggle', 'aiAdmin.alerts.suspicious', '👀 عضو مشبوه (حساب جديد جدًا)')
+        + F('toggle', 'aiAdmin.alerts.alt', '🎭 حساب بديل محتمل (نفس الصورة أو اسم قريب)'))}
+    </div><div>
+      ${card('🗣️ أدوات الكلام في قناة الإدارة', F('toggle', 'aiAdmin.tools.search.enabled', '🔍 البحث في رسائل القنوات')
+        + F('num', 'aiAdmin.tools.search.messageLimit', 'حد رسائل البحث لكل قناة', { min: 5, max: 100 })
+        + F('toggle', 'aiAdmin.tools.summarize.enabled', '📝 تلخيص القنوات')
+        + F('num', 'aiAdmin.tools.summarize.messageLimit', 'حد رسائل التلخيص', { min: 5, max: 100 })
+        + F('toggle', 'aiAdmin.tools.translate.enabled', '🌐 الترجمة')
+        + F('toggle', 'aiAdmin.tools.tournaments', '🏆 إنشاء البطولات بالكلام')
+        + F('toggle', 'aiAdmin.tools.announcements', '📣 صياغة ونشر الإعلانات بالكلام')
+        + F('toggle', 'aiAdmin.tools.scheduling', '🗓️ الجدولة بالكلام', { help: 'تذكيرات الإدارة والمنشورات المجدولة وأحداث Discord — إيقافها يوقف إنشاءها ويرسل المجدول لاحقًا عند إعادة التفعيل' }))}
+      ${card('💤 الخاملون والحسابات المشبوهة', F('toggle', 'aiAdmin.inactive.enabled', 'كشف الأعضاء الخاملين بالكلام')
+        + F('num', 'inactive.days', 'عتبة الخمول (أيام)', { min: 1, max: 365, help: 'نفس عتبة صفحة القنوات والرتب — بعدها يُعتبر العضو خاملًا' })
+        + F('toggle', 'aiAdmin.suspicion.enabled', 'كشف الحسابات المشبوهة/البديلة عند الدخول', { help: 'تنبيه للإدارة فقط — بدون أي عقوبة تلقائية' })
+        + F('select', 'aiAdmin.suspicion.sensitivity', 'حساسية الكشف', { options: [['low', 'منخفضة — إشارتان مع تطابق صورة/اسم'], ['normal', 'عادية — إشارتان أو نفس الصورة'], ['high', 'عالية — أي إشارة واحدة (حساب أقل من 7 أيام يُحسب)']] }))}
+      ${card('🩺 صحة السيرفر الأسبوعية', F('toggle', 'aiAdmin.health.enabled', 'تفعيل تقرير الصحة الأسبوعي')
+        + F('select', 'aiAdmin.health.day', 'يوم التقرير', { numeric: true, options: DAY_NAMES.map((n, i) => [i, n]) })
+        + F('num', 'aiAdmin.health.hour', 'الساعة', { min: 0, max: 23 })
+        + F('num', 'aiAdmin.health.minute', 'الدقيقة', { min: 0, max: 59 }))}
+    </div></div>
+    ${card('🎯 أهداف السيرفر', `<p class="muted small">نفس لوحة الأهداف اللي يديرها المساعد بالكلام («ضيف هدف…»، «تقدم الهدف…»). عدّل النص والتقدم الحالي وقيمة الهدف ثم احفظ.</p>${goalRows}
+      <div class="row" style="margin-top:10px"><button type="button" class="btn btn-sm btn-primary" id="goalAdd"${goals.length >= 20 ? ' disabled' : ''}>➕ إضافة هدف</button></div>`)}`;
+  };
+  root.addEventListener('change', (e) => {
+    if (e.target.dataset.reportDay === undefined) return;
+    const days = $$('[data-report-day]').filter((x) => x.checked).map((x) => Number(x.dataset.reportDay)).sort((a, b) => a - b);
+    setDraft('aiAdmin.report.days', days);
+  });
+  root.addEventListener('input', (e) => {
+    const f = e.target.dataset.goalField; if (!f) return;
+    const goals = (val('aiAdmin.goals') || []).map((g) => ({ ...g }));
+    const i = Number(e.target.dataset.goalI); if (!goals[i]) return;
+    goals[i][f] = f === 'text' ? e.target.value : Number(e.target.value);
+    setDraft('aiAdmin.goals', goals);
+  });
+  root.addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-goal-remove]');
+    if (rm) { setDraft('aiAdmin.goals', (val('aiAdmin.goals') || []).filter((_, i) => i !== Number(rm.dataset.goalRemove))); renderPage(true); return; }
+    if (e.target.id === 'goalAdd') {
+      const goals = [...(val('aiAdmin.goals') || [])];
+      if (goals.length >= 20) return toast('الحد الأقصى 20 هدفًا', 'bad');
+      goals.push({ text: 'هدف جديد', target: 100, current: 0 });
+      setDraft('aiAdmin.goals', goals); renderPage(true);
+    }
+  });
 
   async function messagesList() { if (!S.cache.messages) S.cache.messages = (await api(`/api/guilds/${S.gid}/messages`)).messages; return S.cache.messages; }
   const msgVal = (m) => m.custom ?? m.default;
