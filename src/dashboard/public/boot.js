@@ -13,9 +13,9 @@
     d.style.setProperty('--a1', p.accent); d.style.setProperty('--a1-rgb', ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255));
   }
   var L = {
-    ar: { back: 'أهلاً بعودتك، {n} — جارِ استعادة جلستك…', signing: 'جارِ تسجيل دخولك…', load: 'جارِ التحميل…' },
-    en: { back: 'Welcome back, {n} — restoring your session…', signing: 'Signing you in…', load: 'Loading…' },
-    de: { back: 'Willkommen zurück, {n} — Sitzung wird wiederhergestellt…', signing: 'Du wirst angemeldet…', load: 'Wird geladen…' },
+    ar: { back: 'أهلاً بعودتك، {n} — جارِ استعادة جلستك…', signing: 'جارِ تسجيل دخولك…', load: 'جارِ التحميل…', slow: 'الاتصال بطيء أو الخادم يستيقظ… انتظر قليلًا أو أعد المحاولة.', retry: 'إعادة المحاولة' },
+    en: { back: 'Welcome back, {n} — restoring your session…', signing: 'Signing you in…', load: 'Loading…', slow: 'Slow connection or the server is waking up… wait a bit or retry.', retry: 'Try again' },
+    de: { back: 'Willkommen zurück, {n} — Sitzung wird wiederhergestellt…', signing: 'Du wirst angemeldet…', load: 'Wird geladen…', slow: 'Langsame Verbindung oder der Server startet… kurz warten oder erneut versuchen.', retry: 'Erneut versuchen' },
   }[lang];
   var text = L.load;
   try {
@@ -23,7 +23,18 @@
     if (sessionStorage.getItem('nx.login') === '1') text = L.signing;
     else if (u && u.name) text = L.back.replace('{n}', u.name);
   } catch (e) { /* ignore */ }
-  document.addEventListener('DOMContentLoaded', function () { var s = document.getElementById('splashSub'); if (s) s.textContent = text; });
+  document.addEventListener('DOMContentLoaded', function () {
+    var s = document.getElementById('splashSub'); if (s) s.textContent = text;
+    // Splash watchdog: if boot has not finished in 15s (stalled request,
+    // script error, host cold start), offer a retry instead of hanging forever.
+    setTimeout(function () {
+      var splash = document.getElementById('splash');
+      if (!splash || splash.classList.contains('gone') || splash.hasAttribute('hidden')) return;
+      if (s) s.textContent = L.slow;
+      var btn = document.getElementById('splashRetry');
+      if (btn) { btn.textContent = L.retry; btn.removeAttribute('hidden'); btn.addEventListener('click', function () { location.reload(); }); }
+    }, 15000);
+  });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
   }
