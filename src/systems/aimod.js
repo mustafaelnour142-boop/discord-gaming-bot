@@ -4,7 +4,9 @@
  *
  * 1. Local prefilter (./ai/prefilter): normalized wordlists + heuristics in Arabic (dialects, Arabizi), English, German, obfuscation-proof.
  *    Clean messages stop here (no network) — that is >99% of messages, so the free Gemini quota is only spent on suspicious ones.
- * 2. Gemini verdict (./ai/modclassify) with the last few channel messages as context and the server rules, as strict JSON.
+ * 2. AI verdict as strict JSON, with the last few channel messages as context and the server rules:
+ *    Groq first when GROQ_API_KEY is set (fast, insults in any language), Gemini confirms borderline
+ *    Groq verdicts and takes over when Groq is missing/down/out of quota (./ai/groq + ./ai/modclassify).
  * 3. Decision by confidence (dashboard thresholds): nothing / log only / report to staff with buttons / act automatically
  *    (delete + official warning + escalating timeout by severity/repeat + polite Arabic DM + staff report with Undo).
  *    Ban: high-severity threat/hate or many repeats makes a ban candidate - by default staff confirm with a button
@@ -116,9 +118,11 @@ function dayStart(now = Date.now()) {
 const userHits = new Map(); const chanHits = new Map(); const verdictCache = new Map();
 let inflight = 0;
 function hit(map, key, windowMs, now) { const arr = (map.get(key) || []).filter((x) => now - x < windowMs); map.set(key, arr); return arr; }
-/** 'ok' or why Gemini may not be used now: nokey | budget | user | channel | busy */
+/** 'ok' or why no AI classifier may be used now: nokey | budget | user | channel | busy */
 function gate(g, cfg, userId, channelId, now = Date.now()) {
-  if (!require('./ai/gemini').hasKey()) return 'nokey';
+  const gemini = require('./ai/gemini');
+  const groqReady = cfg.groq !== false && require('./ai/groq').hasKey();
+  if (!gemini.hasKey() && !gemini.hasKey2() && !groqReady) return 'nokey';
   if (inflight >= MAX_INFLIGHT) return 'busy';
   const used = safe(() => repo().cases.aiCallsSince(g, dayStart(now)), 0);
   if (used >= Math.max(0, Number(cfg.dailyBudget ?? 200))) return 'budget';
@@ -139,6 +143,43 @@ async function contextOf(message, cfg) {
 }
 
 async function rulesFor(guild) { try { return (await require('./fnaiServer').rulesText(guild))?.text || ''; } catch { return ''; } }
+
+/**
+ * Verdict orchestration: Groq first (fast, any language) when configured; Gemini confirms
+ * borderline Groq verdicts (violation between the log and auto thresholds) and takes over
+ * entirely when Groq is missing/down/out of quota. Throws only when every provider failed.
+ */
+async function classifySmart({ cfg, content, context, rules, examples }) {
+  const gemini = require('./ai/gemini');
+  const groq = require('./ai/groq');
+  const geminiReady = gemini.hasKey() || gemini.hasKey2();
+  const args = { content, context, rules, examples };
+  if (cfg.groq !== false && groq.hasKey()) {
+    try {
+      const v = await groq.classify(args);
+      const th = thresholds(cfg);
+      const borderline = v.violation && v.confidence >= th.log && v.confidence < th.auto;
+      if (borderline && geminiReady) {
+        try { return { ...(await require('./ai/modclassify').classify({ ...args, model: cfg.model || null })), provider: 'gemini', groqFirst: v }; }
+        catch (e) { logger.warn('[aimod] Gemini confirm failed, keeping Groq verdict: ' + String(e.message).slice(0, 100)); }
+      }
+      return v;
+    } catch (e) {
+      if (!geminiReady) throw e;
+      logger.warn('[aimod] Groq verdict failed, falling back to Gemini: ' + String(e.message).slice(0, 100));
+    }
+  }
+  return { ...(await require('./ai/modclassify').classify({ ...args, model: cfg.model || null })), provider: 'gemini' };
+}
+
+/** Immediate public warning in the channel (report-level cases): polite, mentions only the member, self-deletes. */
+async function instantWarn(message, kase) {
+  if (!message.channel?.send) return false;
+  const text = '⚠️ <@' + message.author.id + '> تنبيه: رسالتك فيها سب/إهانة مخالفة لقوانين السيرفر' + (kase.reason ? ' (' + String(kase.reason).slice(0, 120) + ')' : '') + '. تم إبلاغ الإدارة، وتكرار المخالفة يعرّضك للتحذير الرسمي والتايم آوت. نرجو الالتزام بالاحترام 🙏';
+  const m = await message.channel.send({ content: text.slice(0, 1900), allowedMentions: { users: [message.author.id] } }).catch(() => null);
+  if (m) setTimeout(() => m.delete().catch(() => {}), 20_000).unref?.();
+  return Boolean(m);
+}
 
 // ---------- staff report ----------
 function reportChannel(guild, cfg, s) {
@@ -177,7 +218,7 @@ function reportEmbed(kase, extra = {}) {
       { name: 'الثقة', value: pct + (kase.severity ? ' · ' + (SEV_AR[kase.severity] || kase.severity) : ''), inline: true },
       { name: 'النوع', value: CAT_AR[kase.category] || kase.category || (kase.source === 'prefilter' ? 'كلمات مشبوهة' : '—'), inline: true },
       { name: 'القانون', value: String(kase.rule_ref || '—').slice(0, 100), inline: true },
-      { name: 'المصدر', value: kase.source === 'prefilter' ? '🔎 فلتر محلي فقط (Gemini غير متاح الآن)' : '🧠 Gemini' + (kase.model ? ' (' + kase.model + ')' : ''), inline: true },
+      { name: 'المصدر', value: kase.source === 'prefilter' ? '🔎 فلتر محلي فقط (الذكاء غير متاح الآن)' : String(kase.model || '').startsWith('groq:') ? '⚡ Groq (' + String(kase.model).slice(5) + ')' : '🧠 Gemini' + (kase.model ? ' (' + kase.model + ')' : ''), inline: true },
       { name: 'السبب', value: String(kase.reason || (kase.terms ? 'كلمات مشبوهة' : '—')).slice(0, 300) },
       { name: 'الرسالة (اضغط للإظهار)', value: '||' + String(kase.content || '—').replace(/\|/g, '¦').slice(0, 900) + '||' + (kase.message_id && kase.channel_id && kase.guild_id && !extra.deleted ? '\n[↗️ اذهب للرسالة](https://discord.com/channels/' + kase.guild_id + '/' + kase.channel_id + '/' + kase.message_id + ')' : '') },
     )
@@ -281,12 +322,12 @@ async function onMessage(message) {
         inflight++;
         try {
           const [context, rules] = await Promise.all([contextOf(message, cfg), cfg.checkRules !== false ? rulesFor(message.guild) : '']);
-          verdict = await require('./ai/modclassify').classify({ content, context, rules, examples: safe(() => r.exceptions.examples(g), []), model: cfg.model || null });
+          verdict = await classifySmart({ cfg, content, context, rules, examples: safe(() => r.exceptions.examples(g), []) });
           verdictCache.set(ck, { v: verdict, at: Date.now() });
           if (verdictCache.size > 500) verdictCache.delete(verdictCache.keys().next().value);
         } catch (e) {
           state = 'error'; verdict = null;
-          logger.warn('[aimod] Gemini verdict failed, prefilter only: ' + String(e.message).slice(0, 120));
+          logger.warn('[aimod] AI verdict failed (Groq/Gemini), prefilter only: ' + String(e.message).slice(0, 120));
           safe(() => require('./ai/usage').error(g, 'moderation', e.message));
         } finally { inflight--; }
       }
@@ -306,7 +347,11 @@ async function onMessage(message) {
     if (!kase.id) return 'db-error';
     logger.info('[aimod] case #' + kase.id + ': ' + level + ' (' + d.source + (verdict ? ' ' + verdict.category + ' ' + Math.round(d.confidence * 100) + '%' : ', gemini ' + state) + ')');
     if (level === 'auto') { await autoAct(message, kase, cfg, s); return 'auto'; }
-    if (level === 'report') { await report(message.guild, kase, cfg, s); return 'report'; }
+    if (level === 'report') {
+      // confirmed insult below the auto threshold: warn the member immediately in-channel, staff still decide
+      if (cfg.instantWarn !== false && verdict?.violation) await instantWarn(message, kase);
+      await report(message.guild, kase, cfg, s); return 'report';
+    }
     return level;
   } catch (e) { logger.warn('[aimod] ' + (e.message || e)); return 'error'; }
 }
@@ -394,7 +439,7 @@ async function testText(guild, text, { useAi = false } = {}) {
   const pre = prefilter.scan(text, { extraWords: cfg.extraWords, allowWords: cfg.allowWords, falseAlarms: safe(() => repo().exceptions.termCounts(g), {}) });
   let verdict = null; let error = null;
   if (useAi && pre.suspicious) {
-    try { verdict = await require('./ai/modclassify').classify({ content: text, rules: cfg.checkRules !== false ? await rulesFor(guild) : '', model: cfg.model || null }); } catch (e) { error = String(e.message).slice(0, 160); }
+    try { verdict = await classifySmart({ cfg, content: text, context: [], rules: cfg.checkRules !== false ? await rulesFor(guild) : '', examples: [] }); } catch (e) { error = String(e.message).slice(0, 160); }
   }
   return { pre: { score: pre.score, suspicious: pre.suspicious, unambiguous: pre.unambiguous, directed: pre.directed, terms: pre.hits.map((h) => h.term), categories: pre.categories }, verdict, error, decision: decide({ verdict, pre, cfg }) };
 }
@@ -414,4 +459,4 @@ function maybePrune() { if (Date.now() - lastPrune < 12 * 3600_000) return; last
 
 function _reset() { userHits.clear(); chanHits.clear(); verdictCache.clear(); inflight = 0; }
 
-module.exports = { customIdPrefix: 'aimod', onMessage, handleComponent, decide, planPunishment, thresholds, monitored, exempt, formatWarn, gate, dayStart, reportEmbed, buttons, testText, stats, maybePrune, warnMember, CAT_AR, SEV_AR, _reset };
+module.exports = { customIdPrefix: 'aimod', onMessage, handleComponent, decide, planPunishment, thresholds, monitored, exempt, formatWarn, gate, dayStart, reportEmbed, buttons, testText, stats, maybePrune, warnMember, classifySmart, instantWarn, CAT_AR, SEV_AR, _reset };

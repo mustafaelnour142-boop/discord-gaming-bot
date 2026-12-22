@@ -63,7 +63,9 @@ module.exports = {
     warnMessage: '⚠️ تنبيه من إدارة {server}: رسالتك في {channel} انحذفت لأنها خالفت قانون السيرفر ({rule}). {reason}\nهذا تحذير رسمي (رقم {warns}) وتكرار المخالفة يعرّضك للتايم آوت. نرجو الالتزام بالاحترام 🙏',
     extraWords: [], allowWords: [],
     checkRules: true, // give Gemini the server rules text
-    prefilterAuto: false, // without Gemini: act alone on unambiguous strong insults (default off → staff report only)
+    prefilterAuto: false, // without AI: act alone on unambiguous strong insults (default off → staff report only)
+    groq: true, // use Groq (GROQ_API_KEY) as the fast first insult classifier in any language; Gemini confirms borderline cases
+    instantWarn: true, // confirmed insult below the auto threshold: immediate public warning in-channel (staff still decide)
     model: null, // null = light model chain (gemini-3.5-flash-lite → 3.1-flash-lite → flash-lite-latest → 3.6-flash)
     dailyBudget: 200, userPerHour: 8, channelPerMinute: 8, contextMessages: 4,
   },
