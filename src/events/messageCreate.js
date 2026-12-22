@@ -19,7 +19,8 @@ module.exports = {
     if (message.author.bot || message.system) return;
     if (await automod.check(message)) return; // feature 13
     require('../systems/aimod').onMessage(message).catch(() => {}); // AI moderation: local prefilter on every message, Gemini only for suspicious ones (never blocks, never throws)
-    require('../systems/fnai').handleMessage(client, message).catch(() => {});
+    if (await require('../systems/aiadmin').onMessage(message).catch(() => null)) { /* dedicated staff channel handled it */ }
+    else require('../systems/fnai').handleMessage(client, message).catch(() => {});
     require('../systems/fnstats').onMessage(message).catch(() => {}); // Fortnite stats screenshots in optional dedicated stats channels (never blocks, never throws) // AI Fortnite helper: answers every message in the dedicated AI channel (never blocks XP; never throws)
     const g = message.guild.id;
     members.touchActivity(g, message.author.id, { messages: 1 }); // feature 29/45

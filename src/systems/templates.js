@@ -219,6 +219,8 @@ async function apply(guild, id, botId) {
       created.push(`<#${vc.id}>`);
     }
   }
+  const aiAdminCh = await require('./aiadmin').ensureChannel(guild, botId).catch(() => null);
+  if (aiAdminCh) (aiAdminCh.created ? created : reused).push(aiAdminCh.created ? `<#${aiAdminCh.channel.id}>` : aiAdminCh.channel.name);
   return { created, reused };
 }
 

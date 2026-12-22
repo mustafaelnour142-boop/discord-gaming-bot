@@ -29,6 +29,7 @@ module.exports = {
   streams: { enabled: true, pingRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
+  aiAdmin: { enabled: true, channelId: null }, // private staff channel «مساعد-الإدارة» auto-created on join/setup; toggle in dashboard Systems
   fnai: { // AI intelligence (Gemini): dedicated channel, server/bot knowledge (RAG), general knowledge, web search. All editable live from the dashboard "AI Intelligence" page.
     enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null,
     model: null, // null = GEMINI_MODEL env or the built-in default (gemini-4-hydrogen) with fallbacks

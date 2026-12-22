@@ -13,6 +13,11 @@ module.exports = {
     for (const guild of client.guilds.cache.values()) {
       try { if (require('../db/repositories/settings').get(guild.id).fnvote.channelId) await require('../systems/fnvote').refreshPanel(guild); } catch (e) { logger.warn('[fnvote] startup refresh', e.message); }
     }
+    // «مساعد-الإدارة» private staff channel in every guild (existing + new; idempotent, dashboard-toggleable)
+    for (const guild of client.guilds.cache.values()) {
+      await require('../systems/aiadmin').ensureChannel(guild, client.user.id)
+        .catch((e) => logger.warn('[aiadmin] ensureChannel on startup failed for ' + guild.id + ': ' + e.message));
+    }
     require('../systems/scheduler').start(client);
   },
 };

@@ -39,6 +39,10 @@ module.exports = {
   async execute(client, guild) {
     logger.info(`[bot] joined guild ${guild.name} (${guild.id})`);
     await guild.members.fetch().catch(() => {});
+    // Private «مساعد-الإدارة» staff channel in every guild that adds the bot
+    // (unless disabled in the dashboard; never blocks onboarding).
+    await require('../systems/aiadmin').ensureChannel(guild, client?.user?.id || guild.members?.me?.id)
+      .catch((e) => logger.warn('[aiadmin] ensureChannel on join failed: ' + e.message));
     // Onboard once per join: DM the owner; if DMs are closed, post in the first
     // writable channel instead. Never let onboarding failures break the join.
     const embed = onboardingEmbed(guild);

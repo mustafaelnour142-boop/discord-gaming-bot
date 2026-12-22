@@ -78,6 +78,8 @@ async function quick(interaction) {
 
   for (const game of games.list()) await gameRoles.ensureGameRole(guild, game.id);
   await mod.ensureMutedRole(guild);
+  const aiAdminCh = await require('../../systems/aiadmin').ensureChannel(guild, interaction.client.user.id).catch(() => null);
+  if (aiAdminCh?.created) created.push(`<#${aiAdminCh.channel.id}>`);
   await rolesCh.send(gameRoles.panel(g));
   await ticketCh.send(tickets.panel(g));
   return created;

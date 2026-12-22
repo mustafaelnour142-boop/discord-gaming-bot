@@ -32,6 +32,7 @@ const modules = [
   { id: 'minigames', path: 'minigames.enabled', emoji: '🎲', name: 'الألعاب الصغيرة', desc: 'تخمين رقم، أسئلة سريعة وعجلة حظ بالنقاط' },
   { id: 'raidGuard', path: 'raidGuard.enabled', emoji: '🚨', name: 'حماية ضد الريد', desc: 'قفل تلقائي عند موجة دخول أو حسابات جديدة مع تقرير للإدارة' },
   { id: 'weeklySummary', path: 'weeklySummary.enabled', emoji: '📊', name: 'الملخص الأسبوعي', desc: 'أنشط الأعضاء والرسائل والأعضاء الجدد كل أسبوع', commands: ['summary'] },
+  { id: 'aiAdmin', path: 'aiAdmin.enabled', emoji: '🤖', name: 'مساعد الإدارة', desc: 'قناة خاصة بالإدارة وأوامر بالكلام الطبيعي لتنفيذ إجراءات الإشراف', commands: ['ai-admin'], components: ['aiadmin'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
 ];
 
