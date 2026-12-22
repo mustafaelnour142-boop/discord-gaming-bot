@@ -222,3 +222,102 @@ test('ignored messages log the reason once (channel mismatch / non-staff), throt
     aiadmin._reset();
   }
 });
+
+test('text confirmation («تمام أكد») executes the pending ban with target+reason kept; memory persists in DB', async () => {
+  const w = world('g-aiadmin-mem1');
+  const { channel } = await aiadmin.ensureChannel(w.guild, '555');
+  w.target.bannable = true;
+  const bans = []; w.target.ban = async (opts) => { bans.push(opts); };
+  const replies = [];
+  const msg = (content) => ({
+    guild: w.guild, channel: { id: channel.id, name: channel.name, type: ChannelType.GuildText, sendTyping: async () => {} },
+    author: w.staff.user, member: w.staff, content, system: false,
+    client: { user: { id: '555' } },
+    mentions: { users: new Map([['123456789012345678', w.target.user]]), roles: new Map() },
+    reply: async (m) => { replies.push(m); return m; },
+  });
+  aiadmin._reset();
+  assert.strictEqual(await aiadmin.onMessage(msg('اعطِ باند لـ <@123456789012345678> بسبب السب')), 'confirm');
+  assert.deepStrictEqual(bans, [], 'ban waits for confirmation');
+  assert.match(replies.at(-1).content, /اكتب «نعم»/);
+  assert.strictEqual(await aiadmin.onMessage(msg('تمام أكد')), 'confirmed', 'text confirmation executes the pending plan');
+  assert.strictEqual(bans.length, 1, 'the same pending ban ran');
+  assert.match(bans[0].reason, /السب/, 'original reason kept, not forgotten');
+  assert.match(replies.at(-1).content, /تم باند/);
+  // Persistent DB memory: survives _reset() (process state) like a bot restart.
+  aiadmin._reset();
+  const history = aiadmin.loadMemory('g-aiadmin-mem1', channel.id);
+  assert.ok(history.some((t) => t.q.includes('باند') && t.a.includes('تأكيد مطلوب')), 'order + confirmation prompt remembered');
+  assert.ok(history.some((t) => t.q === 'تمام أكد' && t.a.includes('تم باند')), 'confirmation + result remembered');
+});
+
+test('expired text confirmation does not execute and says so; cancel text drops the pending plan', async () => {
+  const w = world('g-aiadmin-mem2');
+  const { channel } = await aiadmin.ensureChannel(w.guild, '555');
+  w.target.bannable = true; w.target.kickable = true;
+  const calls = [];
+  w.target.ban = async () => { calls.push('ban'); };
+  w.target.kick = async () => { calls.push('kick'); };
+  const replies = [];
+  const msg = (content) => ({
+    guild: w.guild, channel: { id: channel.id, name: channel.name, type: ChannelType.GuildText, sendTyping: async () => {} },
+    author: w.staff.user, member: w.staff, content, system: false,
+    client: { user: { id: '555' } },
+    mentions: { users: new Map([['123456789012345678', w.target.user]]), roles: new Map() },
+    reply: async (m) => { replies.push(m); return m; },
+  });
+  aiadmin._reset();
+  assert.strictEqual(await aiadmin.onMessage(msg('اعطِ باند لـ <@123456789012345678>')), 'confirm');
+  for (const p of aiadmin._pending.values()) p.at = Date.now() - aiadmin.CONFIRM_TTL_MS - 1000;
+  assert.strictEqual(await aiadmin.onMessage(msg('نعم')), 'confirm-expired');
+  assert.deepStrictEqual(calls, [], 'expired confirmation executes nothing');
+  assert.match(replies.at(-1).content, /انتهت مهلة/);
+  assert.strictEqual(await aiadmin.onMessage(msg('اطرد <@123456789012345678>')), 'confirm');
+  assert.strictEqual(await aiadmin.onMessage(msg('إلغاء')), 'cancelled');
+  assert.deepStrictEqual(calls, [], 'cancelled plan never runs');
+  assert.strictEqual(aiadmin.confirmationIntent('تمام يا شباب ايش الاخبار'), null, 'ordinary chat is not a confirmation');
+});
+
+test('channel memory is passed to the model on follow-ups (repeated question is remembered)', async () => {
+  const w = world('g-aiadmin-mem3');
+  const { channel } = await aiadmin.ensureChannel(w.guild, '555');
+  const replies = [];
+  const msg = (content) => ({
+    guild: w.guild, channel: { id: channel.id, name: channel.name, type: ChannelType.GuildText, sendTyping: async () => {} },
+    author: w.staff.user, member: w.staff, content, system: false,
+    client: { user: { id: '555' } }, mentions: { users: new Map(), roles: new Map() },
+    reply: async (m) => { replies.push(m); return m; },
+  });
+  process.env.GROQ_API_KEY = 'test-key';
+  const realFetch = global.fetch;
+  const bodies = [];
+  global.fetch = async (url, opts) => {
+    bodies.push(JSON.parse(opts.body));
+    return { ok: true, json: async () => ({ choices: [{ message: { content: 'تمام، سجلتها عندي.' } }], usage: { total_tokens: 10 } }) };
+  };
+  try {
+    aiadmin._reset();
+    assert.strictEqual(await aiadmin.onMessage(msg('أنا مصطفى وبحب فورتنايت')), 'chat');
+    assert.strictEqual(await aiadmin.onMessage(msg('إيش قلت لك قبل شوي؟')), 'chat');
+    assert.strictEqual(bodies.length, 2);
+    const second = bodies[1].messages;
+    assert.ok(second.some((m) => m.role === 'user' && m.content.includes('بحب فورتنايت')), 'previous user turn passed as context');
+    assert.ok(second.some((m) => m.role === 'assistant' && m.content.includes('سجلتها')), 'previous assistant turn passed as context');
+    assert.strictEqual(second.at(-1).content, 'إيش قلت لك قبل شوي؟');
+    assert.match(second[0].content, /ذاكرة دائمة/, 'system prompt tells the model it remembers the channel');
+  } finally {
+    global.fetch = realFetch;
+    delete process.env.GROQ_API_KEY;
+  }
+});
+
+test('aiadmin channel memory is exempt from the 7-day AI memory prune', async () => {
+  const repo = require('../src/db/repositories').ai;
+  const base = require('../src/db/repositories/_base');
+  aiadmin.saveMemory('g-aiadmin-mem4', 'ch-mem4', '2', 'سؤال قديم', 'جواب قديم');
+  repo.memory.add('g-aiadmin-mem4', 'u:2', '2', 'سؤال عادي', 'جواب عادي', 6);
+  base.run('UPDATE ai_memory SET at = ? WHERE guild_id = ?', Date.now() - 30 * 86_400_000, 'g-aiadmin-mem4');
+  repo.prune({ memoryDays: 7 });
+  assert.strictEqual(aiadmin.loadMemory('g-aiadmin-mem4', 'ch-mem4').length, 1, 'channel memory kept however old');
+  assert.strictEqual(repo.memory.recent('g-aiadmin-mem4', 'u:2', 6, null).length, 0, 'ordinary memory still pruned');
+});

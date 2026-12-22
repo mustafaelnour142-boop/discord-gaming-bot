@@ -26,8 +26,10 @@ const chunks = {
 };
 
 const memory = {
-  /** The last n exchanges of a scope younger than ttlMs, oldest first. */
-  recent: (g, scope, n, ttlMs, at = now()) => all('SELECT q, a, at FROM ai_memory WHERE guild_id = ? AND scope = ? AND at > ? ORDER BY id DESC LIMIT ?', g, scope, at - ttlMs, n).reverse(),
+  /** The last n exchanges of a scope younger than ttlMs (null ttl = no age cutoff), oldest first. */
+  recent: (g, scope, n, ttlMs, at = now()) => (ttlMs == null
+    ? all('SELECT q, a, at FROM ai_memory WHERE guild_id = ? AND scope = ? ORDER BY id DESC LIMIT ?', g, scope, n)
+    : all('SELECT q, a, at FROM ai_memory WHERE guild_id = ? AND scope = ? AND at > ? ORDER BY id DESC LIMIT ?', g, scope, at - ttlMs, n)).reverse(),
   add: (g, scope, userId, q, a, keep = 6) => {
     run('INSERT INTO ai_memory (guild_id, scope, user_id, q, a, at) VALUES (?,?,?,?,?,?)', g, scope, userId, clip(q, 700), clip(a, 1500), now());
     run('DELETE FROM ai_memory WHERE guild_id = ? AND scope = ? AND id NOT IN (SELECT id FROM ai_memory WHERE guild_id = ? AND scope = ? ORDER BY id DESC LIMIT ?)', g, scope, g, scope, keep);
@@ -96,7 +98,9 @@ const searchCache = {
 /** Retention: memory 7 days (or less), conversation log per setting, audit/errors/feedback 30-90 days, search cache 1 day. Returns rows removed. */
 function prune({ memoryDays = 7, logDays = 7, at = now() } = {}) {
   let n = 0;
-  n += run('DELETE FROM ai_memory WHERE at < ?', at - memoryDays * DAY).changes;
+  // «مساعد-الإدارة» channel memory (scope aiadmin:*) is permanent by design; row count is
+  // bounded per channel at insert time instead of by age.
+  n += run("DELETE FROM ai_memory WHERE at < ? AND scope NOT LIKE 'aiadmin:%'", at - memoryDays * DAY).changes;
   n += run('DELETE FROM ai_log WHERE at < ?', at - logDays * DAY).changes;
   n += run('DELETE FROM ai_audit WHERE at < ?', at - 30 * DAY).changes;
   n += run('DELETE FROM ai_errors WHERE at < ?', at - 14 * DAY).changes;
