@@ -29,11 +29,22 @@ module.exports = {
   streams: { enabled: true, pingRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
-  aiAdmin: { enabled: true, channelId: null, // private staff channel «مساعد-الإدارة» auto-created on join/setup; toggle in dashboard Systems
-    report: { enabled: true, hour: 9, lastDay: null }, // morning staff report in the admin channel (dashboard: hour + on/off)
-    alerts: { enabled: true }, // instant danger alerts (raid/spam/suspicious join) in the admin channel
-    health: { enabled: true, lastWeek: null }, // weekly server-health analysis in the admin channel
-    reminders: [], announcements: [], goals: [], // staff reminders / scheduled posts / goals board (set by voice in the channel)
+  aiAdmin: { enabled: true, channelId: null, // private staff channel «مساعد-الإدارة» auto-created on join/setup; dashboard page «مساعد الإدارة» (admin-only edits)
+    report: { enabled: true, hour: 9, minute: 0, days: [0, 1, 2, 3, 4, 5, 6], showGoals: true, lastDay: null }, // morning staff report (days: 0=Sunday..6=Saturday; [] = never)
+    alerts: { enabled: true, raid: true, spam: true, suspicious: true, alt: true }, // instant danger alerts by type in the admin channel
+    health: { enabled: true, day: 5, hour: 9, minute: 0, lastWeek: null }, // weekly server-health analysis (default Friday 09:00, as before)
+    tools: { // voice tools in the admin channel, each switchable from the dashboard
+      search: { enabled: true, messageLimit: 50 }, // history search: messages scanned per channel
+      summarize: { enabled: true, messageLimit: 50 }, // channel summary: messages read
+      translate: { enabled: true },
+      tournaments: true, // create tournaments by voice
+      announcements: true, // draft + publish announcements by voice
+      scheduling: true, // reminders / scheduled posts / Discord scheduled events by voice
+    },
+    inactive: { enabled: true }, // inactive-member detection by voice; threshold days = inactive.days (shared, Channels page)
+    suspicion: { enabled: true, sensitivity: 'normal' }, // suspicious/alt join detection: low | normal | high (alert only)
+    smartWelcome: true, // welcome message points known-game members at their game channel/roles
+    reminders: [], announcements: [], goals: [], // staff reminders / scheduled posts / goals board (voice or dashboard)
   },
   aiProviders: { // control panel for the three AI providers (dashboard "AI Intelligence" page, admin-only; keys stay in host env, never shown)
     gemini: { enabled: true, model: null, dailyCap: 0 }, // GEMINI_API_KEY → main assistant; dailyCap 0 = no local cap

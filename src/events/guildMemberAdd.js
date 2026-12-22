@@ -7,13 +7,15 @@ module.exports = {
   name: Events.GuildMemberAdd,
   async execute(client, member) {
     await require('../systems/raidGuard').onJoin(member);
-    // Suspicious-alt heads-up in the admin channel (alert only, never a punishment).
+    // Suspicious-alt heads-up in the admin channel (alert only, never a
+    // punishment). Dashboard: aiAdmin.suspicion (on/off + sensitivity) and
+    // the per-type aiAdmin.alerts.suspicious / .alt switches.
     try {
-      const signals = require('../systems/aiadminServer').altSignals(member.guild, member);
-      if (signals.length >= 2 || (signals.length === 1 && signals[0].includes('نفس صورة'))) {
+      const hit = require('../systems/aiadminServer').suspicionAlert(member.guild, member);
+      if (hit) {
         await require('../systems/aiadminServer').alertStaff(member.guild,
-          'عضو جديد مشبوه <@' + member.id + '> (' + member.user.tag + '): ' + signals.join('، ')
-          + '. تنبيه فقط — راجعوه بأنفسكم.', 'alt:' + member.id);
+          'عضو جديد مشبوه <@' + member.id + '> (' + member.user.tag + '): ' + hit.signals.join('، ')
+          + '. تنبيه فقط — راجعوه بأنفسكم.', hit.kind + ':' + member.id);
       }
     } catch { /* alerting must never break joins */ }
     await welcome.onJoin(member);

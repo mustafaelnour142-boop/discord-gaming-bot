@@ -265,6 +265,15 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
 
   guild.patch('/settings', wrap(async (req, res) => {
     const g = req.guildId;
+    // AI-admin-assistant settings (aiAdmin.*) are admin-only, like the AI config
+    // routes: owner/Administrator re-verified fresh. Ordinary settings keep
+    // working with Manage Server, as before.
+    const paths = req.body?.changes && typeof req.body.changes === 'object' ? Object.keys(req.body.changes) : [];
+    if (paths.some((p) => p === 'aiAdmin' || p.startsWith('aiAdmin.'))) {
+      const entry = (await userGuilds(req, true)).find((x) => x.id === g);
+      if (!entry || !isAdminOrOwner(entry)) throw new HttpError(403, 'ADMIN_ONLY', 'إعدادات مساعد الإدارة لمالك السيرفر أو من عنده صلاحية Administrator فقط.');
+      req.guildEntry = entry;
+    }
     const entries = validatePatch(req.body?.changes, schema, await ctxFor(g));
     const raw = applyEntries(settings.getRaw(g), entries, schema);
     settings.save(g, raw);

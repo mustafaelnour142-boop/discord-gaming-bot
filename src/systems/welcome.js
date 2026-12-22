@@ -32,8 +32,10 @@ async function onJoin(member) {
   if (!s.welcome.enabled) return;
   // Smart welcome: if we already know the member's game (linked account or a
   // game role from a previous stay), point them at that game's channel/roles.
+  // Dashboard switch: aiAdmin.smartWelcome (off = plain welcome message).
   let gameLine = '';
   try {
+    if (s.aiAdmin?.smartWelcome === false) throw new Error('smart welcome off');
     const games = require('../config/games');
     const links = require('../db/repositories').members.getLinks(g, member.id);
     let gameId = links?.[0]?.game || null;
