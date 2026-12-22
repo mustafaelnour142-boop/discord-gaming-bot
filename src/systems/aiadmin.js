@@ -11,7 +11,7 @@
  * - Hierarchy checks (canModerate) + bot capability checks on every action; every request/execution is audit-logged.
  * - Non-staff get a refusal and nothing runs. The chat assistant (fnai) itself stays read-only for members.
  */
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const logger = require('../utils/logger');
 const perms = require('../utils/permissions');
 const gemini = require('./ai/gemini');
@@ -255,6 +255,105 @@ async function handleComponent(interaction, { action, args }) {
   return interaction.message?.edit({ content: result, components: [] }).catch(() => {});
 }
 
+
+const CHANNEL_NAME = 'مساعد-الإدارة';
+const INTRO = [
+  '🤖 **أنا مساعد الإدارة** — قناة خاصة بالإدارة فقط.',
+  'اكتبوا لي أمرًا بالكلام الطبيعي وسأنفّذه، مثل:',
+  '• «اعطِ باند لـ @فلان بسبب السب»',
+  '• «تايم أوت @فلان 10 دقائق»',
+  '• «احذف 20 رسالة» / «اقفل القناة»',
+  '• «اعطِ @فلان رتبة @كذا» / «اعطِ @فلان 500 نقطة»',
+  'الأفعال الخطيرة (باند/طرد) تحتاج تأكيدًا بزر، ويمكنكم أيضًا استخدام `/ai-admin`.',
+].join('\n');
+
+/** Pure: permission overwrites for the private staff channel. */
+function channelOverwrites(guild, botId, settingsObj) {
+  const staffPerms = [PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
+    PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.KickMembers,
+    PermissionFlagsBits.BanMembers, PermissionFlagsBits.ManageMessages];
+  const configured = new Set([...(settingsObj?.roles?.admin || []), ...(settingsObj?.roles?.mod || [])].map(String));
+  const overwrites = [{ id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] }];
+  const allow = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
+    PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.EmbedLinks];
+  if (botId) overwrites.push({ id: botId, allow: [...allow, PermissionFlagsBits.ManageMessages] });
+  for (const role of guild.roles.cache.values()) {
+    if (role.id === guild.roles.everyone.id || role.managed) continue;
+    const hasStaffPerm = role.permissions?.any ? role.permissions.any(staffPerms)
+      : role.permissions?.has ? staffPerms.some((f) => role.permissions.has(f)) : false;
+    if (configured.has(String(role.id)) || hasStaffPerm) overwrites.push({ id: role.id, allow });
+  }
+  return overwrites;
+}
+
+function findChannel(guild, settingsObj) {
+  const cache = guild.channels?.cache;
+  if (!cache) return null;
+  const savedId = settingsObj?.aiAdmin?.channelId;
+  if (savedId && cache.get(savedId)?.type === ChannelType.GuildText) return cache.get(savedId);
+  return [...cache.values()].find((c) => c.type === ChannelType.GuildText
+    && [CHANNEL_NAME, '🤖・مساعد-الإدارة', 'مساعد-الادارة'].includes(c.name)) || null;
+}
+
+/**
+ * Ensure the private «مساعد-الإدارة» channel exists (guildCreate / setup quick / template).
+ * Creates only when missing and the module is enabled; never deletes or edits an existing
+ * channel. Saves aiAdmin.channelId. Returns { channel, created } or null when disabled/unable.
+ */
+async function ensureChannel(guild, botId) {
+  const settings = require('../db/repositories/settings');
+  const s = settings.get(guild.id);
+  if (s.aiAdmin?.enabled === false) return null;
+  const existing = findChannel(guild, s);
+  if (existing) {
+    if (s.aiAdmin?.channelId !== existing.id) settings.set(guild.id, 'aiAdmin.channelId', existing.id);
+    return { channel: existing, created: false };
+  }
+  if (!guild.channels?.create) return null;
+  const staffCategory = [...guild.channels.cache.values()].find((c) => c.type === ChannelType.GuildCategory
+    && /إدارة|ادارة|staff/i.test(c.name || ''));
+  const channel = await guild.channels.create({
+    name: CHANNEL_NAME,
+    type: ChannelType.GuildText,
+    ...(staffCategory ? { parent: staffCategory.id } : {}),
+    topic: '🤖 مساعد الإدارة: أوامر الإدارة بالكلام الطبيعي (للإدارة فقط)',
+    permissionOverwrites: channelOverwrites(guild, botId || guild.members?.me?.id, s),
+    reason: 'NEXORA: private AI admin assistant channel',
+  });
+  settings.set(guild.id, 'aiAdmin.channelId', channel.id);
+  try {
+    const intro = await channel.send({ content: INTRO, allowedMentions: { parse: [] } });
+    await intro?.pin?.().catch(() => {});
+  } catch (e) { logger.warn('[aiadmin] intro failed: ' + e.message); }
+  return { channel, created: true };
+}
+
+/**
+ * Natural-language commands inside the dedicated staff channel. Returns status or null
+ * when the message is not for this channel / module disabled. Staff-only enforcement
+ * (and dangerous-action confirmation) lives in handle().
+ */
+async function onMessage(message) {
+  if (!message?.guild || message.author?.bot || message.system) return null;
+  const settings = require('../db/repositories/settings');
+  const s = settings.get(message.guild.id);
+  if (s.aiAdmin?.enabled === false) return null;
+  const channel = findChannel(message.guild, s);
+  if (!channel || message.channel.id !== channel.id) return null;
+  const text = String(message.content || '').trim();
+  if (!text) return null;
+  if (!looksLikeCommand(text) && !parseLocal(text)) {
+    await message.reply({ content: '🤖 أنا مساعد الإدارة. اكتب أمرًا مثل: «تايم أوت @فلان 10 دقائق»، «اعطِ باند لـ @فلان بسبب السب»، «احذف 20 رسالة»، أو استخدم `/ai-admin`.', allowedMentions: { parse: [], repliedUser: true } }).catch(() => {});
+    return 'help';
+  }
+  return handle({
+    guild: message.guild, channel: message.channel, invoker: message.member, text,
+    mentionedIds: [...(message.mentions?.users?.keys?.() || [])].filter((id) => id !== message.client?.user?.id),
+    mentionedRoleIds: [...(message.mentions?.roles?.keys?.() || [])],
+    reply: async (content, components) => message.reply({ content, components: components || [], allowedMentions: { parse: [], repliedUser: true } }),
+  });
+}
+
 function _reset() { pending.clear(); seq = 0; }
 
-module.exports = { customIdPrefix: 'aiadmin', handle, handleComponent, execute, parseLocal, parseMinutes, looksLikeCommand, resolveTarget, resolveRole, ACTIONS, DANGEROUS, _reset };
+module.exports = { customIdPrefix: 'aiadmin', handle, handleComponent, execute, parseLocal, parseMinutes, looksLikeCommand, resolveTarget, resolveRole, ACTIONS, DANGEROUS, _reset, CHANNEL_NAME, INTRO, channelOverwrites, findChannel, ensureChannel, onMessage };
