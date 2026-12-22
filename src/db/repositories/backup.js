@@ -90,6 +90,33 @@ async function createBackup(guildId, userId) {
   return { jsonFile, dbFile: fs.existsSync(dbFile) ? dbFile : null };
 }
 
+const AUTO_USER = 'auto';
+const AUTO_MAX_AGE_MS = 24 * 3600_000;
+const AUTO_KEEP = 7;
+
+/**
+ * Scheduled backup for one guild, stored only in the database (Turso), so it
+ * survives Render restarts where the disk is wiped. No-op while the newest
+ * automatic backup is younger than maxAgeMs, which makes restarts/deploys
+ * safe to re-check. Keeps the newest `keep` automatic backups per guild and
+ * never prunes manual ones. The payload is validated (checksum included)
+ * before it is stored, so a stored auto backup is known-restorable.
+ */
+function autoBackupIfDue(guildId, { maxAgeMs = AUTO_MAX_AGE_MS, keep = AUTO_KEEP, nowMs = Date.now() } = {}) {
+  const latest = db().prepare('SELECT created_at FROM backups WHERE guild_id = ? AND created_by = ? ORDER BY id DESC LIMIT 1').get(guildId, AUTO_USER);
+  if (latest && nowMs - latest.created_at < maxAgeMs) return { created: false, file: null };
+  const data = exportGuild(guildId);
+  if (!validate(data)) throw new Error('AUTO_BACKUP_INVALID');
+  const stamp = new Date(nowMs).toISOString().replace(/[:.]/g, '-');
+  const file = `guild-${guildId}-auto-${stamp}.json`;
+  run('INSERT INTO backups (guild_id, file, created_by, created_at, data) VALUES (?,?,?,?,?)',
+    guildId, file, AUTO_USER, nowMs, JSON.stringify(data));
+  run(`DELETE FROM backups WHERE guild_id = ? AND created_by = ? AND id NOT IN
+       (SELECT id FROM backups WHERE guild_id = ? AND created_by = ? ORDER BY id DESC LIMIT ?)`,
+    guildId, AUTO_USER, guildId, AUTO_USER, keep);
+  return { created: true, file };
+}
+
 function list(guildId) { return all('SELECT id, guild_id, file, created_by, created_at FROM backups WHERE guild_id = ? ORDER BY id DESC LIMIT 15', guildId); }
 function readFile(name) {
   const safe = path.basename(String(name || ''));
@@ -103,4 +130,4 @@ function readFile(name) {
   try { return JSON.parse(row.data); } catch { return null; }
 }
 
-module.exports = { exportGuild, importGuild, validate, createBackup, list, readFile, guildTables, CHILD_TABLES };
+module.exports = { exportGuild, importGuild, validate, createBackup, autoBackupIfDue, AUTO_USER, list, readFile, guildTables, CHILD_TABLES };

@@ -111,6 +111,17 @@ function start(client) {
       for (const id of [...inactive].slice(0, 200)) { const m = guild.members.cache.get(id); if (m && !m.user.bot && !m.roles.cache.has(role.id)) await m.roles.add(role).catch(() => {}); }
     }
   });
+  // Automatic guild backups: check every 6h (and shortly after start, so a
+  // restart after downtime catches up); a backup is taken only when the
+  // newest automatic one is at least 24h old. Stored in the database, so
+  // they survive Render disk wipes; manual backups are never pruned.
+  every('autobackup', 6 * 3600_000, async () => {
+    for (const guild of client.guilds.cache.values()) {
+      const r = repo.backup.autoBackupIfDue(guild.id);
+      if (r.created) logger.info(`[autobackup] ${guild.id} -> ${r.file}`);
+    }
+  }, true);
+
   logger.info('[scheduler] started');
 }
 
