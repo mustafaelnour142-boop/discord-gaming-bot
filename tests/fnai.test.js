@@ -397,3 +397,21 @@ test('model chain: primary is gemini-4-hydrogen, then 3.8 flash, 3.6 flash, lite
   delete process.env.GEMINI_MODEL;
   assert.deepStrictEqual(ai.modelChain(), ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
 });
+
+test('stale AI channelId: mention gets a throttled explanation, not silence or a dead pointer', async () => {
+  reset(); process.env.GEMINI_API_KEY = 'test-key';
+  const w = world(); const g = w.guild.id;
+  settings.set(g, 'fnai.channelId', 'deleted-channel-id'); // configured channel no longer exists / not viewable
+  const a = w.member('40');
+  const m1 = w.msg({ channel: w.chat, mention: true, content: '<@' + BOT + '> وين أنزل؟', author: a });
+  assert.strictEqual(await ai.handleMessage(w.client, m1), 'stale-channel');
+  assert.match(m1.sent[0].content, /غير موجودة/);
+  assert.match(m1.sent[0].content, /\/fnai channel set/);
+  const m2 = w.msg({ channel: w.chat, mention: true, content: '<@' + BOT + '> وين أنزل؟', author: a });
+  assert.strictEqual(await ai.handleMessage(w.client, m2), 'pointer-cooldown', 'explanation throttled per member');
+  assert.strictEqual(m2.sent.length, 0);
+  const m3 = w.msg({ channel: w.chat, mention: false, content: 'كلام عادي', author: w.member('41') });
+  assert.strictEqual(await ai.handleMessage(w.client, m3), 'stale-channel');
+  assert.strictEqual(m3.sent.length, 0, 'plain messages still get no reply');
+  global.fetch = realFetch;
+});

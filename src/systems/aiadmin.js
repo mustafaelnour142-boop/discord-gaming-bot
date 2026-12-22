@@ -296,13 +296,52 @@ function channelOverwrites(guild, botId, settingsObj) {
   return overwrites;
 }
 
+/**
+ * Known names for the staff channel, compared after Arabic normalization and stripping
+ * decoration (emoji/separators), so a channel created BY HAND before this feature existed
+ * («مساعد-الإدارة», «🤖・مساعد-الإدارة», «مساعد-الادارة», «مساعد الإدارة», «ai-admin»…)
+ * is recognized by name even when aiAdmin.channelId was never saved, is stale, or points
+ * at a duplicate channel the bot created later. Name matching is what keeps a hand-made
+ * channel working; the saved id alone silently ignored every message in it.
+ */
+const CHANNEL_NAMES = ['مساعد-الاداره', 'مساعد-اداره', 'ai-admin', 'aiadmin'];
+const canonicalChannelName = (name) => norm(name).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+function isAdminChannelName(name) { return CHANNEL_NAMES.includes(canonicalChannelName(name)); }
+// type is always set on real discord.js channels; undefined only in unit-test mocks.
+const isTextChannel = (c) => Boolean(c) && (c.type === ChannelType.GuildText || c.type === undefined);
+
+/** Pure: is this channel the AI-admin channel — by saved id OR by (known-variant) name? */
+function isAdminChannel(channel, settingsObj) {
+  if (!channel) return false;
+  const savedId = settingsObj?.aiAdmin?.channelId;
+  if (savedId && String(channel.id) === String(savedId)) return true;
+  return isTextChannel(channel) && isAdminChannelName(channel.name);
+}
+
+function namedChannels(guild) {
+  const cache = guild.channels?.cache;
+  if (!cache) return [];
+  return [...cache.values()].filter((c) => isTextChannel(c) && c.type === ChannelType.GuildText && isAdminChannelName(c.name));
+}
+
 function findChannel(guild, settingsObj) {
   const cache = guild.channels?.cache;
   if (!cache) return null;
   const savedId = settingsObj?.aiAdmin?.channelId;
   if (savedId && cache.get(savedId)?.type === ChannelType.GuildText) return cache.get(savedId);
-  return [...cache.values()].find((c) => c.type === ChannelType.GuildText
-    && [CHANNEL_NAME, '🤖・مساعد-الإدارة', 'مساعد-الادارة'].includes(c.name)) || null;
+  return namedChannels(guild)[0] || null;
+}
+
+// Ignored-message diagnostics: one log line per guild+reason(+channel/user) per 10 min,
+// so a silent channel is explainable from the host logs without spamming them.
+const ignoreLogAt = new Map();
+const IGNORE_LOG_EVERY = 10 * 60_000;
+function logIgnored(key, msg) {
+  const now = Date.now();
+  if (now - (ignoreLogAt.get(key) || 0) < IGNORE_LOG_EVERY) return;
+  ignoreLogAt.set(key, now);
+  if (ignoreLogAt.size > 5000) for (const [k, v] of ignoreLogAt) if (now - v > IGNORE_LOG_EVERY) ignoreLogAt.delete(k);
+  logger.info(msg);
 }
 
 /**
@@ -313,10 +352,40 @@ function findChannel(guild, settingsObj) {
 async function ensureChannel(guild, botId) {
   const settings = require('../db/repositories/settings');
   const s = settings.get(guild.id);
-  if (s.aiAdmin?.enabled === false) return null;
-  const existing = findChannel(guild, s);
+  if (s.aiAdmin?.enabled === false) {
+    logger.info('[aiadmin] ensureChannel skipped guild=' + guild.id + ': module disabled (aiAdmin.enabled=false)');
+    return null;
+  }
+  // Adopt an existing channel instead of creating a duplicate: a hand-made
+  // «مساعد-الإدارة» (any known name variant) wins over a stale/foreign saved id,
+  // and its id is saved so the setting finally points at the channel staff use.
+  const pickExisting = () => {
+    const named = namedChannels(guild);
+    const savedId = s.aiAdmin?.channelId;
+    const saved = savedId ? guild.channels?.cache?.get(savedId) : null;
+    const existing = named.find((c) => String(c.id) === String(savedId)) || named[0]
+      || (saved?.type === ChannelType.GuildText ? saved : null);
+    return { existing, named };
+  };
+  let { existing, named } = pickExisting();
+  if (!existing && guild.channels?.fetch) {
+    // Cache may be incomplete at startup (e.g. the hand-made channel is not cached yet):
+    // refresh once before creating, or we would create the very duplicate we must avoid.
+    await Promise.resolve().then(() => guild.channels.fetch())
+      .catch((e) => logger.warn('[aiadmin] channel fetch before ensure failed guild=' + guild.id + ': ' + e.message));
+    ({ existing, named } = pickExisting());
+  }
   if (existing) {
-    if (s.aiAdmin?.channelId !== existing.id) settings.set(guild.id, 'aiAdmin.channelId', existing.id);
+    if (named.length > 1) {
+      logger.warn('[aiadmin] guild=' + guild.id + ' has ' + named.length + ' channels named «' + CHANNEL_NAME + '» ('
+        + named.map((c) => c.id).join(', ') + '); keeping saved/adopted ' + existing.id
+        + ' — onMessage answers in all of them, none is deleted');
+    }
+    if (String(s.aiAdmin?.channelId || '') !== String(existing.id)) {
+      settings.set(guild.id, 'aiAdmin.channelId', existing.id);
+      logger.info('[aiadmin] adopted existing «' + CHANNEL_NAME + '» channel guild=' + guild.id + ' channel=' + existing.id
+        + ' name=' + (existing.name || '') + ' (saved aiAdmin.channelId)');
+    }
     return { channel: existing, created: false };
   }
   if (!guild.channels?.create) return null;
@@ -331,6 +400,7 @@ async function ensureChannel(guild, botId) {
     reason: 'NEXORA: private AI admin assistant channel',
   });
   settings.set(guild.id, 'aiAdmin.channelId', channel.id);
+  logger.info('[aiadmin] created «' + CHANNEL_NAME + '» channel guild=' + guild.id + ' channel=' + channel.id);
   try {
     const intro = await channel.send({ content: INTRO, allowedMentions: { parse: [] } });
     await intro?.pin?.().catch(() => {});
@@ -395,35 +465,70 @@ function looksLikeQuestion(text) {
  * Always-on assistant inside the dedicated staff channel: every staff (mod+) message gets
  * an automatic reply — executable orders run through handle() (same confirmation/audit),
  * questions and ordinary chat get a conversational AI reply. No mention or /ai-admin needed.
- * Bots and non-staff are ignored silently. Returns status or null when not this channel/disabled.
+ * The channel is recognized by saved id OR by name (isAdminChannel), so a hand-made
+ * «مساعد-الإدارة» works whatever aiAdmin.channelId holds. Bots are ignored; non-staff and
+ * channel mismatches are ignored with a throttled log line naming the reason (never a reply
+ * in-channel, never log spam). Returns status or null when not this channel/disabled.
  */
 async function onMessage(message) {
   if (!message?.guild || message.author?.bot || message.system) return null;
   const settings = require('../db/repositories/settings');
   const s = settings.get(message.guild.id);
-  if (s.aiAdmin?.enabled === false) return null;
-  const channel = findChannel(message.guild, s);
-  if (!channel || message.channel.id !== channel.id) return null;
+  const gid = message.guild.id;
+  const ch = message.channel || {};
+  const inAdmin = isAdminChannel(ch, s);
+  if (s.aiAdmin?.enabled === false) {
+    if (inAdmin) logIgnored(gid + ':disabled', '[aiadmin] ignored message guild=' + gid + ' channel=' + ch.id
+      + ' name=' + (ch.name || '') + ': module disabled (aiAdmin.enabled=false)');
+    return null;
+  }
+  if (!inAdmin) {
+    // Only log at info when the message plausibly meant the assistant (assistant-like
+    // channel name, bot mention, or a moderation order); ordinary chat stays debug-only.
+    const text0 = String(message.content || '');
+    const botId = message.client?.user?.id;
+    const mentionedBot = Boolean(botId && (message.mentions?.users?.has?.(botId) || text0.includes('<@' + botId + '>') || text0.includes('<@!' + botId + '>')));
+    if (/مساعد|ai-?admin/i.test(ch.name || '') || mentionedBot || looksLikeCommand(text0)) {
+      logIgnored(gid + ':channel:' + ch.id, '[aiadmin] ignored message guild=' + gid + ' channel=' + ch.id
+        + ' name=' + (ch.name || '') + ': channel mismatch (savedChannelId=' + (s.aiAdmin?.channelId || 'none')
+        + '; expected the saved id or a text channel named «' + CHANNEL_NAME + '»)');
+    } else {
+      logger.debug('[aiadmin] ignored message guild=' + gid + ' channel=' + ch.id + ': not the admin channel');
+    }
+    return null;
+  }
   const text = String(message.content || '').trim();
-  if (!text) return 'ignored';
-  if (!perms.hasLevel(message.member, 'mod')) return 'ignored'; // private channel, but never serve non-staff
+  if (!text) { logger.debug('[aiadmin] ignored empty message guild=' + gid + ' channel=' + ch.id); return 'ignored'; }
+  if (!perms.hasLevel(message.member, 'mod')) { // private channel, but never serve non-staff
+    logIgnored(gid + ':nonstaff:' + message.author.id, '[aiadmin] ignored message guild=' + gid + ' channel=' + ch.id
+      + ' author=' + message.author.id + ': author is not staff (mod+)');
+    return 'ignored';
+  }
   const mentionedIds = [...(message.mentions?.users?.keys?.() || [])].filter((id) => id !== message.client?.user?.id);
   const isOrder = (looksLikeCommand(text) || parseLocal(text)) && !(looksLikeQuestion(text) && !mentionedIds.length);
-  if (!isOrder) {
-    message.channel.sendTyping?.().catch(() => {});
-    const out = await chatReply(text, message.guild.id, s);
-    audit(message.guild.id, message.author.id, 'chat', { text: text.slice(0, 200) });
-    await message.reply({ content: out, allowedMentions: { parse: [], repliedUser: true } }).catch(() => {});
-    return 'chat';
+  try {
+    if (!isOrder) {
+      message.channel.sendTyping?.().catch(() => {});
+      const out = await chatReply(text, gid, s);
+      audit(gid, message.author.id, 'chat', { text: text.slice(0, 200) });
+      await message.reply({ content: out, allowedMentions: { parse: [], repliedUser: true } })
+        .catch((e) => logger.warn('[aiadmin] chat reply failed guild=' + gid + ' channel=' + ch.id + ': ' + e.message));
+      return 'chat';
+    }
+    return await handle({
+      guild: message.guild, channel: message.channel, invoker: message.member, text,
+      mentionedIds,
+      mentionedRoleIds: [...(message.mentions?.roles?.keys?.() || [])],
+      reply: async (content, components) => message.reply({ content, components: components || [], allowedMentions: { parse: [], repliedUser: true } }),
+    });
+  } catch (e) {
+    // Never fail silently in the staff channel: log it and still answer something.
+    logger.warn('[aiadmin] onMessage failed guild=' + gid + ' channel=' + ch.id + ': ' + e.message);
+    await message.reply({ content: CHAT_FALLBACK, allowedMentions: { parse: [], repliedUser: true } }).catch(() => {});
+    return 'error';
   }
-  return handle({
-    guild: message.guild, channel: message.channel, invoker: message.member, text,
-    mentionedIds,
-    mentionedRoleIds: [...(message.mentions?.roles?.keys?.() || [])],
-    reply: async (content, components) => message.reply({ content, components: components || [], allowedMentions: { parse: [], repliedUser: true } }),
-  });
 }
 
-function _reset() { pending.clear(); seq = 0; }
+function _reset() { pending.clear(); seq = 0; ignoreLogAt.clear(); }
 
-module.exports = { parseWithGemini,  customIdPrefix: 'aiadmin', handle, handleComponent, execute, parseLocal, parseMinutes, looksLikeCommand, looksLikeQuestion, chatReply, resolveTarget, resolveRole, ACTIONS, DANGEROUS, _reset, CHANNEL_NAME, INTRO, channelOverwrites, findChannel, ensureChannel, onMessage };
+module.exports = { parseWithGemini,  customIdPrefix: 'aiadmin', handle, handleComponent, execute, parseLocal, parseMinutes, looksLikeCommand, looksLikeQuestion, chatReply, resolveTarget, resolveRole, ACTIONS, DANGEROUS, _reset, CHANNEL_NAME, CHANNEL_NAMES, INTRO, channelOverwrites, findChannel, isAdminChannel, isAdminChannelName, ensureChannel, onMessage };
