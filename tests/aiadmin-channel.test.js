@@ -122,3 +122,103 @@ test('onMessage auto-replies to staff chat via Groq, ignores non-staff and bots,
     delete process.env.GROQ_API_KEY;
   }
 });
+
+test('hand-made «مساعد-الإدارة» works by name even when saved channelId points at a duplicate', async () => {
+  const w = world('g-aiadmin-5');
+  // The reported case: staff made the channel by hand before the feature existed, then
+  // ensureChannel created/saved a second one — messages in the hand-made channel were
+  // silently ignored because only the saved id was accepted.
+  const manual = { id: 'manual-1', name: 'مساعد-الإدارة', type: ChannelType.GuildText, sendTyping: async () => {} };
+  const duplicate = { id: 'dup-1', name: 'مساعد-الإدارة', type: ChannelType.GuildText, sendTyping: async () => {} };
+  w.guild.channels.cache.set(manual.id, manual);
+  w.guild.channels.cache.set(duplicate.id, duplicate);
+  settings.set('g-aiadmin-5', 'aiAdmin.channelId', duplicate.id);
+  const replies = [];
+  const msg = (channel, content) => ({
+    guild: w.guild, channel, author: w.staff.user, member: w.staff,
+    content, system: false, client: { user: { id: '555' } },
+    mentions: { users: new Map([['123456789012345678', w.target.user]]), roles: new Map() },
+    reply: async (m) => { replies.push(m); return m; },
+  });
+  assert.strictEqual(await aiadmin.onMessage(msg(manual, 'سلام')), 'chat', 'chat in hand-made channel answered by name');
+  assert.match(replies.at(-1).content, /مساعد الإدارة/);
+  assert.strictEqual(await aiadmin.onMessage(msg(manual, 'تايم أوت <@123456789012345678> 10 دقائق')), 'executed', 'order in hand-made channel executed');
+  assert.deepStrictEqual(w.calls, ['timeout:600000']);
+  assert.strictEqual(await aiadmin.onMessage(msg(duplicate, 'سلام')), 'chat', 'saved duplicate channel still answered too');
+  // name variants a human might type; a voice channel with the name is not a text channel
+  for (const name of ['مساعد-الإدارة', '🤖・مساعد-الإدارة', 'مساعد-الادارة', 'مساعد الإدارة', 'ai-admin']) {
+    assert.ok(aiadmin.isAdminChannelName(name), 'variant recognized: ' + name);
+    assert.ok(aiadmin.isAdminChannel({ id: 'x-' + name, name, type: ChannelType.GuildText }, settings.get('g-aiadmin-5')));
+  }
+  assert.ok(!aiadmin.isAdminChannel({ id: 'v1', name: 'مساعد-الإدارة', type: ChannelType.GuildVoice }, settings.get('g-aiadmin-5')));
+  assert.ok(!aiadmin.isAdminChannel({ id: 'g1', name: 'general', type: ChannelType.GuildText }, settings.get('g-aiadmin-5')));
+});
+
+test('ensureChannel adopts the hand-made channel by name and saves its id, never duplicates', async () => {
+  // channelId never saved (hand-made channel predates the feature)
+  const w = world('g-aiadmin-6');
+  const manual = { id: 'manual-6', name: '🤖・مساعد-الإدارة', type: ChannelType.GuildText };
+  w.guild.channels.cache.set(manual.id, manual);
+  const adopted = await aiadmin.ensureChannel(w.guild, '555');
+  assert.strictEqual(adopted.created, false);
+  assert.strictEqual(adopted.channel.id, manual.id);
+  assert.strictEqual(settings.get('g-aiadmin-6').aiAdmin.channelId, manual.id, 'adopted id saved');
+  assert.strictEqual(w.guild.channels.cache.size, 1, 'no duplicate created');
+  assert.strictEqual(w.sent.length, 0, 'no intro posted into the hand-made channel');
+
+  // saved id is stale/foreign (points at another channel): the named channel wins
+  const w2 = world('g-aiadmin-7');
+  const general = { id: 'general-7', name: 'general', type: ChannelType.GuildText };
+  const manual2 = { id: 'manual-7', name: 'مساعد-الادارة', type: ChannelType.GuildText };
+  w2.guild.channels.cache.set(general.id, general);
+  w2.guild.channels.cache.set(manual2.id, manual2);
+  settings.set('g-aiadmin-7', 'aiAdmin.channelId', general.id);
+  const adopted2 = await aiadmin.ensureChannel(w2.guild, '555');
+  assert.strictEqual(adopted2.created, false);
+  assert.strictEqual(adopted2.channel.id, manual2.id, 'named channel adopted over foreign saved id');
+  assert.strictEqual(settings.get('g-aiadmin-7').aiAdmin.channelId, manual2.id);
+  assert.strictEqual(w2.guild.channels.cache.size, 2, 'no duplicate created');
+
+  // incomplete cache at startup: refresh before creating, then adopt
+  const w3 = world('g-aiadmin-8');
+  const manual3 = { id: 'manual-8', name: 'مساعد-الإدارة', type: ChannelType.GuildText };
+  w3.guild.channels.fetch = async () => { w3.guild.channels.cache.set(manual3.id, manual3); return w3.guild.channels.cache; };
+  const adopted3 = await aiadmin.ensureChannel(w3.guild, '555');
+  assert.strictEqual(adopted3.created, false, 'fetched hand-made channel adopted, not duplicated');
+  assert.strictEqual(adopted3.channel.id, manual3.id);
+  assert.strictEqual(settings.get('g-aiadmin-8').aiAdmin.channelId, manual3.id);
+});
+
+test('ignored messages log the reason once (channel mismatch / non-staff), throttled', async () => {
+  const w = world('g-aiadmin-9');
+  const manual = { id: 'manual-9', name: 'مساعد-الإدارة', type: ChannelType.GuildText, sendTyping: async () => {} };
+  w.guild.channels.cache.set(manual.id, manual);
+  settings.set('g-aiadmin-9', 'aiAdmin.channelId', 'some-other-id');
+  const logger = require('../src/utils/logger');
+  const lines = []; const realInfo = logger.info;
+  logger.info = (m) => lines.push(String(m));
+  aiadmin._reset();
+  try {
+    const plain = M.makeMember(w.guild, M.makeUser('88', 'plain'), 1);
+    plain.permissions = { has: () => false, any: () => false };
+    const msg = (channel, member, content) => ({
+      guild: w.guild, channel, author: member.user, member, content, system: false,
+      client: { user: { id: '555' } }, mentions: { users: new Map(), roles: new Map() },
+      reply: async (m) => m,
+    });
+    const lookalike = { id: 'look-9', name: 'مساعد-الإدارة-خاص', type: ChannelType.GuildText };
+    assert.strictEqual(await aiadmin.onMessage(msg(lookalike, w.staff, 'اقفل القناة')), null);
+    assert.strictEqual(await aiadmin.onMessage(msg(lookalike, w.staff, 'اقفل القناة')), null);
+    assert.strictEqual(lines.filter((l) => l.includes('channel mismatch')).length, 1, 'mismatch logged once, throttled');
+    assert.match(lines[0], /savedChannelId=some-other-id/);
+    assert.strictEqual(await aiadmin.onMessage(msg(manual, plain, 'سلام')), 'ignored');
+    assert.strictEqual(lines.filter((l) => l.includes('not staff')).length, 1, 'non-staff reason logged');
+    // ordinary chat elsewhere: no info log noise
+    const before = lines.length;
+    assert.strictEqual(await aiadmin.onMessage(msg({ id: 'gen-9', name: 'general', type: ChannelType.GuildText }, w.staff, 'سلام يا شباب')), null);
+    assert.strictEqual(lines.length, before, 'ordinary chat does not spam the log');
+  } finally {
+    logger.info = realInfo;
+    aiadmin._reset();
+  }
+});

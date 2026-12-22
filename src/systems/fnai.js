@@ -492,6 +492,17 @@ async function safeReply(message, content, image = null, feedback = false) {
 const POINTER_COOLDOWN = 10 * 60_000;
 const pointerAt = new Map(); // guild:user -> ms of the last "ask me in #channel" pointer
 
+// Ignored-message diagnostics (disabled / no channel / stale channel): one log line
+// per guild+reason per 10 min, so silence is explainable from logs without spam.
+const ignoreLogAt = new Map();
+function logIgnored(key, msg) {
+  const now = Date.now();
+  if (now - (ignoreLogAt.get(key) || 0) < POINTER_COOLDOWN) return;
+  ignoreLogAt.set(key, now);
+  if (ignoreLogAt.size > 5000) for (const [k, v] of ignoreLogAt) if (now - v > POINTER_COOLDOWN) ignoreLogAt.delete(k);
+  logger.info(msg);
+}
+
 /** The dedicated AI channel (or a thread inside it). */
 function inAiChannel(cfg, channel) {
   if (!cfg.channelId || !ALLOWED_TYPES.has(channel.type)) return false;
@@ -550,8 +561,27 @@ async function handleMessage(client, message) {
     if (!isHumanMessage(message)) return 'ignored';
     const g = message.guild.id;
     const cfg = settings.get(g).fnai;
-    if (!cfg.enabled) return 'disabled';
-    if (!cfg.channelId) return 'no-channel';
+    if (!cfg.enabled) {
+      if (isTrigger(message, client)) logIgnored(g + ':disabled', '[fnai] ignored mention guild=' + g + ': assistant disabled (fnai.enabled=false)');
+      return 'disabled';
+    }
+    if (!cfg.channelId) {
+      if (isTrigger(message, client)) logIgnored(g + ':no-channel', '[fnai] ignored mention guild=' + g + ': no AI channel configured (fnai.channelId empty; staff: /fnai channel set)');
+      return 'no-channel';
+    }
+    // Stale channelId (channel deleted / bot cannot see it): messages there never arrive
+    // and a pointer to it is a dead link — say so (throttled) instead of staying silent.
+    const aiChannelKnown = typeof message.guild.channels?.cache?.has !== 'function' || message.guild.channels.cache.has(cfg.channelId)
+      || message.channel.id === cfg.channelId || message.channel.parentId === cfg.channelId;
+    if (!aiChannelKnown && !inAiChannel(cfg, message.channel)) {
+      logIgnored(g + ':stale-channel', '[fnai] configured AI channel guild=' + g + ' channelId=' + cfg.channelId + ' is not in the guild channel cache (deleted or bot cannot view it; staff: /fnai channel set)');
+      if (!isTrigger(message, client)) return 'stale-channel';
+      const key = g + ':' + message.author.id;
+      if (Date.now() - (pointerAt.get(key) || 0) < POINTER_COOLDOWN) return 'pointer-cooldown';
+      pointerAt.set(key, Date.now());
+      await safeReply(message, '🤖 قناة المساعد المحددة حاليًا غير موجودة أو لا أستطيع رؤيتها. على الإدارة تحديد قناة جديدة بـ `/fnai channel set`.');
+      return 'stale-channel';
+    }
     if (!inAiChannel(cfg, message.channel)) {
       // staff mention with a moderation command anywhere -> AI admin assistant (members: never, chat stays read-only)
       if (isTrigger(message, client) && require('../utils/permissions').hasLevel(message.member, 'mod')
@@ -723,7 +753,7 @@ async function handleMessage(client, message) {
   } catch (e) { logger.error('[fnai] handler', e); return 'error'; }
 }
 
-function _reset() { answerCache.clear(); pointerAt.clear(); lastAsk.clear(); dayCounts.clear(); capNotified.clear(); noteAt.clear(); statsCache.clear(); ctxCache = { at: 0, text: '' }; inflight = 0; memory.clear(); modelDownUntil.clear(); lastPrune = Date.now(); }
+function _reset() { answerCache.clear(); pointerAt.clear(); ignoreLogAt.clear(); lastAsk.clear(); dayCounts.clear(); capNotified.clear(); noteAt.clear(); statsCache.clear(); ctxCache = { at: 0, text: '' }; inflight = 0; memory.clear(); modelDownUntil.clear(); lastPrune = Date.now(); }
 
 module.exports = {
   isEnabled, modelName, isTrigger, isHumanMessage, inAiChannel, channelAllowed, cleanQuestion, extractPlayerName, shopLine, statsLine, playerStats, checkLimits, consume, usageToday, dayKey, limitReply, systemPrompt,
