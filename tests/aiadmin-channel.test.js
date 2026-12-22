@@ -2,7 +2,7 @@
 /** «مساعد-الإدارة» private staff channel: auto-create, permissions, listening, dashboard toggle. Offline. */
 process.env.DATABASE_PATH = ':memory:';
 process.env.LOG_LEVEL = 'error';
-delete process.env.GEMINI_API_KEY; delete process.env.GEMINI_API_KEY_2;
+delete process.env.GEMINI_API_KEY; delete process.env.GEMINI_API_KEY_2; delete process.env.GROQ_API_KEY;
 const test = require('node:test');
 const assert = require('node:assert');
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
@@ -81,7 +81,44 @@ test('onMessage listens only in the dedicated channel and executes staff command
   assert.deepStrictEqual(w.calls, []);
   assert.strictEqual(await aiadmin.onMessage(msg(channel.id, 'تايم أوت <@123456789012345678> 10 دقائق')), 'executed');
   assert.deepStrictEqual(w.calls, ['timeout:600000']);
-  assert.strictEqual(await aiadmin.onMessage(msg(channel.id, 'سلام')), 'help');
+  assert.strictEqual(await aiadmin.onMessage(msg(channel.id, 'سلام')), 'chat', 'ordinary staff chat gets an automatic reply');
+  assert.match(replies.at(-1).content, /مساعد الإدارة/);
   settings.set('g-aiadmin-3', 'aiAdmin.enabled', false);
   assert.strictEqual(await aiadmin.onMessage(msg(channel.id, 'تايم أوت <@123456789012345678> 5 دقائق')), null, 'disabled module stays silent');
+});
+
+test('onMessage auto-replies to staff chat via Groq, ignores non-staff and bots, questions are not orders', async () => {
+  const w = world('g-aiadmin-4');
+  const { channel } = await aiadmin.ensureChannel(w.guild, '555');
+  const replies = [];
+  const msg = (member, content, bot = false) => ({
+    guild: w.guild, channel: { id: channel.id, sendTyping: async () => {} },
+    author: { ...member.user, bot }, member, content, system: false,
+    client: { user: { id: '555' } }, mentions: { users: new Map(), roles: new Map() },
+    reply: async (m) => { replies.push(m); return m; },
+  });
+  process.env.GROQ_API_KEY = 'test-key';
+  const realFetch = global.fetch;
+  let fetched = 0;
+  global.fetch = async (url, opts) => {
+    fetched++;
+    assert.match(String(url), /api\.groq\.com/);
+    assert.strictEqual(JSON.parse(opts.body).response_format, undefined, 'chat reply is free text, not JSON');
+    return { ok: true, json: async () => ({ choices: [{ message: { content: 'أهلًا! أقدر أساعدك في إدارة السيرفر.' } }], usage: { total_tokens: 10 } }) };
+  };
+  try {
+    assert.strictEqual(await aiadmin.onMessage(msg(w.staff, 'إزاي أعمل تايم أوت لعضو؟')), 'chat', 'question answered, not executed');
+    assert.deepStrictEqual(w.calls, []);
+    assert.match(replies.at(-1).content, /أقدر أساعدك/);
+    const plain = M.makeMember(w.guild, M.makeUser('77', 'plain'), 1);
+    plain.permissions = { has: () => false, any: () => false };
+    const before = replies.length;
+    assert.strictEqual(await aiadmin.onMessage(msg(plain, 'سلام')), 'ignored', 'non-staff ignored');
+    assert.strictEqual(await aiadmin.onMessage(msg(w.staff, 'سلام', true)), null, 'bots ignored');
+    assert.strictEqual(replies.length, before, 'no replies to non-staff/bots');
+    assert.strictEqual(fetched, 1, 'only the staff chat hit the provider');
+  } finally {
+    global.fetch = realFetch;
+    delete process.env.GROQ_API_KEY;
+  }
 });
