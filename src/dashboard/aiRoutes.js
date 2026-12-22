@@ -271,6 +271,13 @@ function sanitizeModConfig(b, s) {
     }
     if (m.autoMinSeverity !== undefined) { if (!['low', 'medium', 'high'].includes(m.autoMinSeverity)) throw new Error('شدة غير صالحة'); o.autoMinSeverity = m.autoMinSeverity; }
     if (m.actions && typeof m.actions === 'object') { o.actions = { ...(s.aimod?.actions || {}) }; bools(m.actions, o.actions, ['delete', 'warn', 'notify']); }
+    if (m.escalation && typeof m.escalation === 'object') {
+      const esc = { ...(s.aimod?.escalation || {}) };
+      bools(m.escalation, esc, ['enabled', 'severeBan']);
+      if (m.escalation.banMode !== undefined) { if (!['confirm', 'auto', 'off'].includes(m.escalation.banMode)) throw new Error('وضع باند غير صالح'); esc.banMode = m.escalation.banMode; }
+      nums(m.escalation, esc, { banAfterWarns: [2, 50] });
+      o.escalation = esc;
+    }
     nums(m, o, { timeoutMinutes: [1, 10080], dailyBudget: [0, 5000], userPerHour: [1, 100], channelPerMinute: [1, 100], contextMessages: [0, 8] });
     if (m.warnMessage !== undefined) { const w = String(m.warnMessage || '').trim(); if (w.length < 10 || w.length > 1500) throw new Error('رسالة التحذير لازم تكون بين 10 و 1500 حرف'); o.warnMessage = w; }
     if (m.extraWords !== undefined) o.extraWords = words(m.extraWords);

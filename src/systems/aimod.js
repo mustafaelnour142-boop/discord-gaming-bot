@@ -6,8 +6,9 @@
  *    Clean messages stop here (no network) — that is >99% of messages, so the free Gemini quota is only spent on suspicious ones.
  * 2. Gemini verdict (./ai/modclassify) with the last few channel messages as context and the server rules, as strict JSON.
  * 3. Decision by confidence (dashboard thresholds): nothing / log only / report to staff with buttons / act automatically
- *    (delete + official warning via the existing warn system with its timeout escalation + polite Arabic DM + staff report with Undo).
- *    It never bans or kicks. Without Gemini (no key, quota, budget, rate limit) it falls back to the prefilter alone and then only reports
+ *    (delete + official warning + escalating timeout by severity/repeat + polite Arabic DM + staff report with Undo).
+ *    Ban: high-severity threat/hate or many repeats makes a ban candidate - by default staff confirm with a button
+ *    (escalation.banMode 'confirm'); 'auto' lets the bot ban itself at confidence >= 0.95; 'off' never bans. Never kicks. Without Gemini (no key, quota, budget, rate limit) it falls back to the prefilter alone and then only reports
  *    to staff (prefilter-only auto actions exist but are off by default).
  * Every decision is stored in ai_mod_cases (dashboard + audit). "False alarm" / "Undo" clicks are stored as exceptions so the same message is
  * never flagged again, often-wrong mild words lose weight, and recent false alarms are shown to Gemini as examples.
@@ -58,6 +59,28 @@ function decide({ verdict, pre, cfg }) {
   if (pre.unambiguous || pre.score >= 0.75) return { level: 'report', source: 'prefilter', confidence: pre.score };
   if (pre.suspicious) return { level: 'log', source: 'prefilter', confidence: pre.score };
   return { level: 'none', source: 'prefilter', confidence: pre.score };
+}
+
+/** Pure: punishment ladder for an AUTO action. priorWarns = warns before this one.
+ *  Returns { timeoutMinutes, ban: 'none'|'confirm'|'auto', banReason } - timeout doubles per repeat (cap 7 days). */
+function planPunishment({ severity = 'medium', category = 'insult', confidence = 0, priorWarns = 0, cfg = {} }) {
+  const esc = { enabled: true, banMode: 'confirm', banAfterWarns: 5, severeBan: true, ...(cfg.escalation || {}) };
+  if (esc.enabled === false) return { timeoutMinutes: 0, ban: 'none', banReason: null };
+  const sev = SEV[severity] || 2;
+  const base = Math.max(1, Number(cfg.timeoutMinutes) || 10);
+  let timeoutMinutes = 0;
+  if (sev >= 3) timeoutMinutes = Math.max(60, base * 6);
+  else if (sev === 2) timeoutMinutes = base;
+  else if (priorWarns >= 2) timeoutMinutes = base;
+  if (timeoutMinutes && priorWarns > 0) timeoutMinutes = Math.min(7 * 24 * 60, timeoutMinutes * 2 ** Math.min(4, priorWarns));
+  const severe = sev >= 3 && ['threat', 'hate'].includes(category);
+  const repeat = priorWarns + 1 >= Math.max(2, Number(esc.banAfterWarns) || 5);
+  const candidate = (esc.severeBan !== false && severe) || repeat;
+  let ban = 'none';
+  if (candidate && esc.banMode === 'confirm') ban = 'confirm';
+  else if (candidate && esc.banMode === 'auto' && confidence >= 0.95) ban = 'auto';
+  else if (candidate && esc.banMode === 'auto') ban = 'confirm'; // not sure enough to ban alone: ask staff
+  return { timeoutMinutes, ban, banReason: candidate ? (severe ? 'مخالفة شديدة (' + (CAT_AR[category] || category) + ')' : 'تكرار المخالفات (' + (priorWarns + 1) + ' تحذيرات)') : null };
 }
 
 /** Pure: is this channel (or the thread's parent) watched? */
@@ -124,9 +147,14 @@ function reportChannel(guild, cfg, s) {
   return ch?.isTextBased?.() ? ch : null;
 }
 
-function buttons(kase) {
+function buttons(kase, extra = {}) {
   const id = kase.id;
-  if (kase.status === 'auto') return [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('aimod:undo:' + id).setLabel('تراجع (إنذار خاطئ)').setEmoji('↩️').setStyle(ButtonStyle.Secondary))];
+  if (kase.status === 'auto') {
+    const row = new ActionRowBuilder();
+    if (extra.banPending) row.addComponents(new ButtonBuilder().setCustomId('aimod:ban:' + id).setLabel('تأكيد الباند').setEmoji('🔨').setStyle(ButtonStyle.Danger));
+    row.addComponents(new ButtonBuilder().setCustomId('aimod:undo:' + id).setLabel('تراجع (إنذار خاطئ)').setEmoji('↩️').setStyle(ButtonStyle.Secondary));
+    return [row];
+  }
   if (kase.status !== 'open') return [];
   return [new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('aimod:warn:' + id).setLabel('تأكيد + تحذير').setEmoji('✅').setStyle(ButtonStyle.Danger),
@@ -156,7 +184,7 @@ function reportEmbed(kase, extra = {}) {
     .setFooter({ text: 'AI-Mod #' + kase.id })
     .setTimestamp(kase.created_at || Date.now());
   if (auto) {
-    const done = [extra.deleted ? '🗑️ حذف الرسالة' : null, extra.warns ? '⚠️ تحذير رسمي رقم ' + extra.warns : null, extra.timedOut ? '⏱️ تايم آوت تلقائي (تكرار التحذيرات)' : null, extra.notified ? '📩 تم تنبيه العضو' : null].filter(Boolean);
+    const done = [extra.deleted ? '🗑️ حذف الرسالة' : null, extra.warns ? '⚠️ تحذير رسمي رقم ' + extra.warns : null, extra.timedOut ? '⏱️ تايم آوت ' + (extra.timeoutMinutes ? extra.timeoutMinutes + ' دقيقة' : 'تلقائي') : null, extra.banned ? '🔨 باند تلقائي' : null, extra.banPending ? '🔨 البوت يقترح الباند (' + extra.banPending + ') — بانتظار تأكيد الإدارة بالزر تحت' : null, extra.notified ? '📩 تم تنبيه العضو' : null].filter(Boolean);
     e.addFields({ name: 'الإجراء', value: done.join(' · ') || 'تسجيل فقط' });
   }
   if (extra.handled) e.addFields({ name: 'تمت المعالجة', value: extra.handled.slice(0, 300) });
@@ -166,7 +194,7 @@ function reportEmbed(kase, extra = {}) {
 async function report(guild, kase, cfg, s, extra = {}) {
   const ch = reportChannel(guild, cfg, s);
   if (!ch) return null;
-  const msg = await ch.send({ embeds: [reportEmbed(kase, extra)], components: buttons(kase), allowedMentions: { parse: [] } }).catch((e) => { logger.warn('[aimod] report failed: ' + e.message); return null; });
+  const msg = await ch.send({ embeds: [reportEmbed(kase, extra)], components: buttons(kase, extra), allowedMentions: { parse: [] } }).catch((e) => { logger.warn('[aimod] report failed: ' + e.message); return null; });
   if (msg?.id) safe(() => repo().cases.update(kase.guild_id, kase.id, { report_channel_id: ch.id, report_message_id: msg.id }));
   return msg;
 }
@@ -200,13 +228,30 @@ async function warnMember(guild, userId, member, modId, reason, s) {
 async function autoAct(message, kase, cfg, s) {
   const a = { delete: true, warn: true, notify: true, ...(cfg.actions || {}) };
   const g = message.guild.id; const botId = message.client?.user?.id || '0';
+  const member = message.member;
+  const priorWarns = safe(() => modRepo().countWarns(g, message.author.id), 0);
+  const plan = planPunishment({ severity: kase.severity, category: kase.category, confidence: kase.confidence || 0, priorWarns, cfg });
   const deleted = a.delete ? await message.delete().then(() => true).catch(() => false) : false;
-  let w = { warnId: null, warns: 0, timedOut: false };
-  if (a.warn) w = await warnMember(message.guild, message.author.id, message.member, botId, 'الرقابة الذكية: ' + (kase.reason || kase.category || 'مخالفة'), s);
+  let w = { warnId: null, warns: priorWarns, timedOut: false };
+  if (a.warn) w = await warnMember(message.guild, message.author.id, member, botId, 'الرقابة الذكية: ' + (kase.reason || kase.category || 'مخالفة'), s);
+  // escalating timeout by severity/repeat (on top of the warn-count escalation inside warnMember)
+  let timeoutMinutes = 0;
+  if (plan.timeoutMinutes && member?.moderatable && plan.ban !== 'auto') {
+    const ms = plan.timeoutMinutes * 60_000;
+    const ok = await member.timeout(ms, 'AI moderation: ' + (kase.reason || kase.category || 'violation')).then(() => true).catch(() => false);
+    if (ok) { timeoutMinutes = plan.timeoutMinutes; w.timedOut = true; safe(() => modRepo().addCase(g, 'timeout', message.author.id, botId, 'الرقابة الذكية (تصعيد): ' + (kase.reason || ''), ms)); }
+  }
   const notified = a.notify ? await notifyUser(message.guild, message.author, '#' + (message.channel?.name || ''), kase, cfg, w.warns, message.channel) : false;
-  safe(() => repo().cases.update(g, kase.id, { warn_id: w.warnId, timed_out: w.timedOut ? 1 : 0 }));
-  await report(message.guild, { ...kase, warn_id: w.warnId }, cfg, s, { deleted, warns: w.warns, timedOut: w.timedOut, notified });
-  return { deleted, ...w, notified };
+  // ban: auto only when the owner enabled it AND confidence is very high; otherwise staff confirm with a button
+  let banned = false;
+  if (plan.ban === 'auto' && member?.bannable) {
+    banned = await member.ban({ deleteMessageSeconds: 3600, reason: 'AI moderation: ' + (plan.banReason || kase.reason || 'severe violation') }).then(() => true).catch(() => false);
+    if (banned) safe(() => modRepo().addCase(g, 'ban', message.author.id, botId, 'الرقابة الذكية (باند تلقائي): ' + (plan.banReason || '')));
+  }
+  const banPending = !banned && plan.ban !== 'none' ? plan.banReason : null;
+  safe(() => repo().cases.update(g, kase.id, { warn_id: w.warnId, timed_out: w.timedOut ? 1 : 0, ...(banned ? { status: 'banned' } : {}) }));
+  await report(message.guild, { ...kase, warn_id: w.warnId }, cfg, s, { deleted, warns: w.warns, timedOut: w.timedOut, timeoutMinutes, notified, banned, banPending });
+  return { deleted, ...w, notified, timeoutMinutes, banned, banPending };
 }
 
 // ---------- entry point (messageCreate) ----------
@@ -279,7 +324,7 @@ async function fetchOriginal(guild, kase) {
   return ch?.messages?.fetch && kase.message_id ? ch.messages.fetch(kase.message_id).catch(() => null) : null;
 }
 
-const LABEL = { warn: '✅ تأكيد + تحذير رسمي', to: '⏱️ تايم آوت', del: '🗑️ حذف الرسالة', fa: '❌ إنذار خاطئ (تم الحفظ كاستثناء)', undo: '↩️ تراجع: أُلغي التحذير/التايم آوت (تم الحفظ كاستثناء)' };
+const LABEL = { ban: '🔨 باند (تأكيد الإدارة)', warn: '✅ تأكيد + تحذير رسمي', to: '⏱️ تايم آوت', del: '🗑️ حذف الرسالة', fa: '❌ إنذار خاطئ (تم الحفظ كاستثناء)', undo: '↩️ تراجع: أُلغي التحذير/التايم آوت (تم الحفظ كاستثناء)' };
 
 async function handleComponent(interaction, { action, args }) {
   const g = interaction.guildId; const id = Number(args[0]);
@@ -288,10 +333,10 @@ async function handleComponent(interaction, { action, args }) {
   if (!LABEL[action]) return deny('زر غير معروف.');
   const r = repo(); const kase = safe(() => r.cases.get(g, id), null);
   if (!kase) return deny('ما لقيت هذي الحالة.');
-  if (action === 'undo' ? kase.status !== 'auto' : kase.status !== 'open') return deny('هذي الحالة تم التعامل معها من قبل.');
+  if (action === 'undo' || action === 'ban' ? !['auto', 'open'].includes(kase.status) : kase.status !== 'open') return deny('هذي الحالة تم التعامل معها من قبل.');
   const s = settings.get(g); const cfg = s.aimod || {};
   const target = await interaction.guild.members.fetch(kase.user_id).catch(() => null);
-  if ((action === 'warn' || action === 'to') && target) {
+  if (['warn', 'to', 'ban'].includes(action) && target) {
     const key = perms.canModerate(interaction.member, target, interaction.guild.members.me);
     if (key) return deny('⛔ ' + t(g, key));
   }
@@ -306,6 +351,16 @@ async function handleComponent(interaction, { action, args }) {
     if (user) await notifyUser(interaction.guild, user, kase.channel_id ? '<#' + kase.channel_id + '>' : '', kase, cfg, w.warns, null);
     r.cases.update(g, id, { status: 'confirmed', warn_id: w.warnId, timed_out: w.timedOut ? 1 : 0 });
     note = 'تحذير رقم ' + w.warns + (w.timedOut ? ' + تايم آوت تلقائي' : '');
+  } else if (action === 'ban') {
+    if (!target?.bannable) { r.cases.update(g, id, { status: 'ban_failed' }); note = 'ما أقدر أبند هذا العضو (طلع من السيرفر أو رتبته أعلى من البوت)'; }
+    else {
+      const user = target.user;
+      await user.send({ content: '🔨 إدارة ' + interaction.guild.name + ': تم حظرك من السيرفر بسبب مخالفة شديدة/متكررة لقوانين الاحترام.' }).catch(() => {});
+      const ok = await target.ban({ deleteMessageSeconds: 3600, reason: 'AI moderation case #' + id + ' confirmed by ' + by }).then(() => true).catch(() => false);
+      if (ok) modRepo().addCase(g, 'ban', kase.user_id, by, 'الرقابة الذكية (تأكيد إدارة): ' + (kase.reason || ''));
+      r.cases.update(g, id, { status: ok ? 'banned' : 'ban_failed' });
+      note = ok ? '' : 'فشل الباند';
+    }
   } else if (action === 'to') {
     const ms = Math.max(1, Math.min(40320, Number(cfg.timeoutMinutes || 10))) * 60_000;
     const ok = await target.timeout(ms, 'AI moderation case #' + id + ' by ' + by).then(() => true).catch(() => false);
@@ -359,4 +414,4 @@ function maybePrune() { if (Date.now() - lastPrune < 12 * 3600_000) return; last
 
 function _reset() { userHits.clear(); chanHits.clear(); verdictCache.clear(); inflight = 0; }
 
-module.exports = { customIdPrefix: 'aimod', onMessage, handleComponent, decide, thresholds, monitored, exempt, formatWarn, gate, dayStart, reportEmbed, buttons, testText, stats, maybePrune, warnMember, CAT_AR, SEV_AR, _reset };
+module.exports = { customIdPrefix: 'aimod', onMessage, handleComponent, decide, planPunishment, thresholds, monitored, exempt, formatWarn, gate, dayStart, reportEmbed, buttons, testText, stats, maybePrune, warnMember, CAT_AR, SEV_AR, _reset };

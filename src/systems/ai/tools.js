@@ -44,8 +44,9 @@ function access(cfg, name) {
 function allowed(cfg, name, staff) { const a = access(cfg, name); return a === 'everyone' || (a === 'staff' && staff); }
 
 /** Declarations visible to this member (tools they may not use are not even offered). */
-function declarations(cfg, staff) {
-  return NAMES.filter((n) => allowed(cfg, n, staff)).map((n) => ({ name: n, ...DEFS[n].decl }));
+function declarations(cfg, staff, only = null) {
+  const pick = Array.isArray(only) && only.length ? new Set(only) : null;
+  return NAMES.filter((n) => allowed(cfg, n, staff) && (!pick || pick.has(n))).map((n) => ({ name: n, ...DEFS[n].decl }));
 }
 
 const clip = (s, n) => { const x = String(s ?? '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };

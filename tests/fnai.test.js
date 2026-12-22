@@ -195,11 +195,11 @@ test('answer: Gemini gets live shop prices + news + build + server knowledge + s
   assert.match(c.url, /models\/gemini-4-hydrogen:generateContent$/);
   assert.ok(!c.url.includes('test-key'), 'key must not be in the URL');
   assert.strictEqual(c.headers['x-goog-api-key'], 'test-key-123');
-  assert.deepStrictEqual(c.body.tools[0].functionDeclarations.map((d) => d.name), ['search_knowledge', 'server_info', 'find_channel', 'role_info', 'find_command', 'read_rules', 'member_info', 'ticket_status', 'shop_info', 'server_stats', 'web_search', 'fetch_url', 'search_cosmetic', 'current_shop', 'player_stats'], 'member sees every tool except the staff-only mod_logs');
+  assert.deepStrictEqual(c.body.tools[0].functionDeclarations.map((d) => d.name), ['web_search', 'fetch_url', 'search_cosmetic', 'current_shop', 'player_stats'], 'tool routing: a Fortnite/general question gets only relevant tools (never staff mod_logs)');
   assert.ok(!JSON.stringify(c.body.tools).includes('google_search'), 'search grounding is not combined with function calling');
   const sys = c.body.systemInstruction.parts[0].text;
   assert.match(sys, /Falcon Skin \(1500 V-Bucks/); assert.match(sys, /Release-99\.01/); assert.match(sys, /NEW UPDATE/);
-  assert.match(sys, /Arabic in any dialect/); assert.match(sys, /NEVER invent server facts/); assert.match(sys, /SOURCES \(most trusted first\)/); assert.match(sys, /READ-ONLY/);
+  assert.match(sys, /SAME dialect/); assert.match(sys, /You are NEXORA/); assert.match(sys, /NEVER invent server facts/); assert.match(sys, /SOURCES \(most trusted first\)/); assert.match(sys, /READ-ONLY/);
   assert.match(sys, /SERVER:\nSERVER: TEAM FALCONS/); assert.match(sys, /#fortnite/); assert.match(sys, /ممنوع السب/);
   assert.strictEqual(c.body.contents.at(-1).parts[0].text, 'كم سعر السكن؟');
   assert.ok(m.sent[0].content.length <= ai.LENGTHS.normal.chars);
@@ -254,7 +254,7 @@ test('cooldown reacts instead of calling Gemini; failures answer with a short ap
   const m2 = w.msg({ author: a }); assert.strictEqual(await ai.handleMessage(w.client, m2), 'cooldown');
   assert.deepStrictEqual(m2.reacted, ['⏳']); assert.strictEqual(calls.length, 1);
   const b = w.member('31'); stubGemini(() => ({ status: 500, json: { error: { message: 'boom' } } }));
-  const m3 = w.msg({ author: b }); assert.strictEqual(await ai.handleMessage(w.client, m3), 'error');
+  const m3 = w.msg({ author: b, content: 'سؤال مختلف تمامًا عن الطقس' }); assert.strictEqual(await ai.handleMessage(w.client, m3), 'error');
   assert.match(m3.sent[0].content, /ما قدرت أجاوب/);
   global.fetch = realFetch;
 });
