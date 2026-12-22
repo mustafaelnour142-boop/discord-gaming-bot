@@ -3,13 +3,14 @@
  * Dashboard API for the "AI Intelligence" page: /api/guilds/:guildId/ai/...
  * Mounted on the per-guild router, so every route already passed login + "Manage Server" + bot-in-guild checks, and CSRF (non-GET).
  * Settings are saved to the guild settings (fnai.*) → the bot picks them up live (PRAGMA data_version), no restart.
- * Never returns secrets: only whether GEMINI_API_KEY is set.
+ * Never returns secrets: only whether each provider key (GEMINI_API_KEY / GEMINI_API_KEY_2 / GROQ_API_KEY) is set.
  */
 const repo = require('../db/repositories');
 const settings = require('../db/repositories/settings');
 const gemini = require('../systems/ai/gemini');
 const tools = require('../systems/ai/tools');
 const guard = require('../systems/ai/guard');
+const providers = require('../systems/ai/providers');
 
 const LEVELS = ['everyone', 'staff', 'off'];
 const clamp = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -59,6 +60,7 @@ function mountAi(guild, { wrap, HttpError, requireAdmin = (req, res, next) => ne
     const ws = require('../systems/ai/websearch').status();
     res.json({
       config: cfg,
+      providers: providers.status(settings.get(g), g),
       status: { keySet: gemini.hasKey(), defaultModel: fnai().DEFAULT_MODEL, chain: fnai().MODEL_CHAIN, envModel: (process.env.GEMINI_MODEL || '').trim() || null },
       tools: tools.NAMES.map((n) => ({ name: n, group: tools.DEFS[n].group, defaultLevel: tools.DEFS[n].level, level: tools.access(cfg, n), override: cfg.tools?.[n] || null })),
       usage: { today: ai.usage.get(g, usage().day()), days: ai.usage.range(g, usage().day(Date.now() - 13 * 86_400_000)) },
@@ -75,10 +77,13 @@ function mountAi(guild, { wrap, HttpError, requireAdmin = (req, res, next) => ne
 
   guild.put('/ai/config', requireAdmin, wrap(async (req, res) => {
     const g = req.guildId; const cur = settings.get(g).fnai;
-    let patch; try { patch = sanitizeConfig(req.body || {}, cur); } catch (e) { throw bad(e.message); }
+    let patch; let provPatch = null;
+    try { patch = sanitizeConfig(req.body || {}, cur); if (req.body?.providers !== undefined) provPatch = sanitizeProviders(req.body.providers); }
+    catch (e) { throw bad(e.message); }
     for (const [k, v] of Object.entries(patch)) settings.set(g, 'fnai.' + k, v);
-    req.audit('ai.config', Object.keys(patch).join(', '));
-    res.json({ ok: true, config: settings.get(g).fnai });
+    if (provPatch) for (const [k, v] of Object.entries(provPatch)) settings.set(g, 'aiProviders.' + k, v);
+    req.audit('ai.config', [...Object.keys(patch), ...(provPatch ? ['providers:' + Object.keys(provPatch).join('+')] : [])].join(', '));
+    res.json({ ok: true, config: settings.get(g).fnai, providers: providers.status(settings.get(g), g) });
   }));
 
   guild.get('/ai/models', wrap(async (req, res) => {
@@ -319,4 +324,29 @@ function sanitizeModConfig(b, s) {
   return out;
 }
 
-module.exports = { mountAi, sanitizeConfig, sanitizeModConfig };
+/** Pure: validated aiProviders patch { gemini|gemini2|groq: {enabled, model, dailyCap}, fallbackOrder }. Throws Error(Arabic message). Never accepts key values. */
+function sanitizeProviders(b) {
+  if (!b || typeof b !== 'object') throw new Error('إعدادات مزودي الذكاء غير صالحة');
+  const out = {};
+  for (const id of providers.IDS) {
+    const src = b[id];
+    if (src === undefined) continue;
+    if (!src || typeof src !== 'object') throw new Error('إعدادات مزود غير صالحة: ' + id);
+    const o = {};
+    if (src.enabled !== undefined) o.enabled = Boolean(src.enabled);
+    if (src.model !== undefined) {
+      const m = src.model ? String(src.model).trim() : null;
+      if (m && !/^[a-z0-9.\-\/]{3,80}$/i.test(m)) throw new Error('اسم نموذج غير صالح: ' + id);
+      o.model = m || null;
+    }
+    if (src.dailyCap !== undefined) o.dailyCap = Math.round(clamp(src.dailyCap, 0, 100000, 0));
+    out[id] = o;
+  }
+  if (b.fallbackOrder !== undefined) {
+    if (!Array.isArray(b.fallbackOrder) || b.fallbackOrder.some((x) => !providers.IDS.includes(x))) throw new Error('ترتيب الاحتياطي غير صالح');
+    out.fallbackOrder = providers.normalizeOrder(b.fallbackOrder);
+  }
+  return out;
+}
+
+module.exports = { mountAi, sanitizeConfig, sanitizeModConfig, sanitizeProviders };

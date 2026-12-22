@@ -44,9 +44,9 @@ async function chat(messages, { model, timeout = 8_000, maxTokens = 400 } = {}) 
  * so thresholds, escalation and reports work unchanged). Returns { ...verdict, model, provider:'groq' }.
  * Throws GroqError when every model failed (caller falls back to Gemini, then the prefilter).
  */
-async function classify({ content, context = [], rules = '', examples = [], timeout = 8_000 }) {
+async function classify({ content, context = [], rules = '', examples = [], timeout = 8_000, model = null }) {
   if (!hasKey()) throw new GroqError('GROQ_API_KEY missing', 401);
-  const preferred = (process.env.GROQ_MODEL || '').trim();
+  const preferred = (model || process.env.GROQ_MODEL || '').trim(); // dashboard model (aiProviders.groq.model) wins over env
   const chain = [...new Set([preferred, ...CHAIN].filter(Boolean))];
   const now = Date.now();
   const order = [...chain.filter((m) => (downUntil.get(m) || 0) <= now), ...chain.filter((m) => (downUntil.get(m) || 0) > now)];

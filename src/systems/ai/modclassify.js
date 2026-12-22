@@ -67,7 +67,7 @@ function parseVerdict(raw) {
  * Classify one message. Returns { ...verdict, model }. Throws GeminiError when every model failed (caller falls back to the prefilter).
  * opts: { content, context: [{ content, self }], rules, examples, model (preferred), timeout }
  */
-async function classify({ content, context = [], rules = '', examples = [], model = null, timeout = 12_000 }) {
+async function classify({ content, context = [], rules = '', examples = [], model = null, timeout = 12_000, keyOrder = null }) {
   if (!gemini.hasKey() && !gemini.hasKey2()) throw new gemini.GeminiError('GEMINI_API_KEY missing', 401);
   const chain = [...new Set([model, ...CHAIN].filter(Boolean))];
   const now = Date.now();
@@ -81,8 +81,17 @@ async function classify({ content, context = [], rules = '', examples = [], mode
   for (const m of order.slice(0, 3)) {
     try {
       let json;
-      try { json = await gemini.request(encodeURIComponent(m) + ':generateContent', { body, timeout, key: gemini.hasKey2() ? 'key2' : 'key1' }); }
-      catch (e) { if ((e.status === 429 || e.status === 401) && gemini.hasKey2() && gemini.hasKey()) json = await gemini.request(encodeURIComponent(m) + ':generateContent', { body, timeout, key: 'key1' }); else throw e; }
+      // keyOrder: which Gemini key(s) may be used, in order (dashboard aiProviders control);
+      // default keeps the historical behaviour: second key first, main key on quota/missing.
+      const keys = (keyOrder && keyOrder.length ? keyOrder : (gemini.hasKey2() ? ['key2', 'key1'] : ['key1']))
+        .filter((k) => (k === 'key2' ? gemini.hasKey2() : gemini.hasKey()));
+      if (!keys.length) throw new gemini.GeminiError('GEMINI_API_KEY missing', 401);
+      let keyErr;
+      for (const key of keys) {
+        try { json = await gemini.request(encodeURIComponent(m) + ':generateContent', { body, timeout, key }); keyErr = null; break; }
+        catch (e) { keyErr = e; if (e.status !== 429 && e.status !== 401) throw e; }
+      }
+      if (keyErr) throw keyErr;
       const text = (json?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
       if (!text) throw new gemini.GeminiError('empty verdict (' + (json?.promptFeedback?.blockReason || json?.candidates?.[0]?.finishReason || 'none') + ')', 0);
       const v = parseVerdict(text);

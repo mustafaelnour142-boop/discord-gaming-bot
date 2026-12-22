@@ -388,7 +388,20 @@ const modelDownUntil = new Map(); // model -> ms (after 429/503/404 skip it for 
  * missing model (404), server error or timeout. Returns { text, model, tools, searched }.
  */
 async function ask(opts) {
-  const chain = modelChain(opts.ctx?.cfg?.model);
+  // Dashboard aiProviders control for the main Gemini provider: disabled / over its local
+  // daily cap → fail fast (non-retryable) instead of silently spending quota.
+  const guildId = opts.ctx?.guildId || null;
+  let providerModel = null;
+  if (guildId) {
+    const providers = require('./ai/providers');
+    const settingsObj = settings.get(guildId);
+    providerModel = providers.cfgOf(settingsObj).gemini.model;
+    if (!providers.tryUse(settingsObj, 'gemini', guildId)) {
+      const e = new Error('Gemini provider disabled or over its daily cap (dashboard AI providers)');
+      e.status = 403; throw e;
+    }
+  }
+  const chain = modelChain(providerModel || opts.ctx?.cfg?.model);
   const deadline = Date.now() + TOTAL_BUDGET;
   let lastErr;
   const now = Date.now();

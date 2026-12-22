@@ -30,6 +30,12 @@ module.exports = {
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
   aiAdmin: { enabled: true, channelId: null }, // private staff channel «مساعد-الإدارة» auto-created on join/setup; toggle in dashboard Systems
+  aiProviders: { // control panel for the three AI providers (dashboard "AI Intelligence" page, admin-only; keys stay in host env, never shown)
+    gemini: { enabled: true, model: null, dailyCap: 0 }, // GEMINI_API_KEY → main assistant; dailyCap 0 = no local cap
+    gemini2: { enabled: true, model: null, dailyCap: 0 }, // GEMINI_API_KEY_2 → admin assistant + moderation confirmation
+    groq: { enabled: true, model: null, dailyCap: 0 }, // GROQ_API_KEY → fast insult classifier (any language)
+    fallbackOrder: ['groq', 'gemini2', 'gemini'], // who is tried first when a task can use several providers (default = today's behaviour)
+  },
   fnai: { // AI intelligence (Gemini): dedicated channel, server/bot knowledge (RAG), general knowledge, web search. All editable live from the dashboard "AI Intelligence" page.
     enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null,
     model: null, // null = GEMINI_MODEL env or the built-in default (gemini-4-hydrogen) with fallbacks

@@ -119,10 +119,12 @@ const userHits = new Map(); const chanHits = new Map(); const verdictCache = new
 let inflight = 0;
 function hit(map, key, windowMs, now) { const arr = (map.get(key) || []).filter((x) => now - x < windowMs); map.set(key, arr); return arr; }
 /** 'ok' or why no AI classifier may be used now: nokey | budget | user | channel | busy */
-function gate(g, cfg, userId, channelId, now = Date.now()) {
-  const gemini = require('./ai/gemini');
-  const groqReady = cfg.groq !== false && require('./ai/groq').hasKey();
-  if (!gemini.hasKey() && !gemini.hasKey2() && !groqReady) return 'nokey';
+function gate(g, cfg, userId, channelId, now = Date.now(), settingsObj = null) {
+  const providers = require('./ai/providers');
+  const s = settingsObj || safe(() => settings.get(g), {});
+  const groqReady = cfg.groq !== false && providers.usable(s, 'groq', g);
+  const geminiReady = providers.usable(s, 'gemini', g) || providers.usable(s, 'gemini2', g);
+  if (!geminiReady && !groqReady) return 'nokey';
   if (inflight >= MAX_INFLIGHT) return 'busy';
   const used = safe(() => repo().cases.aiCallsSince(g, dayStart(now)), 0);
   if (used >= Math.max(0, Number(cfg.dailyBudget ?? 200))) return 'budget';
@@ -149,27 +151,55 @@ async function rulesFor(guild) { try { return (await require('./fnaiServer').rul
  * borderline Groq verdicts (violation between the log and auto thresholds) and takes over
  * entirely when Groq is missing/down/out of quota. Throws only when every provider failed.
  */
-async function classifySmart({ cfg, content, context, rules, examples }) {
-  const gemini = require('./ai/gemini');
-  const groq = require('./ai/groq');
-  const geminiReady = gemini.hasKey() || gemini.hasKey2();
+async function classifySmart({ cfg, content, context, rules, examples, guildId = null, settingsObj = null }) {
+  const providers = require('./ai/providers');
+  const s = settingsObj || (guildId ? safe(() => settings.get(guildId), {}) : {});
+  const pcfg = providers.cfgOf(s);
   const args = { content, context, rules, examples };
-  if (cfg.groq !== false && groq.hasKey()) {
+  // Task order: the admin's fallbackOrder, except Groq keeps its historical first place for
+  // moderation unless the admin explicitly moved a Gemini provider ahead of it.
+  const order = providers.ordered(s);
+  const geminiKeys = () => order.filter((id) => id !== 'groq' && providers.usable(s, id, guildId))
+    .map((id) => (id === 'gemini2' ? 'key2' : 'key1'));
+  const geminiModel = () => cfg.model || pcfg.gemini2.model || pcfg.gemini.model || null;
+  const viaGemini = async () => {
+    const keys = geminiKeys();
+    if (!keys.length) throw new Error('no Gemini provider available');
+    // count the call on the first usable Gemini provider in fallback order
+    const first = order.find((id) => id !== 'groq' && providers.usable(s, id, guildId));
+    if (first) providers.tryUse(s, first, guildId);
+    return { ...(await require('./ai/modclassify').classify({ ...args, model: geminiModel(), keyOrder: keys })), provider: 'gemini' };
+  };
+  const viaGroq = async () => {
+    if (cfg.groq === false || !providers.tryUse(s, 'groq', guildId)) throw new Error('Groq provider unavailable');
+    return require('./ai/groq').classify({ ...args, model: pcfg.groq.model });
+  };
+  let lastErr;
+  for (const id of order) {
     try {
-      const v = await groq.classify(args);
-      const th = thresholds(cfg);
-      const borderline = v.violation && v.confidence >= th.log && v.confidence < th.auto;
-      if (borderline && geminiReady) {
-        try { return { ...(await require('./ai/modclassify').classify({ ...args, model: cfg.model || null })), provider: 'gemini', groqFirst: v }; }
-        catch (e) { logger.warn('[aimod] Gemini confirm failed, keeping Groq verdict: ' + String(e.message).slice(0, 100)); }
+      if (id === 'groq') {
+        const v = await viaGroq();
+        const th = thresholds(cfg);
+        const borderline = v.violation && v.confidence >= th.log && v.confidence < th.auto;
+        if (borderline && geminiKeys().length) {
+          try { return { ...(await viaGemini()), groqFirst: v }; }
+          catch (e) { logger.warn('[aimod] Gemini confirm failed, keeping Groq verdict: ' + String(e.message).slice(0, 100)); }
+        }
+        return v;
       }
-      return v;
+      // first Gemini provider in the order handles it (key fallback inside modclassify)
+      return await viaGemini();
     } catch (e) {
-      if (!geminiReady) throw e;
-      logger.warn('[aimod] Groq verdict failed, falling back to Gemini: ' + String(e.message).slice(0, 100));
+      lastErr = e;
+      logger.warn('[aimod] ' + id + ' verdict failed, trying next provider: ' + String(e.message).slice(0, 100));
+      if (id !== 'groq') break; // both Gemini keys already tried inside viaGemini; Groq may still follow in the order
     }
   }
-  return { ...(await require('./ai/modclassify').classify({ ...args, model: cfg.model || null })), provider: 'gemini' };
+  // Groq may sit after Gemini in the order and not have been reached if Gemini threw above.
+  if (order.indexOf('groq') > order.findIndex((id) => id !== 'groq')) {
+    try { return await viaGroq(); } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('no AI provider available');
 }
 
 /** Immediate public warning in the channel (report-level cases): polite, mentions only the member, self-deletes. */
@@ -322,7 +352,7 @@ async function onMessage(message) {
         inflight++;
         try {
           const [context, rules] = await Promise.all([contextOf(message, cfg), cfg.checkRules !== false ? rulesFor(message.guild) : '']);
-          verdict = await classifySmart({ cfg, content, context, rules, examples: safe(() => r.exceptions.examples(g), []) });
+          verdict = await classifySmart({ cfg, content, context, rules, examples: safe(() => r.exceptions.examples(g), []), guildId: g, settingsObj: s });
           verdictCache.set(ck, { v: verdict, at: Date.now() });
           if (verdictCache.size > 500) verdictCache.delete(verdictCache.keys().next().value);
         } catch (e) {
@@ -439,7 +469,7 @@ async function testText(guild, text, { useAi = false } = {}) {
   const pre = prefilter.scan(text, { extraWords: cfg.extraWords, allowWords: cfg.allowWords, falseAlarms: safe(() => repo().exceptions.termCounts(g), {}) });
   let verdict = null; let error = null;
   if (useAi && pre.suspicious) {
-    try { verdict = await classifySmart({ cfg, content: text, context: [], rules: cfg.checkRules !== false ? await rulesFor(guild) : '', examples: [] }); } catch (e) { error = String(e.message).slice(0, 160); }
+    try { verdict = await classifySmart({ cfg, content: text, context: [], rules: cfg.checkRules !== false ? await rulesFor(guild) : '', examples: [], guildId: g, settingsObj: settings.get(g) }); } catch (e) { error = String(e.message).slice(0, 160); }
   }
   return { pre: { score: pre.score, suspicious: pre.suspicious, unambiguous: pre.unambiguous, directed: pre.directed, terms: pre.hits.map((h) => h.term), categories: pre.categories }, verdict, error, decision: decide({ verdict, pre, cfg }) };
 }
