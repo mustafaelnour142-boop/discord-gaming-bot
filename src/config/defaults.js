@@ -107,10 +107,12 @@ module.exports = {
   tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },
   tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },
   inactive: { days: 30 },
+  weeklySummary: { enabled: true, channelId: null, day: 5, hour: 18, lastWeek: null }, // Friday 18:00 server time
+  raidGuard: { enabled: true, joinThreshold: 8, newAccountThreshold: 5, windowSeconds: 60, newAccountDays: 7, lockdownMinutes: 10 },
   // simple on/off systems (see src/config/modules.js)
   lfg: { enabled: true }, clans: { enabled: true }, tournaments: { enabled: true }, matches: { enabled: true },
   challenges: { enabled: true }, potw: { enabled: true }, giveaways: { enabled: true }, polls: { enabled: true },
-  events: { enabled: true }, reports: { enabled: true }, afk: { enabled: true }, autopin: { enabled: true }, fun: { enabled: true },
+  events: { enabled: true }, quests: { enabled: true }, minigames: { enabled: true }, reports: { enabled: true }, afk: { enabled: true }, autopin: { enabled: true }, fun: { enabled: true },
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }

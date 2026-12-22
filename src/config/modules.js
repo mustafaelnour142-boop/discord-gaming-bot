@@ -28,6 +28,10 @@ const modules = [
   { id: 'reports', path: 'reports.enabled', emoji: '🚨', name: 'البلاغات', desc: 'الإبلاغ عن لاعبين', commands: ['report'], components: ['report'] },
   { id: 'afk', path: 'afk.enabled', emoji: '💤', name: 'AFK', desc: 'حالة البعد عن الجهاز', commands: ['afk'] },
   { id: 'autopin', path: 'autopin.enabled', emoji: '📌', name: 'التثبيت التلقائي', desc: 'تثبيت الرسائل المهمة تلقائياً' },
+  { id: 'quests', path: 'quests.enabled', emoji: '🎯', name: 'المهام اليومية والأسبوعية', desc: 'مهام للأعضاء بمكافآت نقاط مع أشرطة تقدم', commands: ['quests'] },
+  { id: 'minigames', path: 'minigames.enabled', emoji: '🎲', name: 'الألعاب الصغيرة', desc: 'تخمين رقم، أسئلة سريعة وعجلة حظ بالنقاط' },
+  { id: 'raidGuard', path: 'raidGuard.enabled', emoji: '🚨', name: 'حماية ضد الريد', desc: 'قفل تلقائي عند موجة دخول أو حسابات جديدة مع تقرير للإدارة' },
+  { id: 'weeklySummary', path: 'weeklySummary.enabled', emoji: '📊', name: 'الملخص الأسبوعي', desc: 'أنشط الأعضاء والرسائل والأعضاء الجدد كل أسبوع', commands: ['summary'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
 ];
 

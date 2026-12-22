@@ -6,6 +6,7 @@ const { t } = require('../utils/i18n');
 module.exports = {
   name: Events.GuildMemberAdd,
   async execute(client, member) {
+    await require('../systems/raidGuard').onJoin(member);
     await welcome.onJoin(member);
     require('../systems/fnstats').onMemberChange(member.guild);
     const g = member.guild.id;
