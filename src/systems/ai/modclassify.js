@@ -27,7 +27,7 @@ const SCHEMA = {
 
 function systemText(rules, examples) {
   return [
-    'You are the content moderator of an Arabic gaming Discord server (Fortnite, GTA, Free Fire). Members write Arabic in any dialect (Gulf, Sudanese, Levantine, Egyptian, Iraqi), Arabizi (3=ع 7=ح 5=خ 6=ط 2=ء), English and German, often mixed, with typos and obfuscation (repeated or spaced letters, symbols).',
+    'You are the content moderator of an Arabic gaming Discord server (Fortnite, GTA, Free Fire). Members write in ANY language: Arabic in any dialect (Gulf, Sudanese, Levantine, Egyptian, Iraqi, Maghrebi), Arabizi (3=ع 7=ح 5=خ 6=ط 2=ء), German, English, French, Turkish, Spanish, Russian, Urdu, Persian and any other language, often mixed in one message, with typos and obfuscation (repeated or spaced letters, symbols, other alphabets). Recognize insults, swearing and slurs in every language, not only Arabic/English/German.',
     'TASK: decide whether the TARGET message breaks the server rules. Judge the TARGET only; the earlier messages are context.',
     'VIOLATIONS: insults or swearing aimed at a person, their family, religion, origin or body; sexual content or sexual insults; hate or slurs; harassment or bullying; real-world threats or telling someone to harm themselves; scams, selling accounts, fake free V-Bucks/Nitro; and anything the server rules below forbid.',
     'NOT VIOLATIONS: normal gamer talk about the game itself ("killed him", "destroyed them", "قتلته في اللعبة", "دمرته", "noob", "ez", "rekt", "I will kill you in the next round"), swearing at the game or at oneself without targeting anyone (mild), asking what a word means, quoting a rule, reporting someone else, and friendly banter between friends with laughing emojis (at most low severity).',

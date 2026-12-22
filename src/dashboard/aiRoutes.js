@@ -256,7 +256,7 @@ function sanitizeModConfig(b, s) {
   const m = b.moderation && typeof b.moderation === 'object' ? b.moderation : null;
   if (m) {
     const o = out.aimod;
-    bools(m, o, ['enabled', 'monitorAll', 'skipStaff', 'autoAction', 'checkRules', 'prefilterAuto']);
+    bools(m, o, ['enabled', 'monitorAll', 'skipStaff', 'autoAction', 'checkRules', 'prefilterAuto', 'groq', 'instantWarn']);
     if (m.channels !== undefined) o.channels = ids(m.channels, 'القنوات');
     if (m.excludeChannels !== undefined) o.excludeChannels = ids(m.excludeChannels, 'القنوات المستثناة');
     if (m.exemptRoles !== undefined) o.exemptRoles = ids(m.exemptRoles, 'الرتب المستثناة');
