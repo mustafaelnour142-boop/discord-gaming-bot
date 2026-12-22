@@ -43,7 +43,9 @@ module.exports = {
       const png = await cards.profileCard({
         displayName: member?.displayName || user.displayName || user.username,
         username: user.username,
-        avatarURL: user.displayAvatarURL({ extension: 'png', size: 512 }),
+        // Member's real Discord avatar: server-specific avatar first, then the
+        // account avatar; displayAvatarURL falls back to Discord's default.
+        avatarURL: (member || user).displayAvatarURL({ extension: 'png', size: 512, forceStatic: true }),
         serverName: interaction.guild.name,
         level, rank, xpCurrent: current, xpNeeded: needed, totalXp: row.xp,
         coins: row.coins, messages: row.messages, voiceMinutes: row.voice_minutes,
@@ -55,7 +57,7 @@ module.exports = {
     } catch {
       // Canvas unavailable → rich embed fallback with the same data.
       const e = embeds.base(g).setTitle(`👤 ${member?.displayName || user.username}`)
-        .setThumbnail(user.displayAvatarURL())
+        .setThumbnail((member || user).displayAvatarURL({ extension: 'png', size: 512, forceStatic: true }))
         .setDescription(t(g, 'profile.fallback', { level, rank }))
         .addFields(
           { name: '✨ XP', value: `${num(current)} / ${num(needed)} (${num(row.xp)})`, inline: true },
