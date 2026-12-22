@@ -67,6 +67,10 @@ async function check(message) {
     await message.member.timeout(s.automod.timeoutMinutes * 60_000, `AutoMod: ${warns} warns`).catch(() => {});
     moderation.addCase(g, 'timeout', message.author.id, message.client.user.id, `AutoMod (${warns} warns)`, s.automod.timeoutMinutes * 60_000);
   }
+  if (reasonKey === 'automod.reasons.spam') {
+    require('./aiadminServer').alertStaff(message.guild,
+      'تنبيه سبام: <@' + message.author.id + '> في <#' + message.channel.id + '> (تحذير رقم ' + warns + ').', 'spam:' + message.author.id).catch(() => {});
+  }
   await logging.send(message.guild, 'moderation', logging.make(message.guild, 'warning', t(g, 'logs.automod'))
     .addFields({ name: t(g, 'common.user'), value: `<@${message.author.id}>`, inline: true }, { name: t(g, 'common.reason'), value: reason, inline: true },
       { name: t(g, 'common.content'), value: (message.content || '—').slice(0, 1000) }));

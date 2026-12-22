@@ -126,6 +126,8 @@ function start(client) {
   every('weeklySummary', 3600_000, () => require('./weeklySummary').tick(client));
   // Anti-raid lockdown expiry
   every('raidGuard', 60_000, () => require('./raidGuard').tick(client));
+  // AI admin assistant: morning report, weekly health, reminders, scheduled posts
+  every('aiadmin', 60_000, () => require('./aiadminServer').tick(client));
 
   logger.info('[scheduler] started');
 }

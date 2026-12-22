@@ -44,6 +44,7 @@ function buildSchema(commandNames = []) {
     'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
     'inactive.days': T.int(1, 365),
     'weeklySummary.channelId': T.channel('text'), 'aiAdmin.channelId': T.channel('text'), 'weeklySummary.day': T.int(0, 6), 'weeklySummary.hour': T.int(0, 23),
+    'aiAdmin.report.enabled': T.bool(), 'aiAdmin.report.hour': T.int(0, 23), 'aiAdmin.alerts.enabled': T.bool(), 'aiAdmin.health.enabled': T.bool(),
     'raidGuard.joinThreshold': T.int(3, 100), 'raidGuard.newAccountThreshold': T.int(2, 100),
     'raidGuard.windowSeconds': T.int(10, 600), 'raidGuard.newAccountDays': T.int(1, 90), 'raidGuard.lockdownMinutes': T.int(1, 120),
     'roles.admin': T.roles(), 'roles.mod': T.roles(), 'roles.autoJoin': T.roles(10),
