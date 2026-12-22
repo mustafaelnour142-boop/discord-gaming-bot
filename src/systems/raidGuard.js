@@ -54,6 +54,8 @@ async function lock(guild, cfg, report) {
     }).catch(() => {});
   }
   logger.warn(`[raidGuard] ${guild.id} lockdown: ${report.joins} joins (${report.newAccounts} new), ${locked.length} channels locked`);
+  require('./aiadminServer').alertStaff(guild,
+    'تنبيه ريد: ' + report.joins + ' عضو دخلوا بسرعة (' + report.newAccounts + ' حساب جديد) — قفلت ' + locked.length + ' قناة مؤقتًا.', 'raid').catch(() => {});
   return locked.length;
 }
 

@@ -30,9 +30,27 @@ async function onJoin(member) {
   // auto roles on join
   for (const roleId of s.roles.autoJoin || []) await member.roles.add(roleId).catch(() => {});
   if (!s.welcome.enabled) return;
+  // Smart welcome: if we already know the member's game (linked account or a
+  // game role from a previous stay), point them at that game's channel/roles.
+  let gameLine = '';
+  try {
+    const games = require('../config/games');
+    const links = require('../db/repositories').members.getLinks(g, member.id);
+    let gameId = links?.[0]?.game || null;
+    if (!gameId && s.gameRoles) {
+      gameId = Object.entries(s.gameRoles).find(([, roleId]) => roleId && member.roles?.cache?.has(roleId))?.[0] || null;
+    }
+    const game = gameId && games.get(gameId);
+    if (game) {
+      const ch = [...member.guild.channels.cache.values()]
+        .find((c) => c.type === 0 && c.name.toLowerCase().includes(gameId));
+      gameLine = '\n🎮 شايفك من جماعة ' + (game.name[s.language] || game.name.en) + '!'
+        + (ch ? ' قناتك هنا: <#' + ch.id + '> — وخذ رتبة اللعبة من قناة الرتب عشان توصلك أخبارها وبطولاتها.' : ' خذ رتبة اللعبة من قناة الرتب عشان توصلك أخبارها وبطولاتها.');
+    }
+  } catch { /* welcome must never break on the smart line */ }
   const e = embeds.base(g, 'primary')
     .setTitle(t(g, 'welcome.title', vars(member)))
-    .setDescription(t(g, 'welcome.message', vars(member)))
+    .setDescription(t(g, 'welcome.message', vars(member)) + gameLine)
     .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
     .setFooter({ text: t(g, 'welcome.footer', vars(member)) });
   if (s.welcome.image) e.setImage(s.welcome.image);

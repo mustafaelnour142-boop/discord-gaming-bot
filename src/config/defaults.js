@@ -29,7 +29,12 @@ module.exports = {
   streams: { enabled: true, pingRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
-  aiAdmin: { enabled: true, channelId: null }, // private staff channel «مساعد-الإدارة» auto-created on join/setup; toggle in dashboard Systems
+  aiAdmin: { enabled: true, channelId: null, // private staff channel «مساعد-الإدارة» auto-created on join/setup; toggle in dashboard Systems
+    report: { enabled: true, hour: 9, lastDay: null }, // morning staff report in the admin channel (dashboard: hour + on/off)
+    alerts: { enabled: true }, // instant danger alerts (raid/spam/suspicious join) in the admin channel
+    health: { enabled: true, lastWeek: null }, // weekly server-health analysis in the admin channel
+    reminders: [], announcements: [], goals: [], // staff reminders / scheduled posts / goals board (set by voice in the channel)
+  },
   aiProviders: { // control panel for the three AI providers (dashboard "AI Intelligence" page, admin-only; keys stay in host env, never shown)
     gemini: { enabled: true, model: null, dailyCap: 0 }, // GEMINI_API_KEY → main assistant; dailyCap 0 = no local cap
     gemini2: { enabled: true, model: null, dailyCap: 0 }, // GEMINI_API_KEY_2 → admin assistant + moderation confirmation
