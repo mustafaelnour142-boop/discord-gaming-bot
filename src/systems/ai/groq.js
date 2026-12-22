@@ -20,7 +20,7 @@ const hasKey = () => Boolean(apiKey());
 class GroqError extends Error { constructor(message, status) { super(message); this.status = status; } }
 
 /** One chat completion. Returns { text, model, tokens }. Throws GroqError. */
-async function chat(messages, { model, timeout = 8_000, maxTokens = 400 } = {}) {
+async function chat(messages, { model, timeout = 8_000, maxTokens = 400, jsonMode = true, temperature = 0 } = {}) {
   const k = apiKey();
   if (!k) throw new GroqError('GROQ_API_KEY missing', 401);
   let res;
@@ -28,7 +28,7 @@ async function chat(messages, { model, timeout = 8_000, maxTokens = 400 } = {}) 
     res = await fetch(BASE, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k },
-      body: JSON.stringify({ model, messages, temperature: 0, max_tokens: maxTokens, response_format: { type: 'json_object' } }),
+      body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) }),
       signal: AbortSignal.timeout(timeout),
     });
   } catch (e) { throw new GroqError('network/timeout: ' + e.message, 0); }
