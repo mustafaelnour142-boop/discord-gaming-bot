@@ -365,4 +365,96 @@ async function profileCard(o) {
   return c.toBuffer('image/png');
 }
 
-module.exports = { welcomeCard, bracketImage, tournamentPoster, championCard, profileCard, fetchImage, lib };
+/**
+ * Level-up card PNG (1200x675) — same NEXORA neon identity as the profile card.
+ * @param {{ displayName: string, username?: string, avatarURL?: string, avatarImage?: any,
+ *   serverName: string, oldLevel: number, newLevel: number, xpCurrent: number, xpNeeded: number,
+ *   totalXp: number, coins: number, accent?: number|string }} o
+ */
+async function levelUpCard(o) {
+  const { createCanvas } = lib();
+  const W = 1200; const H = 675;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const accent = hex(o.accent, '#7c4dff');
+  const cyan = '#00e5ff';
+  const gold = '#f5c542';
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#070b1d'); bg.addColorStop(0.5, '#101736'); bg.addColorStop(1, '#1d0f38');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const orb = (x, y, r, color) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, 'transparent'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+  orb(180, 120, 420, 'rgba(124,77,255,0.35)');
+  orb(1080, 580, 460, 'rgba(0,229,255,0.22)');
+  orb(600, 330, 380, 'rgba(245,197,66,0.14)');
+  ctx.save(); ctx.strokeStyle = 'rgba(0,229,255,0.14)'; ctx.fillStyle = 'rgba(0,229,255,0.35)'; ctx.lineWidth = 2;
+  let seed = 42; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 26; i++) {
+    let x = rnd() * W; let y = rnd() * H;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let s = 0; s < 3; s++) { if (rnd() > 0.5) x += (rnd() - 0.5) * 260; else y += (rnd() - 0.5) * 160; ctx.lineTo(x, y); }
+    ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  const frame = ctx.createLinearGradient(0, 0, W, H); frame.addColorStop(0, accent); frame.addColorStop(0.5, cyan); frame.addColorStop(1, accent);
+  ctx.strokeStyle = frame; ctx.lineWidth = 5; roundRect(ctx, 14, 14, W - 28, H - 28, 30); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5; roundRect(ctx, 26, 26, W - 52, H - 52, 24); ctx.stroke();
+
+  ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `bold 30px ${FONT}`; ctx.fillStyle = '#ffffff'; ctx.fillText('NEX', 56, 76);
+  ctx.fillStyle = cyan; ctx.fillText('ORA', 56 + ctx.measureText('NEX').width, 76);
+  ctx.font = `600 19px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  dir(ctx, o.serverName); ctx.fillText(ellipsize(ctx, o.serverName, 520), 56, 106);
+  ctx.save(); ctx.shadowColor = gold; ctx.shadowBlur = 22;
+  centerText(ctx, '⭐ LEVEL UP • ترقية مستوى', W / 2, 96, 620, 44, gold, 'bold', 24); ctx.restore();
+
+  const cx = 215; const cy = 320; const r = 128;
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 46;
+  ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fillStyle = frame; ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r + 5, 0, Math.PI * 2); ctx.fillStyle = '#0b0f1e'; ctx.fill();
+  const avatar = o.avatarImage || await fetchImage(o.avatarURL);
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  if (avatar) ctx.drawImage(avatar, cx - r, cy - r, r * 2, r * 2);
+  else { ctx.fillStyle = accent; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.fillStyle = '#fff'; ctx.font = `bold 120px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(o.displayName || '?').charAt(0).toUpperCase(), cx, cy); ctx.textBaseline = 'alphabetic'; }
+  ctx.restore();
+  const badgeW = 190; const badgeX = cx - badgeW / 2; const badgeY = cy + r - 30;
+  ctx.save(); ctx.shadowColor = gold; ctx.shadowBlur = 24;
+  ctx.fillStyle = '#0d1330'; roundRect(ctx, badgeX, badgeY, badgeW, 56, 28); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = gold; ctx.lineWidth = 2.5; roundRect(ctx, badgeX, badgeY, badgeW, 56, 28); ctx.stroke();
+  ctx.direction = 'ltr'; ctx.textAlign = 'center'; ctx.font = `bold 30px ${FONT}`; ctx.fillStyle = '#ffffff';
+  ctx.fillText(`LVL ${o.newLevel}`, cx, badgeY + 40);
+
+  const left = 400; const maxW = W - left - 56;
+  ctx.textAlign = 'left';
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 20;
+  ctx.fillStyle = '#ffffff'; fitText(ctx, o.displayName, maxW, 64, 28); dir(ctx, o.displayName);
+  ctx.fillText(ellipsize(ctx, o.displayName, maxW), left, 238); ctx.restore();
+  if (o.username) { ctx.direction = 'ltr'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = `500 26px ${FONT}`; ctx.fillText(ellipsize(ctx, `@${o.username}`, maxW), left, 280); }
+
+  // old → new level pills
+  ctx.direction = 'ltr'; ctx.textAlign = 'center';
+  const pill = (x, w, text, fill, fg) => { ctx.fillStyle = fill; roundRect(ctx, x, 316, w, 64, 32); ctx.fill(); ctx.fillStyle = fg; ctx.font = `bold 34px ${FONT}`; ctx.fillText(text, x + w / 2, 359); };
+  pill(left, 210, `LVL ${o.oldLevel}`, 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.75)');
+  ctx.fillStyle = gold; ctx.font = `bold 44px ${FONT}`; ctx.fillText('➜', left + 252, 362);
+  ctx.save(); ctx.shadowColor = gold; ctx.shadowBlur = 20;
+  const grad = ctx.createLinearGradient(left + 300, 0, left + 540, 0); grad.addColorStop(0, accent); grad.addColorStop(1, cyan);
+  pill(left + 300, 240, `LVL ${o.newLevel}`, grad, '#0b0f1e'); ctx.restore();
+  ctx.font = `bold 30px ${FONT}`; ctx.fillStyle = gold; ctx.textAlign = 'left';
+  ctx.fillText(`+${Number(o.coins || 0).toLocaleString('en-US')} 🪙`, left + 566, 359);
+
+  const ratio = o.xpNeeded > 0 ? Math.min(1, o.xpCurrent / o.xpNeeded) : 0;
+  ctx.font = `600 22px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.textAlign = 'left';
+  ctx.fillText(`XP  ${Number(o.xpCurrent).toLocaleString('en-US')} / ${Number(o.xpNeeded).toLocaleString('en-US')}   •   ${Number(o.totalXp || 0).toLocaleString('en-US')} XP`, left, 438);
+  ctx.textAlign = 'right'; ctx.fillStyle = cyan; ctx.font = `bold 24px ${FONT}`;
+  ctx.fillText(`${Math.round(ratio * 100)}%`, left + maxW, 438); ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; roundRect(ctx, left, 454, maxW, 26, 13); ctx.fill();
+  if (ratio > 0) {
+    const barGrad = ctx.createLinearGradient(left, 0, left + maxW, 0); barGrad.addColorStop(0, accent); barGrad.addColorStop(1, cyan);
+    ctx.save(); ctx.shadowColor = cyan; ctx.shadowBlur = 16; ctx.fillStyle = barGrad;
+    roundRect(ctx, left, 454, Math.max(26, maxW * ratio), 26, 13); ctx.fill(); ctx.restore();
+  }
+  centerText(ctx, '🎉 مبروك! واصل التقدم • Keep going!', left + maxW / 2, 552, maxW, 32, '#ffffff', 'bold', 20);
+  centerText(ctx, 'NEXORA • Fortnite • Free Fire • GTA', W / 2, 628, W - 160, 22, 'rgba(255,255,255,0.45)', '600');
+  return c.toBuffer('image/png');
+}
+
+module.exports = { welcomeCard, bracketImage, tournamentPoster, championCard, profileCard, levelUpCard, fetchImage, lib };

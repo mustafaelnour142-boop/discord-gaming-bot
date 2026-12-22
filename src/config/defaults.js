@@ -24,7 +24,9 @@ module.exports = {
     timeoutAfterWarns: 3, timeoutMinutes: 10,
   },
   logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true } },
-  leveling: { enabled: true, announce: true, stackRoles: true, noXpChannels: [] },
+  leveling: { enabled: true, announce: true, card: true, destination: 'auto', stackRoles: true, noXpChannels: [] },
+  // card: LEVEL UP card image on level-up (off = rich embed). destination: 'auto' = channels.levelUp,
+  // else a LEVEL UP channel found by name, else same channel, else DM | 'same' = same channel | 'dm' = private message.
   economy: { enabled: true },
   streams: { enabled: true, pingRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
