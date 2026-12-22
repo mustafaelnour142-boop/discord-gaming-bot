@@ -1,6 +1,6 @@
 /* NEXORA service worker: app-shell caching + offline page. Never caches /api or /auth (private, session-bound). */
 'use strict';
-const VERSION = 'nexus-v2';
+const VERSION = 'nexus-v3';
 const SHELL = ['/', '/app.css', '/app.js', '/i18n.js', '/boot.js', '/offline.html', '/favicon.svg', '/manifest.webmanifest', '/fonts/inter.woff2', '/fonts/cairo.woff2', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

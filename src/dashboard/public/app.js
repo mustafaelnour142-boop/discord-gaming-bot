@@ -107,11 +107,22 @@
   const mask = (id) => (prefs.hideIds && id ? `••••••••••${String(id).slice(-4)}` : id);
 
   // ------------------------------------------------------------------ API
-  async function api(path, { method = 'GET', body } = {}) {
+  async function api(path, { method = 'GET', body, timeout = 20_000 } = {}) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && S.me?.csrf) headers['X-CSRF-Token'] = S.me.csrf;
-    const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+    // Hard timeout: a stalled connection (mobile network switch, host restart)
+    // must surface as a retryable error, never an endless splash screen.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    let res;
+    try {
+      res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin', signal: ctrl.signal });
+    } catch (err) {
+      const e = new Error(ctrl.signal.aborted ? t('e.timeout') : t('e.conn'));
+      e.status = 0; e.code = ctrl.signal.aborted ? 'TIMEOUT' : 'NETWORK'; e.cause = err;
+      throw e;
+    } finally { clearTimeout(timer); }
     let data = null; try { data = await res.json(); } catch { /* not json */ }
     if (res.status === 401) { S.expired = Boolean(S.me?.authenticated); S.me = { ...(S.me || {}), authenticated: false, user: null, csrf: null }; renderWelcome({ expired: S.expired }); const e = new Error(I18N.tr(data?.message || 'سجّل الدخول')); e.status = 401; throw e; }
     if (!res.ok) { const e = new Error(I18N.tr(data?.message || `خطأ ${res.status}`)); e.data = data; e.status = res.status; throw e; }
@@ -426,10 +437,10 @@
     const t = e.target;
     const settingsOnly = $('#bkSettingsOnly')?.checked || false;
     try {
-      if (t.id === 'bkCreate') { t.disabled = true; await api(`/api/guilds/${S.gid}/backups`, { method: 'POST', body: {} }); toast('✅ تم إنشاء النسخة'); renderPage(true); }
+      if (t.id === 'bkCreate') { t.disabled = true; await api(`/api/guilds/${S.gid}/backups`, { method: 'POST', body: {}, timeout: 120_000 }); toast('✅ تم إنشاء النسخة'); renderPage(true); }
       const r = t.closest('[data-restore]');
       if (r && await confirmDlg(`استعادة النسخة #${r.dataset.restore}${settingsOnly ? ' (الإعدادات فقط)' : ''}؟ سيتم استبدال البيانات الحالية.`)) {
-        const res = await api(`/api/guilds/${S.gid}/backups/restore`, { method: 'POST', body: { backupId: Number(r.dataset.restore), settingsOnly } });
+        const res = await api(`/api/guilds/${S.gid}/backups/restore`, { method: 'POST', body: { backupId: Number(r.dataset.restore), settingsOnly }, timeout: 120_000 });
         toast(`✅ تمت الاستعادة (${res.tables} جدول)`); await loadGuild(S.gid); renderPage(true);
       }
       if (t.id === 'bkUpload') {
@@ -437,7 +448,7 @@
         if (f.size > 8e6) return toast('الملف كبير جداً', 'bad');
         const data = JSON.parse(await f.text());
         if (!await confirmDlg('استعادة البيانات من هذا الملف؟ سيتم استبدال البيانات الحالية.')) return;
-        const res = await api(`/api/guilds/${S.gid}/backups/restore`, { method: 'POST', body: { data, settingsOnly } });
+        const res = await api(`/api/guilds/${S.gid}/backups/restore`, { method: 'POST', body: { data, settingsOnly }, timeout: 120_000 });
         toast(`✅ تمت الاستعادة (${res.tables} جدول)`); await loadGuild(S.gid); renderPage(true);
       }
     } catch (err) { toast(`❌ ${err.message}`, 'bad'); if (t.id === 'bkCreate') t.disabled = false; }
@@ -593,8 +604,8 @@
     const base = `/api/guilds/${S.gid}/ai`;
     const busy = async (fn) => { tg.disabled = true; try { await fn(); } catch (err) { toast(`❌ ${err.message}`, 'bad'); } finally { tg.disabled = false; } };
     if (tg.id === 'aiSave') return busy(async () => { await api(base + '/config', { method: 'PUT', body: aiCollect() }); toast('✅ ' + L('تم الحفظ — يطبّق فوراً بدون إعادة تشغيل', 'Saved — applies instantly, no restart', 'Gespeichert – sofort aktiv')); renderPage(true); });
-    if (tg.id === 'aiTest') return busy(async () => { const out = $('#aiTestOut'); out.textContent = '…'; const r = await api(base + '/test', { method: 'POST', body: { model: $('#aiModel')?.value || '' } }); out.innerHTML = r.ok ? `<span class="badge ok">✅ ${esc(r.model)} · ${r.ms} ms</span> <span class="badge ${r.embeddings ? 'ok' : 'warn'}">embeddings ${r.embeddings ? 'OK' : '✕'}</span>` : `<span class="badge bad">✕ ${esc(r.model || '')} ${esc(r.error || '')}</span>`; });
-    if (tg.id === 'aiReindex') return busy(async () => { const r = await api(base + '/reindex', { method: 'POST', body: {} }); toast('✅ ' + L('تمت الفهرسة', 'Indexed', 'Indexiert') + (r.full ? '' : ' (' + L('البوت يكمل الباقي مع أول سؤال', 'the bot completes the rest on the next question', 'Bot ergänzt den Rest') + ')')); renderPage(true); });
+    if (tg.id === 'aiTest') return busy(async () => { const out = $('#aiTestOut'); out.textContent = '…'; const r = await api(base + '/test', { method: 'POST', body: { model: $('#aiModel')?.value || '' }, timeout: 120_000 }); out.innerHTML = r.ok ? `<span class="badge ok">✅ ${esc(r.model)} · ${r.ms} ms</span> <span class="badge ${r.embeddings ? 'ok' : 'warn'}">embeddings ${r.embeddings ? 'OK' : '✕'}</span>` : `<span class="badge bad">✕ ${esc(r.model || '')} ${esc(r.error || '')}</span>`; });
+    if (tg.id === 'aiReindex') return busy(async () => { const r = await api(base + '/reindex', { method: 'POST', body: {}, timeout: 120_000 }); toast('✅ ' + L('تمت الفهرسة', 'Indexed', 'Indexiert') + (r.full ? '' : ' (' + L('البوت يكمل الباقي مع أول سؤال', 'the bot completes the rest on the next question', 'Bot ergänzt den Rest') + ')')); renderPage(true); });
     if (tg.id === 'aiRagTest') return busy(async () => { const q = $('#aiRagQ').value.trim(); if (!q) return; const r = await api(base + '/kb/search', { method: 'POST', body: { q } }); $('#aiRagOut').innerHTML = aiHits(r.hits); });
     if (tg.id === 'aiSearchTest') return busy(async () => { const q = $('#aiSearchQ').value.trim(); if (!q) return; const out = $('#aiSearchOut'); out.textContent = '…'; const r = await api(base + '/search/test', { method: 'POST', body: { q } }); out.innerHTML = r.ok ? `<div class="muted">${esc(L('المزوّد', 'Provider', 'Anbieter'))}: <b dir="ltr">${esc(r.provider)}</b>${r.cached ? ' (cache)' : ''}</div>${r.answer ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(r.answer)}</div>` : ''}<ol>${r.results.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> <span class="muted">${esc(x.snippet || '')}</span></li>`).join('')}</ol>` : `<span class="badge bad">${esc(r.error || 'error')}</span>`; });
     if (tg.id === 'aiSearchClear') return busy(async () => { await api(base + '/search/cache', { method: 'DELETE' }); toast('✅ ' + L('تم مسح الكاش', 'Cache cleared', 'Cache geleert')); renderPage(true); });
@@ -615,7 +626,7 @@
     if (S.page !== 'ai' || e.target.id !== 'aiKbFile') return;
     const f = e.target.files[0]; if (!f) return;
     if (f.size > 150_000) return toast(L('الملف كبير جداً (حد 150KB)', 'File too large (150 KB max)', 'Datei zu groß (max. 150 KB)'), 'bad');
-    try { const r = await api(`/api/guilds/${S.gid}/ai/kb/upload`, { method: 'POST', body: { name: f.name, text: await f.text() } }); toast('✅ ' + r.ids.length + ' ' + L('مدخلات أضيفت', 'entries added', 'Einträge hinzugefügt')); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); }
+    try { const r = await api(`/api/guilds/${S.gid}/ai/kb/upload`, { method: 'POST', body: { name: f.name, text: await f.text() }, timeout: 120_000 }); toast('✅ ' + r.ids.length + ' ' + L('مدخلات أضيفت', 'entries added', 'Einträge hinzugefügt')); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); }
   });
 
 
@@ -660,7 +671,7 @@
       + amSw('media.clips', md.clips !== false, L('تحليل كليبات اللعب', 'Gameplay clip analysis', 'Gameplay-Clip-Analyse'))
       + amSw('media.draw', md.draw !== false, L('الرسم بالذكاء (/draw)', 'AI drawing (/draw)', 'KI-Zeichnen (/draw)'))
       + amSw('media.tournamentImages', md.tournamentImages !== false, L('صور البطولات وبطاقة البطل', 'Tournament posters & champion card', 'Turnierposter & Siegerkarte'), L('رسم محلي — ما يستهلك حصة الذكاء', 'Rendered locally — no AI quota', 'Lokal gerendert — kein KI-Kontingent'))
-      + amSw('welcomeCard', d.welcomeCard, L('صورة ترحيب لكل عضو جديد', 'Welcome image for each new member', 'Willkommensbild für neue Mitglieder'), L('صورته واسمه ورقمه في السيرفر — رسم محلي', 'Avatar, name, member number — rendered locally', 'Avatar, Name, Mitgliedsnummer — lokal'))
+      + amSw('welcomeCard', d.welcomeCard, L('صورة ترحيب لكل عضو جديد', 'Welcome image for each new member', 'Willkommensbild für neue Mitglieder'), L('صورته واسمه ورقمه في السيرفر — رسم محلي', 'Avatar, name, member number — rendered locally', 'Avatar, Name, Mitgliedsnummer — lokal')));
 
     const chans = '<option value="">— ' + esc(L('بدون', 'none', 'keiner')) + ' —</option>' + channelOptions('text', as.channelId);
     const modelOpts = (cur, chain) => [['', L('تلقائي', 'Automatic', 'Automatisch') + ' (' + chain[0] + ' + ' + L('بدائل', 'fallbacks', 'Fallbacks') + ')'], ...[...new Set([cur, ...chain].filter(Boolean))].map((x) => [x, x])];
@@ -1323,11 +1334,14 @@
     document.body.classList.remove('nav-open');
     S.draft = {}; $('#saveBar').classList.remove('show');
     if (!S.me) {
-      S.me = await api('/api/me');
+      // Session + metadata in parallel; prefs sync is NOT on the boot path
+      // (local prefs already applied) so a slow DB can never hold the splash.
+      const [me, meta] = await Promise.all([api('/api/me'), S.meta ? Promise.resolve(S.meta) : api('/api/meta')]);
+      S.me = me; S.meta = meta;
       if (!S.me.authenticated) { try { sessionStorage.removeItem('nx.login'); } catch { /* ignore */ } }
       if (S.me.authenticated) {
         const u = S.me.user; writeJSON('nx.user', { name: displayName(u), avatar: avatarUrl(u) });
-        if (!S.metaPrefs) { S.metaPrefs = true; await pullPrefs(); }
+        if (!S.metaPrefs) { S.metaPrefs = true; pullPrefs(); }
         let fresh = false; try { fresh = sessionStorage.getItem('nx.login') === '1'; sessionStorage.removeItem('nx.login'); } catch { /* ignore */ }
         if (fresh) setTimeout(() => toast(t('w.hello', { name: displayName(u) }), 'info'), 400);
         const last = localStorage.getItem('nx.last');
