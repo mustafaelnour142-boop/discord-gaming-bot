@@ -63,7 +63,7 @@ test('daily usage guard accumulates and resets next day', () => {
 });
 
 test('opus roundtrip through prism decoder produces 48k stereo pcm', async (t) => {
-  try { require('@discordjs/opus'); } catch { return t.skip('no opus library in this environment'); }
+  try { require('@discordjs/opus'); } catch { try { require('opusscript'); } catch { return t.skip('no opus library in this environment'); } }
   const prism = require('prism-media');
   const { PassThrough } = require('node:stream');
   const enc = new prism.opus.Encoder({ rate: 48000, channels: 2, frameSize: 960 });
