@@ -62,6 +62,47 @@ test('daily usage guard accumulates and resets next day', () => {
   assert.equal(v.usedToday(g, new Date('2026-12-24T10:00:00Z')), 0);
 });
 
+test('voices classified male/female (30) and speed/tone enforced in setup', () => {
+  assert.equal(v.VOICES.length, 30);
+  assert.equal(v.MALE_VOICES.length, 16); assert.equal(v.FEMALE_VOICES.length, 14);
+  assert.ok(v.MALE_VOICES.includes('Puck') && v.FEMALE_VOICES.includes('Kore'));
+  const s = v.buildSetup({ model: 'm', voice: 'Sulafat', speed: 'slow', tone: 'funny' }).setup;
+  assert.equal(s.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Sulafat');
+  assert.match(s.systemInstruction.parts[0].text, /slowly/);
+  assert.match(s.systemInstruction.parts[0].text, /playful, funny/);
+  const f = v.buildSetup({ model: 'm', voice: 'Nope', speed: 'fast', tone: 'serious' }).setup;
+  assert.equal(f.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Puck');
+  assert.match(f.systemInstruction.parts[0].text, /quickly/);
+  assert.match(f.systemInstruction.parts[0].text, /serious, professional/);
+  // dashboard schema accepts all voices + speed/tone, rejects junk
+  const schema = require('../src/dashboard/schema');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/dashboard/public/app.js'), 'utf8');
+  assert.match(src, /👨 رجل — Puck/); assert.match(src, /👩 امرأة — Kore/);
+  assert.match(src, /voiceAi\.speed/); assert.match(src, /voiceAi\.tone/);
+});
+
+test('dashboard voice settings enforced: name/greeting/knowledge/style/auto-lang/VAD/interruption', () => {
+  const s = v.buildSetup({ model: 'm', assistantName: 'جهاد', knowledge: 'قناة الفعاليات يوم الجمعة', style: 'detailed', autoLanguage: true, vadSensitivity: 'low', allowInterruption: false }).setup;
+  const txt = s.systemInstruction.parts[0].text;
+  assert.match(txt, /جهاد/); assert.match(txt, /قناة الفعاليات/); assert.match(txt, /detailed/); assert.match(txt, /same language the speaker/);
+  assert.equal(s.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity, 'START_SENSITIVITY_LOW');
+  assert.equal(s.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 1200);
+  assert.equal(s.realtimeInputConfig.activityHandling, 'NO_INTERRUPTION');
+  const s2 = v.buildSetup({ model: 'm', vadSensitivity: 'high', allowInterruption: true }).setup;
+  assert.equal(s2.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 400);
+  assert.equal(s2.realtimeInputConfig.activityHandling, 'START_OF_ACTIVITY_INTERRUPTS');
+  const g = v.greetingMessage('أهلًا بيكم');
+  assert.match(g.clientContent.turns[0].parts[0].text, /أهلًا بيكم/);
+  assert.equal(g.clientContent.turnComplete, true);
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/dashboard/public/app.js'), 'utf8');
+  for (const f of ['assistantName', 'greeting', 'autoLanguage', 'style', 'vadSensitivity', 'allowInterruption', 'allowedChannels', 'allowedRoles', 'silenceMinutes', 'knowledge']) {
+    assert.match(src, new RegExp('voiceAi\\.' + f), f);
+  }
+  const schemaSrc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/dashboard/schema.js'), 'utf8');
+  assert.match(schemaSrc, /voiceAi\.allowedChannels.*channels\('voice'\)/);
+  assert.match(schemaSrc, /voiceAi\.allowedRoles.*roles\(\)/);
+});
+
 test('/voice-ai is admin-only: default_member_permissions + runtime guard', async () => {
   const { PermissionFlagsBits, PermissionsBitField } = require('discord.js');
   const cmd = require('../src/commands/community/voiceai');

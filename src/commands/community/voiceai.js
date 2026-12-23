@@ -14,9 +14,11 @@ module.exports = {
   permission: 'admin',
   cooldown: 5,
   async execute(interaction) {
-    if (!interaction.memberPermissions?.any([PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild])) throw new UserError('voiceai.adminOnly');
-    const sub = interaction.options.getSubcommand();
     const cfg = voiceAi.cfgFor(interaction.guildId);
+    const isAdmin = interaction.memberPermissions?.any([PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild]);
+    const hasAllowedRole = cfg.allowedRoles.length && interaction.member?.roles?.cache?.some((r) => cfg.allowedRoles.includes(r.id));
+    if (!isAdmin && !hasAllowedRole) throw new UserError('voiceai.adminOnly');
+    const sub = interaction.options.getSubcommand();
     if (sub === 'status') {
       return reply.info(interaction, 'voiceai.status', {
         state: voiceAi.hasSession(interaction.guildId) ? '🎙️ شغالة' : '⏸️ واقفة',
@@ -34,6 +36,7 @@ module.exports = {
     if (!gemini.hasKey()) throw new UserError('voiceai.noKey');
     const channel = interaction.member.voice.channel;
     if (!channel) throw new UserError('voiceai.notInVoice');
+    if (cfg.allowedChannels.length && !cfg.allowedChannels.includes(channel.id)) throw new UserError('voiceai.channelNotAllowed');
     const me = interaction.guild.members.me;
     const perms = channel.permissionsFor(me);
     if (!perms?.has([PermissionFlagsBits.Connect, PermissionFlagsBits.Speak])) throw new UserError('voiceai.noPerms');

@@ -10,7 +10,11 @@ const logger = require('../utils/logger');
 const gemini = require('./ai/gemini');
 const { settings } = require('../db/repositories');
 
-const VOICES = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Zephyr'];
+const MALE_VOICES = ['Puck', 'Charon', 'Fenrir', 'Orus', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Algenib', 'Rasalgethi', 'Alnilam', 'Schedar', 'Achird', 'Zubenelgenubi', 'Sadachbia', 'Sadaltager'];
+const FEMALE_VOICES = ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Callirrhoe', 'Autonoe', 'Despina', 'Erinome', 'Laomedeia', 'Achernar', 'Gacrux', 'Pulcherrima', 'Vindemiatrix', 'Sulafat'];
+const VOICES = [...MALE_VOICES, ...FEMALE_VOICES];
+const SPEEDS = ['slow', 'normal', 'fast'];
+const TONES = ['friendly', 'calm', 'energetic', 'serious', 'funny'];
 const MODELS = () => [process.env.GEMINI_LIVE_MODEL, 'gemini-4-live', 'gemini-live-2.5-flash-native-audio'].filter(Boolean);
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
@@ -44,10 +48,24 @@ function upsample24MonoTo48Stereo(buf) {
 }
 
 /* ---------- Gemini Live protocol (unit-tested) ---------- */
-function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guildName }) {
-  const lang = language === 'en' ? 'English' : language === 'de' ? 'German' : 'Arabic (reply in Arabic dialect, friendly and brief)';
+// Gemini Live has no native speed/tone parameters; enforce via system instruction.
+function speedInstruction(speed) {
+  return speed === 'slow' ? 'Speak slowly and clearly, with calm pauses between sentences.'
+    : speed === 'fast' ? 'Speak quickly and energetically, keep sentences short.'
+    : 'Speak at a natural, moderate pace.';
+}
+function toneInstruction(tone) {
+  return { calm: 'Use a calm, relaxed tone.', energetic: 'Use an energetic, enthusiastic tone.', serious: 'Use a serious, professional tone.', funny: 'Use a playful, funny tone with light humor.', friendly: 'Use a warm, friendly tone.' }[tone] || 'Use a warm, friendly tone.';
+}
+function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guildName, speed = 'normal', tone = 'friendly', assistantName, knowledge, style = 'brief', autoLanguage = false, vadSensitivity = 'normal', allowInterruption = true }) {
+  const lang = autoLanguage ? 'the same language the speaker uses (detect it automatically each turn)'
+    : language === 'en' ? 'English' : language === 'de' ? 'German' : 'Arabic (reply in Arabic dialect, friendly and brief)';
+  const name = (assistantName || '').trim() || 'NEXORA';
   const persona = (personality || '').trim() ||
-    `You are NEXORA, the friendly AI of the Discord gaming server "${guildName || ''}". Talk naturally like a friend in voice chat, keep answers short (1-3 sentences), be helpful about games (Fortnite, Free Fire, GTA) and the server. Never mention you are a language model unless asked.`;
+    `You are ${name}, the friendly AI of the Discord gaming server "${guildName || ''}". Talk naturally like a friend in voice chat, be helpful about games (Fortnite, Free Fire, GTA) and the server. Never mention you are a language model unless asked.`;
+  const styleText = { brief: 'Keep answers very brief (1-2 short sentences).', detailed: 'Give detailed, thorough answers when asked.', funny: 'Be funny and playful, joke lightly.', formal: 'Be formal and polite.' }[style] || 'Keep answers very brief (1-2 short sentences).';
+  const know = (knowledge || '').trim() ? `\nServer knowledge provided by the admins (use it to answer questions about this server):\n${knowledge.trim().slice(0, 4000)}` : '';
+  const vad = { low: ['START_SENSITIVITY_LOW', 'END_SENSITIVITY_LOW', 1200], normal: ['START_SENSITIVITY_HIGH', 'END_SENSITIVITY_HIGH', 800], high: ['START_SENSITIVITY_HIGH', 'END_SENSITIVITY_HIGH', 400] }[vadSensitivity] || ['START_SENSITIVITY_HIGH', 'END_SENSITIVITY_HIGH', 800];
   return {
     setup: {
       model: `models/${model}`,
@@ -55,7 +73,8 @@ function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guild
         responseModalities: ['AUDIO'],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.includes(voice) ? voice : 'Puck' } } },
       },
-      systemInstruction: { parts: [{ text: `${persona}\nSpeak in ${lang}.` }] },
+      systemInstruction: { parts: [{ text: `${persona}\nYour name is ${name}. Speak in ${lang}. ${styleText} ${speedInstruction(speed)} ${toneInstruction(tone)}${know}` }] },
+      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: vad[0], endOfSpeechSensitivity: vad[1], prefixPaddingMs: 300, silenceDurationMs: vad[2] }, activityHandling: allowInterruption === false ? 'NO_INTERRUPTION' : 'START_OF_ACTIVITY_INTERRUPTS' },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
     },
@@ -75,6 +94,7 @@ function parseServerMessage(json) {
   if (sc.turnComplete) return { type: 'turnComplete' };
   return { type: 'ignore' };
 }
+const greetingMessage = (greeting, assistantName) => ({ clientContent: { turns: [{ role: 'user', parts: [{ text: `Say this greeting out loud now, exactly and warmly, then wait for people to talk: "${String(greeting).slice(0, 300)}"` }] }], turnComplete: true } });
 const audioInputMessage = (pcm16) => ({ realtimeInput: { audio: { data: pcm16.toString('base64'), mimeType: 'audio/pcm;rate=16000' } } });
 
 /* ---------- daily usage guard (in-memory; resets on restart, documented) ---------- */
@@ -103,7 +123,7 @@ function stopSession(guildId, reason) {
   const s = sessions.get(guildId);
   if (!s) return false;
   sessions.delete(guildId);
-  clearTimeout(s.timer);
+  clearTimeout(s.timer); clearInterval(s.silenceTimer);
   addUsage(guildId, (Date.now() - s.startedAt) / 60000);
   try { s.ws?.close(); } catch {}
   try { s.player?.stop(true); } catch {}
@@ -123,7 +143,7 @@ async function startSession({ guild, channel, textChannel, cfg }) {
   const connection = joinVoiceChannel({ channelId: channel.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: false, selfMute: false });
   const player = createAudioPlayer();
   connection.subscribe(player);
-  const session = { guildId: guild.id, channelId: channel.id, connection, player, startedAt: Date.now(), ws: null, out: null, timer: null, speaking: new Set() };
+  const session = { guildId: guild.id, channelId: channel.id, connection, player, startedAt: Date.now(), lastActivityAt: Date.now(), ws: null, out: null, timer: null, silenceTimer: null, speaking: new Set() };
   sessions.set(guild.id, session);
 
   const newOutStream = () => {
@@ -139,6 +159,15 @@ async function startSession({ guild, channel, textChannel, cfg }) {
     stopSession(guild.id, 'session-limit');
   }, sessionMs);
   session.timer.unref?.();
+  if (cfg.silenceMinutes > 0) {
+    session.silenceTimer = setInterval(() => {
+      if (Date.now() - session.lastActivityAt >= cfg.silenceMinutes * 60000) {
+        textChannel?.send('🎙️ خرجت من الروم الصوتي عشان الصمت طوّل. شغّلني تاني بـ `/voice-ai join`.').catch(() => {});
+        stopSession(guild.id, 'silence');
+      }
+    }, 30000);
+    session.silenceTimer.unref?.();
+  }
 
   connection.on(VoiceConnectionStatus.Disconnected, () => stopSession(guild.id, 'disconnected'));
 
@@ -150,13 +179,13 @@ async function startSession({ guild, channel, textChannel, cfg }) {
     const ws = new WebSocket(`${WS_BASE}?key=${encodeURIComponent(gemini.apiKey())}`);
     session.ws = ws;
     let setupDone = false;
-    ws.on('open', () => ws.send(JSON.stringify(buildSetup({ model, voice: cfg.voice, language: cfg.language, personality: cfg.personality, guildName: guild.name }))));
+    ws.on('open', () => ws.send(JSON.stringify(buildSetup({ model, voice: cfg.voice, language: cfg.language, personality: cfg.personality, guildName: guild.name, speed: cfg.speed, tone: cfg.tone, assistantName: cfg.assistantName, knowledge: cfg.knowledge, style: cfg.style, autoLanguage: cfg.autoLanguage, vadSensitivity: cfg.vadSensitivity, allowInterruption: cfg.allowInterruption }))));
     ws.on('message', (raw) => {
       let json; try { json = JSON.parse(raw.toString()); } catch { return; }
       const msg = parseServerMessage(json);
-      if (msg.type === 'setup') { setupDone = true; logger.info(`[voice-ai] live ready guild=${guild.id} model=${model}`); }
-      else if (msg.type === 'audio') session.out?.write(upsample24MonoTo48Stereo(msg.data));
-      else if (msg.type === 'interrupted') { player.stop(true); newOutStream(); } // barge-in: flush queued speech
+      if (msg.type === 'setup') { setupDone = true; logger.info(`[voice-ai] live ready guild=${guild.id} model=${model}`); if (cfg.greeting) { try { ws.send(JSON.stringify(greetingMessage(cfg.greeting, cfg.assistantName))); } catch {} } }
+      else if (msg.type === 'audio') { session.lastActivityAt = Date.now(); session.out?.write(upsample24MonoTo48Stereo(msg.data)); }
+      else if (msg.type === 'interrupted') { if (cfg.allowInterruption !== false) { player.stop(true); newOutStream(); } } // barge-in flush (admin can disable)
       else if (msg.type === 'error') logger.warn('[voice-ai] gemini error:', msg.data);
     });
     ws.on('error', (err) => logger.warn('[voice-ai] ws error:', err.message));
@@ -173,7 +202,7 @@ async function startSession({ guild, channel, textChannel, cfg }) {
   connection.receiver.speaking.on('start', (userId) => {
     const member = guild.members.cache.get(userId);
     if (member?.user.bot || session.speaking.has(userId)) return;
-    session.speaking.add(userId);
+    session.speaking.add(userId); session.lastActivityAt = Date.now();
     const opus = connection.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: 300 } });
     const decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
     let pending = Buffer.alloc(0);
@@ -209,7 +238,14 @@ function onVoiceState(oldState, newState) {
 
 function cfgFor(guildId) {
   const s = settings.get(guildId).voiceAi || {};
-  return { enabled: s.enabled !== false, voice: s.voice || 'Puck', language: s.language || 'ar', personality: s.personality || null, sessionMinutes: s.sessionMinutes ?? 10, dailyMinutes: s.dailyMinutes ?? 60 };
+  return { enabled: s.enabled !== false, voice: VOICES.includes(s.voice) ? s.voice : 'Puck', language: s.language || 'ar', autoLanguage: !!s.autoLanguage,
+    personality: s.personality || null, assistantName: s.assistantName || null, greeting: s.greeting || null, knowledge: s.knowledge || null,
+    speed: SPEEDS.includes(s.speed) ? s.speed : 'normal', tone: TONES.includes(s.tone) ? s.tone : 'friendly',
+    style: ['brief', 'detailed', 'funny', 'formal'].includes(s.style) ? s.style : 'brief',
+    vadSensitivity: ['low', 'normal', 'high'].includes(s.vadSensitivity) ? s.vadSensitivity : 'normal',
+    allowInterruption: s.allowInterruption !== false,
+    allowedChannels: Array.isArray(s.allowedChannels) ? s.allowedChannels : [], allowedRoles: Array.isArray(s.allowedRoles) ? s.allowedRoles : [],
+    silenceMinutes: s.silenceMinutes ?? 3, sessionMinutes: s.sessionMinutes ?? 10, dailyMinutes: s.dailyMinutes ?? 60 };
 }
 
-module.exports = { VOICES, downsample48StereoTo16Mono, upsample24MonoTo48Stereo, buildSetup, parseServerMessage, audioInputMessage, usedToday, addUsage, canStart, hasSession, startSession, stopSession, onVoiceState, cfgFor, _usage: usage, _sessions: sessions };
+module.exports = { VOICES, MALE_VOICES, FEMALE_VOICES, SPEEDS, TONES, speedInstruction, toneInstruction, greetingMessage, downsample48StereoTo16Mono, upsample24MonoTo48Stereo, buildSetup, parseServerMessage, audioInputMessage, usedToday, addUsage, canStart, hasSession, startSession, stopSession, onVoiceState, cfgFor, _usage: usage, _sessions: sessions };
