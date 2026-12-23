@@ -8,6 +8,8 @@ require('../src/db').init(':memory:');
 const settings = require('../src/db/repositories/settings');
 const leveling = require('../src/systems/leveling');
 const cards = require('../src/systems/cards');
+const { members } = require('../src/db/repositories');
+const levelsCmd = require('../src/commands/admin/levels');
 const { buildSchema, validateValue } = require('../src/dashboard/schema');
 const M = require('./_mocks');
 
@@ -115,4 +117,102 @@ test('dashboard schema accepts leveling.card and leveling.destination only with 
   assert.strictEqual(validateValue('leveling.card', schema['leveling.card'], false, {}), false);
   assert.strictEqual(validateValue('leveling.destination', schema['leveling.destination'], 'dm', {}), 'dm');
   assert.throws(() => validateValue('leveling.destination', schema['leveling.destination'], 'everywhere', {}));
+});
+
+// ---- /levels give-xp: an admin-granted level-up must run the same path as natural XP ----
+// Level 1 starts at 100 XP (xpForNext(0)); level coins are level * 50.
+
+function giveXp(guild, member, channel, amount, user = member.user) {
+  const admin = M.makeMember(guild, M.makeUser('1', 'admin'));
+  const interaction = M.makeInteraction({
+    client: M.makeClient(new Map()), guild, member: admin, channel, commandName: 'levels',
+    options: M.makeOptions({ sub: 'give-xp', values: { user, amount } }),
+  });
+  return levelsCmd.execute(interaction).then(() => interaction);
+}
+
+test('give-xp crossing a level sends the card to the LEVEL UP channel and grants level coins', async () => {
+  const { guild, member, mk } = setup();
+  const main = mk('main-chat');
+  const lvl = mk('⭐・level-up');
+  members.update(guild.id, member.id, { xp: 90, level: 0, coins: 0 });
+  const orig = cards.levelUpCard;
+  let cardArgs = null;
+  cards.levelUpCard = async (o) => { cardArgs = o; return PNG; };
+  let interaction;
+  try {
+    interaction = await giveXp(guild, member, main, 20); // 90 + 20 = 110 XP → level 1
+  } finally { cards.levelUpCard = orig; }
+  assert.strictEqual(main.sent.length, 0);
+  assert.strictEqual(lvl.sent.length, 1);
+  assert.strictEqual(lvl.sent[0].files.length, 1);
+  assert.match(lvl.sent[0].content, /<@42>/);
+  assert.strictEqual(cardArgs.oldLevel, 0);
+  assert.strictEqual(cardArgs.newLevel, 1);
+  const row = members.get(guild.id, member.id);
+  assert.strictEqual(row.xp, 110);
+  assert.strictEqual(row.level, 1);
+  assert.strictEqual(row.coins, 50); // level 1 * 50, same as natural XP
+  assert.strictEqual(interaction.replies.length, 1);
+});
+
+test('give-xp not crossing a level sends nothing and grants no coins', async () => {
+  const { guild, member, mk, sent } = setup();
+  const main = mk('main-chat');
+  const lvl = mk('level-up');
+  members.update(guild.id, member.id, { xp: 10, level: 0, coins: 7 });
+  const interaction = await giveXp(guild, member, main, 20); // 30 XP, still level 0
+  assert.strictEqual(lvl.sent.length, 0);
+  assert.strictEqual(main.sent.length, 0);
+  assert.strictEqual(sent.length, 0);
+  const row = members.get(guild.id, member.id);
+  assert.strictEqual(row.xp, 30);
+  assert.strictEqual(row.level, 0);
+  assert.strictEqual(row.coins, 7);
+  assert.strictEqual(interaction.replies.length, 1);
+});
+
+test('give-xp with a negative amount (level drop) sends nothing', async () => {
+  const { guild, member, mk, sent } = setup();
+  const main = mk('main-chat');
+  const lvl = mk('level-up');
+  members.update(guild.id, member.id, { xp: 110, level: 1, coins: 50 });
+  const interaction = await giveXp(guild, member, main, -50); // 60 XP → back to level 0
+  assert.strictEqual(lvl.sent.length, 0);
+  assert.strictEqual(main.sent.length, 0);
+  assert.strictEqual(sent.length, 0);
+  const row = members.get(guild.id, member.id);
+  assert.strictEqual(row.xp, 60);
+  assert.strictEqual(row.level, 0);
+  assert.strictEqual(row.coins, 50);
+  assert.strictEqual(interaction.replies.length, 1);
+});
+
+test('give-xp still updates the DB when the member cannot be fetched', async () => {
+  const { guild, member, mk } = setup();
+  const main = mk('main-chat');
+  const lvl = mk('level-up');
+  const ghost = M.makeUser('43', 'ghost'); // no guild member → fetch returns null
+  members.update(guild.id, ghost.id, { xp: 90, level: 0, coins: 0 });
+  const interaction = await giveXp(guild, member, main, 20, ghost);
+  assert.strictEqual(lvl.sent.length, 0);
+  const row = members.get(guild.id, ghost.id);
+  assert.strictEqual(row.xp, 110);
+  assert.strictEqual(row.level, 1);
+  assert.strictEqual(interaction.replies.length, 1);
+});
+
+test('give-xp reply still succeeds when the level-up announcement path throws', async () => {
+  const { guild, member, mk } = setup();
+  const main = mk('main-chat');
+  mk('level-up');
+  members.update(guild.id, member.id, { xp: 90, level: 0, coins: 0 });
+  const orig = leveling.onLevelUp;
+  leveling.onLevelUp = async () => { throw new Error('boom'); };
+  let interaction;
+  try {
+    interaction = await giveXp(guild, member, main, 20);
+  } finally { leveling.onLevelUp = orig; }
+  assert.strictEqual(members.get(guild.id, member.id).level, 1);
+  assert.strictEqual(interaction.replies.length, 1);
 });
