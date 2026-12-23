@@ -16,7 +16,8 @@ module.exports = {
   automod: {
     enabled: true,
     antiSpam: true, spamMessages: 6, spamSeconds: 5,
-    antiLinks: true, allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'rockstargames.com', 'ff.garena.com', 'youtube.com', 'youtu.be'],
+    antiLinks: true, resolveLinks: true, // trace shortened/bare links to their final destination (SSRF-safe, headers only) and judge that
+    allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'rockstargames.com', 'ff.garena.com', 'youtube.com', 'youtu.be'],
     antiInvites: true,
     bannedWords: [],
     maxMentions: 6,
