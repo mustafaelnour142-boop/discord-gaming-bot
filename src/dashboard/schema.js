@@ -37,7 +37,7 @@ function buildSchema(commandNames = []) {
     theme: T.enum(['dark', 'light']),
     'welcome.dm': T.bool(), 'welcome.card': T.bool(), 'welcome.image': T.str(500, { url: true }),
     'automod.antiSpam': T.bool(), 'automod.spamMessages': T.int(2, 30), 'automod.spamSeconds': T.int(1, 60),
-    'automod.antiLinks': T.bool(), 'automod.allowedDomains': T.strs(100, 100, { domain: true }), 'automod.antiInvites': T.bool(),
+    'automod.antiLinks': T.bool(), 'automod.resolveLinks': T.bool(), 'automod.allowedDomains': T.strs(100, 100, { domain: true }), 'automod.antiInvites': T.bool(),
     'automod.bannedWords': T.strs(500, 50), 'automod.maxMentions': T.int(1, 50), 'automod.bypassRoles': T.roles(),
     'automod.timeoutAfterWarns': T.int(0, 20), 'automod.timeoutMinutes': T.int(1, 40320),
     'leveling.announce': T.bool(), 'leveling.card': T.bool(), 'leveling.destination': T.enum(['auto', 'same', 'dm']),
