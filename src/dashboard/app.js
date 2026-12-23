@@ -149,6 +149,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
       commands: commandList,
       defaults: { xp: config.xp, economy: config.economy, vipTiers: config.vipTiers, settings: defaults },
       shopTypes: SHOP_TYPES,
+      welcomeDesigns: require('../config/welcomeDesigns').publicList(),
       fortniteStats: Boolean(config.fortniteApiKey),
     });
   });

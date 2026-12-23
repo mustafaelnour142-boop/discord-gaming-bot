@@ -228,8 +228,54 @@ function isInviteUrl(url) {
   return false;
 }
 
+
+/**
+ * SSRF-safe image download for admin-supplied / preset background URLs:
+ * same public-IP pinning as resolveUrl, follows <=5 redirects, caps the
+ * body size, and only accepts image content types. Returns a Buffer or
+ * throws an Error with .kind set (callers fall back, never stay silent).
+ */
+async function fetchPublicImage(rawUrl, { maxBytes = 8 * 1024 * 1024, timeoutMs = 6000, lookupImpl, transportImpl } = {}) {
+  let url;
+  try { url = new URL(rawUrl); } catch { throw Object.assign(new Error('invalid url'), { kind: 'invalid' }); }
+  const deadline = Date.now() + timeoutMs;
+  for (let hop = 0; ; hop++) {
+    const blocked = urlBlockReason(url);
+    if (blocked) throw Object.assign(new Error(blocked), { kind: blocked });
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw Object.assign(new Error('timeout'), { kind: 'timeout' });
+    const addresses = await publicAddresses(url.hostname, lookupImpl);
+    const res = transportImpl
+      ? await transportImpl(url, { addresses, timeoutMs: remaining })
+      : await new Promise((resolve, reject) => {
+        const lib = url.protocol === 'https:' ? https : http;
+        const req = lib.request(url, {
+          method: 'GET', lookup: pinnedLookup(addresses), timeout: remaining,
+          headers: { 'user-agent': 'NEXORA-WelcomeCard/1.0', accept: 'image/*' },
+        }, (r) => {
+          const chunks = []; let size = 0;
+          r.on('data', (c) => { size += c.length; if (size > maxBytes) { req.destroy(); reject(Object.assign(new Error('too large'), { kind: 'too_large' })); } else chunks.push(c); });
+          r.on('end', () => resolve({ status: r.statusCode || 0, location: r.headers.location || null, contentType: r.headers['content-type'] || '', body: Buffer.concat(chunks) }));
+          r.on('error', reject);
+        });
+        req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { kind: 'timeout' })));
+        req.on('error', reject);
+        req.end();
+      });
+    if (REDIRECT_STATUS.has(res.status) && res.location) {
+      if (hop >= MAX_REDIRECTS) throw Object.assign(new Error('too many redirects'), { kind: 'too_many_redirects' });
+      url = new URL(res.location, url);
+      continue;
+    }
+    if (res.status < 200 || res.status >= 300) throw Object.assign(new Error(`http ${res.status}`), { kind: 'http' });
+    if (res.contentType && !/^image\//i.test(res.contentType)) throw Object.assign(new Error('not an image'), { kind: 'content_type' });
+    if (!res.body || !res.body.length || res.body.length > maxBytes) throw Object.assign(new Error('bad body'), { kind: 'too_large' });
+    return res.body;
+  }
+}
+
 module.exports = {
-  resolveUrl, resolveCached, isShortener, isPrivateIp, isBlockedHostname,
+  resolveUrl, resolveCached, fetchPublicImage, isShortener, isPrivateIp, isBlockedHostname,
   urlBlockReason, isScamHost, isInviteUrl, SHORTENERS, MAX_REDIRECTS, TIMEOUT_MS,
   _cache: cache,
 };

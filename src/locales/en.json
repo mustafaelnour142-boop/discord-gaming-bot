@@ -61,7 +61,15 @@
     "message": "Hey {user} 🎮 You are member **{count}**. Pick your game in the roles channel and have fun!",
     "footer": "Enjoy your stay • {username}",
     "cardTitle": "Welcome to {server}!",
-    "cardSubtitle": "You are member #{count}"
+    "cardSubtitle": "You are member #{count}",
+    "topText": "👋 Welcome {user}!",
+    "cardLine1": "Welcome to {server}!",
+    "cardLine2": "You're member #{count}",
+    "returningTop": "🎉 {user} is back!",
+    "returningLine1": "Welcome back to {server}!",
+    "returningLine2": "Great to see you again — you're member #{count}",
+    "btnRules": "📜 Read the rules",
+    "btnSayHi": "👋 Say hi"
   },
   "leave": {
     "message": "👋 **{username}** left the server. We are now **{count}** members."

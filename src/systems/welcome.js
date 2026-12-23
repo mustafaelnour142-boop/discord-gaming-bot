@@ -1,38 +1,126 @@
 'use strict';
-const { AttachmentBuilder } = require('discord.js');
+/**
+ * Welcome system (Ori-style picture card + many design options):
+ * layout template + real-photo background preset/custom/gradient, editable
+ * top text and two card lines ({user}/{server}/{count}/{username}/{id}),
+ * optional rules / say-hi link buttons, 👋 reaction on the welcome message,
+ * 🎉 on the member's first message, returning-member wording, optional
+ * auto-delete, optional welcome DM. Every option is dashboard-controlled.
+ */
+const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const settings = require('../db/repositories/settings');
 const { t, format } = require('../utils/i18n');
 const embeds = require('../utils/embeds');
 const logger = require('../utils/logger');
+const designs = require('../config/welcomeDesigns');
 
 function vars(member) {
   return { user: `<@${member.id}>`, username: member.user.username, server: member.guild.name, count: member.guild.memberCount, id: member.id };
 }
+/** Card lines cannot render mentions: {user} becomes the plain display name. */
+function cardVars(member) {
+  return { ...vars(member), user: member.displayName || member.user.globalName || member.user.username };
+}
+
+function backgroundUrl(s) {
+  const w = s.welcome || {};
+  if (w.background === 'none') return null;
+  if (w.background === 'custom') return w.image || null;
+  const preset = designs.backgroundById(w.background);
+  if (preset && preset.url) {
+    // Legacy custom image (set before presets existed) still wins over the default preset.
+    if (w.image && w.background === 'starry-mountains') return w.image;
+    return preset.url;
+  }
+  return w.image || null;
+}
+
+/** Fetch the background photo SSRF-safely; on failure log and fall back to gradient. */
+async function fetchBackground(s, fetchImpl) {
+  const url = backgroundUrl(s);
+  if (!url) return null;
+  try {
+    return await (fetchImpl || require('./linkResolve').fetchPublicImage)(url);
+  } catch (err) {
+    logger.warn(`[welcome] background fetch failed (${err.kind || err.message}), using gradient fallback`);
+    return null;
+  }
+}
 
 /** Render the designed welcome card PNG for a member (throws on failure). */
-async function renderCard(member) {
+async function renderCard(member, { returning = false, fetchImpl } = {}) {
   const g = member.guild.id;
+  const s = settings.get(g);
+  const w = s.welcome || {};
+  const cv = cardVars(member);
+  const backgroundBuffer = await fetchBackground(s, fetchImpl);
   return require('./cards').welcomeCard({
-    avatarURL: member.user.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true }),
+    template: designs.templateById(w.template).id,
+    accent: w.color || '#8b5cf6',
+    backgroundBuffer,
+    avatarURL: member.user.displayAvatarURL({ extension: 'png', size: 512, forceStatic: true }),
     displayName: member.displayName || member.user.globalName || member.user.username,
     username: member.user.username,
     memberCount: member.guild.memberCount,
     serverName: member.guild.name,
-    title: t(g, 'welcome.cardTitle', vars(member)),
-    subtitle: t(g, 'welcome.cardSubtitle', vars(member)),
+    title: t(g, 'welcome.cardTitle', cv),
+    subtitle: t(g, 'welcome.cardSubtitle', cv),
+    line1: t(g, returning ? 'welcome.returningLine1' : 'welcome.cardLine1', cv),
+    line2: t(g, returning ? 'welcome.returningLine2' : 'welcome.cardLine2', cv),
   });
 }
 
-/** Welcome message (feature 2). Text, title and image are customizable via /config and /messages. */
+/** Record the join; returns true when this member has joined before. */
+function noteJoin(guildId, userId, pendingFirstMsg) {
+  try {
+    const { one, run, now } = require('../db/repositories/_base');
+    const prev = one('SELECT joins FROM welcome_state WHERE guild_id = ? AND user_id = ?', guildId, userId);
+    run(`INSERT INTO welcome_state (guild_id, user_id, joins, pending_first_msg, first_join_at, last_join_at)
+         VALUES (?, ?, 1, ?, ?, ?)
+         ON CONFLICT(guild_id, user_id) DO UPDATE SET joins = joins + 1, pending_first_msg = excluded.pending_first_msg, last_join_at = excluded.last_join_at`,
+    guildId, userId, pendingFirstMsg ? 1 : 0, now(), now());
+    return Boolean(prev && prev.joins >= 1);
+  } catch (err) { logger.warn('[welcome] join state failed:', err.message); return false; }
+}
+
+/** 🎉 on the member's first message after joining (dashboard switch). */
+async function onFirstMessage(message) {
+  try {
+    if (!message.guild || message.author.bot) return false;
+    const s = settings.get(message.guild.id);
+    if (!s.welcome?.enabled || s.welcome.firstMessageReact === false) return false;
+    const { one, run } = require('../db/repositories/_base');
+    const row = one('SELECT pending_first_msg FROM welcome_state WHERE guild_id = ? AND user_id = ?', message.guild.id, message.author.id);
+    if (!row || !row.pending_first_msg) return false;
+    run('UPDATE welcome_state SET pending_first_msg = 0 WHERE guild_id = ? AND user_id = ?', message.guild.id, message.author.id);
+    await message.react('🎉').catch((e) => logger.debug('[welcome] first-message react failed:', e.message));
+    return true;
+  } catch (err) { logger.debug('[welcome] first-message check failed:', err.message); return false; }
+}
+
+function buttonsRow(member, s) {
+  const w = s.welcome || {};
+  const g = member.guild.id;
+  const btns = [];
+  const link = (channelId, label) => {
+    const ch = channelId && member.guild.channels.cache.get(channelId);
+    if (ch) btns.push(new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link)
+      .setURL(`https://discord.com/channels/${g}/${ch.id}`));
+  };
+  if (w.buttonsRules) link(w.rulesChannelId, t(g, 'welcome.btnRules'));
+  if (w.buttonsSayHi) link(w.sayHiChannelId, t(g, 'welcome.btnSayHi'));
+  return btns.length ? [new ActionRowBuilder().addComponents(btns)] : [];
+}
+
+/** Welcome message. Text, template, background and options via dashboard /config /messages. */
 async function onJoin(member) {
   const s = settings.get(member.guild.id);
   const g = member.guild.id;
-  // auto roles on join
+  const w = s.welcome || {};
   for (const roleId of s.roles.autoJoin || []) await member.roles.add(roleId).catch(() => {});
-  if (!s.welcome.enabled) return;
-  // Smart welcome: if we already know the member's game (linked account or a
-  // game role from a previous stay), point them at that game's channel/roles.
-  // Dashboard switch: aiAdmin.smartWelcome (off = plain welcome message).
+  const returning = noteJoin(g, member.id, w.firstMessageReact !== false) && w.returning !== false;
+  if (!w.enabled) return;
+  // Smart welcome: point known-game members at their game channel (aiAdmin.smartWelcome).
   let gameLine = '';
   try {
     if (s.aiAdmin?.smartWelcome === false) throw new Error('smart welcome off');
@@ -55,17 +143,27 @@ async function onJoin(member) {
     .setDescription(t(g, 'welcome.message', vars(member)) + gameLine)
     .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
     .setFooter({ text: t(g, 'welcome.footer', vars(member)) });
-  if (s.welcome.image) e.setImage(s.welcome.image);
+  if (/^#[0-9a-f]{6}$/i.test(w.color || '')) e.setColor(w.color);
   const channel = s.channels.welcome && member.guild.channels.cache.get(s.channels.welcome);
   if (channel?.isTextBased()) {
     const files = [];
-    if (s.welcome.card !== false) {
-      const png = await renderCard(member).catch((err) => { logger.warn('[welcome] card render failed, falling back to embed:', err.message); return null; });
+    if (w.card !== false) {
+      const png = await renderCard(member, { returning })
+        .catch((err) => { logger.warn('[welcome] card render failed, falling back to embed:', err.message); return null; });
       if (png) { files.push(new AttachmentBuilder(png, { name: 'welcome.png' })); e.setImage('attachment://welcome.png'); }
     }
-    await channel.send({ content: `<@${member.id}>`, embeds: [e], files }).catch((x) => logger.debug(x.message));
+    if (!files.length) { const url = backgroundUrl(s); if (url) e.setImage(url); }
+    const topText = t(g, returning ? 'welcome.returningTop' : 'welcome.topText', vars(member));
+    const sent = await channel.send({
+      content: topText || `<@${member.id}>`, embeds: [e], files, components: buttonsRow(member, s),
+    }).catch((x) => { logger.warn('[welcome] send failed:', x.message); return null; });
+    if (sent) {
+      if (w.reactWave !== false && typeof sent.react === 'function') await sent.react('👋').catch((x) => logger.debug('[welcome] wave react failed:', x.message));
+      const mins = Number(w.autoDeleteMinutes) || 0;
+      if (mins > 0 && typeof sent.delete === 'function') setTimeout(() => sent.delete().catch(() => {}), mins * 60_000).unref?.();
+    }
   }
-  if (s.welcome.dm) await member.send(require('./socials').welcomeDmPayload(g, t(g, 'welcome.dm', vars(member)))).catch(() => {});
+  if (w.dm) await member.send(require('./socials').welcomeDmPayload(g, t(g, 'welcome.dm', vars(member)))).catch(() => {});
 }
 
 async function onLeave(member) {
@@ -81,4 +179,4 @@ async function onLeave(member) {
 /** Preview used by /config welcome-test */
 function preview(member) { return { title: t(member.guild.id, 'welcome.title', vars(member)), message: t(member.guild.id, 'welcome.message', vars(member)) }; }
 
-module.exports = { onJoin, onLeave, preview, vars, format, renderCard, AttachmentBuilder };
+module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder };

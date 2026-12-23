@@ -430,20 +430,33 @@
     const editor = (k, label, rows = 3) => { const m = get(k); return `<div class="field stack"><div><div class="lbl">${label} ${m.custom != null ? '<span class="badge ok">مخصص</span>' : ''}</div><div class="help">المتغيرات: {user} {username} {server} {count} {id}</div></div><div class="ctl"><textarea rows="${rows}" data-msg="${esc(k)}">${esc(msgVal(m))}</textarea><div class="row" style="margin-top:8px"><button class="btn btn-sm btn-primary" data-msg-save="${esc(k)}">💾 حفظ النص</button><button class="btn btn-sm btn-ghost" data-msg-reset="${esc(k)}">↩️ الافتراضي</button></div></div></div>`; };
     S.onDraft = () => updateWelcomePreview();
     setTimeout(updateWelcomePreview, 0);
-    return `<div class="grid g2"><div>${card('⚙️ الإعدادات', F('toggle', 'welcome.enabled', 'تفعيل رسالة الترحيب') + F('channel', 'channels.welcome', 'قناة الترحيب') + F('toggle', 'welcome.dm', 'إرسال رسالة خاصة للعضو') + F('toggle', 'welcome.card', '🖼️ بطاقة ترحيب مصممة (صورة العضو، اسمه، رقمه واسم السيرفر)') + F('text', 'welcome.image', 'صورة الترحيب (رابط https)', { url: true, max: 500, placeholder: 'https://…/banner.png' }) + F('roles', 'roles.autoJoin', 'رتب تلقائية عند الدخول') + F('toggle', 'leave.enabled', 'تفعيل رسالة المغادرة') + F('channel', 'channels.leave', 'قناة المغادرة'))}</div>
+    const designs = S.meta.welcomeDesigns || { templates: [], backgrounds: [] };
+    const curTpl = val('welcome.template') || 'classic';
+    const curBg = val('welcome.background') || 'starry-mountains';
+    const bgThumb = (designs.backgrounds.find((b) => b.id === curBg) || {}).thumb;
+    const tplGrid = `<div class="wdesign" id="wTplGrid">${designs.templates.map((tp) => `<button type="button" data-welcome-template="${esc(tp.id)}" class="${tp.id === curTpl ? 'sel' : ''}"><span class="tpl-mock" ${bgThumb ? `style="background-image:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),url('${esc(bgThumb)}')"` : ''}><i></i><b>أهلاً وسهلاً!</b><small>العضو رقم 14</small></span><span>${esc(tp.ar)}</span></button>`).join('')}</div>`;
+    const bgGrid = `<div class="wdesign" id="wBgGrid">${designs.backgrounds.map((b) => `<button type="button" data-welcome-bg="${esc(b.id)}" class="${b.id === curBg ? 'sel' : ''}">${b.thumb ? `<img src="${esc(b.thumb)}" alt="" loading="lazy">` : `<span class="noimg">${b.id === 'custom' ? '🔗' : '🎨'}</span>`}<span>${esc(b.ar)}</span></button>`).join('')}</div>`;
+    return `<div class="grid g2"><div>${card('⚙️ الإعدادات', F('toggle', 'welcome.enabled', 'تفعيل رسالة الترحيب') + F('channel', 'channels.welcome', 'قناة الترحيب') + F('toggle', 'welcome.dm', 'إرسال رسالة خاصة للعضو') + F('toggle', 'welcome.card', '🖼️ بطاقة ترحيب مصممة (صورة العضو، اسمه، رقمه واسم السيرفر)') + F('text', 'welcome.color', 'لون شريط البطاقة (HEX)', { max: 7, placeholder: '#8b5cf6', help: 'مثال: #8b5cf6 بنفسجي، #00e5ff سماوي، #ffd166 ذهبي' }) + F('text', 'welcome.image', 'صورة مخصصة (رابط https) — عند اختيار «صورة مخصصة»', { url: true, max: 500, placeholder: 'https://…/banner.png' }) + F('roles', 'roles.autoJoin', 'رتب تلقائية عند الدخول') + F('toggle', 'leave.enabled', 'تفعيل رسالة المغادرة') + F('channel', 'channels.leave', 'قناة المغادرة'))}
+      ${card('🎛️ خيارات الترحيب', F('toggle', 'welcome.buttonsRules', 'زر «اقرأ القوانين»') + F('channel', 'welcome.rulesChannelId', 'قناة القوانين') + F('toggle', 'welcome.buttonsSayHi', 'زر «قل مرحبًا»') + F('channel', 'welcome.sayHiChannelId', 'قناة قول مرحبًا') + F('toggle', 'welcome.reactWave', 'تفاعل 👋 على رسالة الترحيب') + F('toggle', 'welcome.firstMessageReact', 'تفاعل 🎉 على أول رسالة للعضو') + F('toggle', 'welcome.returning', 'ترحيب خاص بالعائدين') + F('num', 'welcome.autoDeleteMinutes', 'حذف رسالة الترحيب تلقائيًا بعد (دقائق، 0 = أبدًا)', { min: 0, max: 10080 }))}</div>
       <div>${card('👁️ معاينة مباشرة', '<div id="wPreview"></div>')}</div></div>
-      ${card('✍️ نصوص الرسائل', editor('welcome.title', 'عنوان الترحيب', 2) + editor('welcome.message', 'نص الترحيب', 5) + editor('welcome.footer', 'التذييل', 2) + editor('welcome.dm', 'الرسالة الخاصة', 3) + editor('leave.message', 'رسالة المغادرة', 3))}`;
+      ${card('🖼️ قالب بطاقة الترحيب — اختر التصميم', tplGrid)}
+      ${card('🌄 خلفية البطاقة — صور حقيقية', bgGrid)}
+      ${card('✍️ نصوص الرسائل', editor('welcome.topText', 'النص فوق البطاقة', 2) + editor('welcome.cardLine1', 'سطر البطاقة الأول', 2) + editor('welcome.cardLine2', 'سطر البطاقة الثاني', 2) + editor('welcome.returningTop', 'نص العائدين فوق البطاقة', 2) + editor('welcome.returningLine1', 'سطر العائدين الأول', 2) + editor('welcome.returningLine2', 'سطر العائدين الثاني', 2) + editor('welcome.title', 'عنوان الترحيب', 2) + editor('welcome.message', 'نص الترحيب', 5) + editor('welcome.footer', 'التذييل', 2) + editor('welcome.dm', 'الرسالة الخاصة', 3) + editor('leave.message', 'رسالة المغادرة', 3))}`;
   };
   function updateWelcomePreview() {
     const el = $('#wPreview'); if (!el) return;
     const v = previewVars(); const txt = (k) => { const t = $(`[data-msg="${k}"]`); return t ? t.value : ''; };
-    const img = val('welcome.image');
+    const bgSel = (S.meta.welcomeDesigns?.backgrounds || []).find((b) => b.id === (val('welcome.background') || 'starry-mountains'));
+    const img = (val('welcome.background') === 'custom' ? val('welcome.image') : bgSel?.thumb) || val('welcome.image');
     el.innerHTML = `<div class="dc-preview"><div class="dc-msg"><span class="avatar">🤖</span><div style="flex:1;min-width:0"><span class="dc-name">البوت</span><span class="dc-bot">BOT</span>
-      <div>${md('{user}', v)}</div><div class="dc-embed"><div class="thumb"></div><div class="t">${md(txt('welcome.title'), v)}</div><div class="d">${md(txt('welcome.message'), v)}</div>${img && /^https:\/\//.test(img) ? `<img class="big" src="${esc(img)}" alt="">` : ''}<div class="f">${md(txt('welcome.footer'), v)}</div></div></div></div>
+      <div>${md(txt('welcome.topText') || '{user}', v)}</div><div class="dc-embed"><div class="thumb"></div><div class="t">${md(txt('welcome.title'), v)}</div><div class="d">${md(txt('welcome.message'), v)}</div>${img && /^https:\/\//.test(img) ? `<img class="big" src="${esc(img)}" alt="">` : ''}<div class="f">${md(txt('welcome.footer'), v)}</div></div></div></div>
       <div class="dim small" style="margin-top:12px">رسالة المغادرة:</div><div class="dc-embed" style="border-color:#f1c40f"><div class="d">${md(txt('leave.message'), v)}</div></div></div>`;
   }
   root.addEventListener('input', (e) => { if (e.target.dataset.msg) { updateWelcomePreview(); const p = e.target.closest('.msg-item')?.querySelector('.pv'); if (p) p.innerHTML = md(e.target.value, previewVars()); } });
   root.addEventListener('click', async (e) => {
+    const wt = e.target.closest('[data-welcome-template]'); const wb = e.target.closest('[data-welcome-bg]');
+    if (wt) { setDraft('welcome.template', wt.dataset.welcomeTemplate); document.querySelectorAll('[data-welcome-template]').forEach((b) => b.classList.toggle('sel', b === wt)); return; }
+    if (wb) { setDraft('welcome.background', wb.dataset.welcomeBg); document.querySelectorAll('[data-welcome-bg]').forEach((b) => b.classList.toggle('sel', b === wb)); return; }
     const s = e.target.closest('[data-msg-save]'); const r = e.target.closest('[data-msg-reset]');
     if (!s && !r) return;
     const key = (s || r).dataset.msgSave || (s || r).dataset.msgReset;

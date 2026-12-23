@@ -11,7 +11,10 @@ module.exports = {
   categories: { tickets: null, clans: null, tempVoice: null },
   roles: { admin: [], mod: [], muted: null, vip: null, potw: null, inactive: null, eventPing: null, autoJoin: [] },
   gameRoles: {}, // { fortnite: roleId, gta: roleId, freefire: roleId }
-  welcome: { enabled: true, dm: false, image: null, card: true },
+  welcome: { enabled: true, dm: false, image: null, card: true,
+    template: 'classic', background: 'starry-mountains', color: '#8b5cf6',
+    buttonsRules: false, buttonsSayHi: false, rulesChannelId: null, sayHiChannelId: null,
+    reactWave: true, firstMessageReact: true, returning: true, autoDeleteMinutes: 0 },
   leave: { enabled: true },
   automod: {
     enabled: true,

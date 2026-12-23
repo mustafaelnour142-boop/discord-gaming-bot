@@ -100,7 +100,15 @@
     "footer": "نتمنى لك وقتاً ممتعاً • {username}",
     "dm": "أهلاً بك في **{server}**! 🎉 لا تنسَ اختيار لعبتك من قناة الرتب.",
     "cardTitle": "أهلاً وسهلاً في {server}!",
-    "cardSubtitle": "أنت العضو رقم {count}"
+    "cardSubtitle": "أنت العضو رقم {count}",
+    "topText": "👋 أهلاً {user}!",
+    "cardLine1": "أهلاً وسهلاً في {server}!",
+    "cardLine2": "أنت العضو رقم {count}",
+    "returningTop": "🎉 {user} رجع لنا!",
+    "returningLine1": "أهلاً بعودتك إلى {server}!",
+    "returningLine2": "نورتنا من جديد — أنت العضو رقم {count}",
+    "btnRules": "📜 اقرأ القوانين",
+    "btnSayHi": "👋 قل مرحبًا"
   },
   "leave": {
     "message": "👋 **{username}** غادر السيرفر. أصبحنا **{count}** عضو."
