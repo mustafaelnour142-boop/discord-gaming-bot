@@ -28,6 +28,11 @@ module.exports = {
     const s = settings.get(g);
     if (modules.isEnabled(s, 'afk')) await afk.onMessage(message); // feature 29
     if (modules.isEnabled(s, 'autopin')) await autopin.onMessage(message); // feature 32
+    const ori = require('../systems/ori');
+    if (modules.isEnabled(s, 'autoresponders')) await ori.onAutorespond(message).catch(() => {});
+    if (modules.isEnabled(s, 'sticky')) ori.onSticky(message);
+    if (modules.isEnabled(s, 'autoReactions')) await ori.onAutoReact(message).catch(() => {});
+    if (modules.isEnabled(s, 'achievements')) ori.syncAchievements(message.guild, message.author.id).catch(() => {});
 
     // XP + coins (features 16, 19)
     const xpRates = rates.xp(g);

@@ -138,7 +138,8 @@
       "upload": "📹 **{name}** uploaded a new video!",
       "short": "📱 **{name}** posted a new Short!",
       "live": "🔴 **{name}** is LIVE now! Come watch 🎮",
-      "upcoming": "⏰ **{name}** scheduled a live stream!"
+      "upcoming": "⏰ **{name}** scheduled a live stream!",
+      "post": "🟠 **{name}** posted on Reddit!"
     },
     "playing": "🎮 Playing",
     "viewers": "👀 Viewers",
@@ -159,7 +160,12 @@
     "handleNotResolved": "Couldn't resolve that @handle. Send a youtube.com/channel/UC… link or the UC… ID.",
     "badTwitch": "No Twitch channel found with that name.",
     "added": "Now following **{name}** on {platform} ✅ I'll post on every new stream or video.",
-    "noChannelWarn": "⚠️ No alert channel yet: use `/streams setup`."
+    "noChannelWarn": "⚠️ No alert channel yet: use `/streams setup`.",
+    "kickOn": "🟢 Kick: enabled",
+    "kickOff": "🟢 Kick: off (needs KICK_CLIENT_ID and KICK_CLIENT_SECRET in hosting settings).",
+    "kickDisabled": "Kick is off: the owner must add KICK_CLIENT_ID and KICK_CLIENT_SECRET (free at kick.com/settings/developer).",
+    "badKick": "Kick channel not found.",
+    "badReddit": "Not found on Reddit. Send r/community or u/username."
   },
   "config": {
     "channelTypes": {
@@ -506,5 +512,49 @@
   "profile": {
     "fallback": "Level **{level}** • Rank **#{rank}**",
     "achievements": "🏅 Achievements"
+  },
+  "ori": {
+    "verifyTitle": "✅ Verification",
+    "verifyDesc": "Press the button below to verify and get your role.",
+    "verifyButton": "Verify",
+    "verifyOff": "Verification is currently off.",
+    "verifyNoRole": "Verification is not set up yet: staff must set a role with /verify setup.",
+    "verifyAlready": "You are already verified ✅",
+    "verifyDone": "Verified ✅ Welcome!",
+    "verifyFailed": "Verification failed, please contact staff.",
+    "verifyPending": "Your request was sent to staff, please wait ⏳",
+    "verifyNoStaff": "Approval verification is not set up: no staff channel. Contact staff.",
+    "verifyRequest": "New verification request",
+    "approve": "Approve",
+    "reject": "Reject",
+    "verifyHandled": "This request was already handled.",
+    "verifyLeft": "The member left the server.",
+    "verifyApproved": "Verification approved ✅",
+    "verifyRejected": "Verification rejected ❌",
+    "verifyBadRole": "That role cannot be used for verification.",
+    "verifySetup": "Verification set up ✅ Role: {role}. Post the panel with /verify panel",
+    "verifyPanelSent": "Verification panel posted ✅",
+    "autoLimit": "Limit of 50 rules reached.",
+    "autoAdded": "Rule #{n} added ✅",
+    "autoNotFound": "Rule not found.",
+    "autoRemoved": "Rule removed.",
+    "autoNone": "No rules. Add one with /autoresponder add",
+    "autoList": "💬 Autoresponders",
+    "countersOff": "Counter updates turned off.",
+    "countersSetup": "Counter channels created ✅ They update every 10 minutes.",
+    "stickyRemoved": "Sticky message removed.",
+    "stickySet": "Sticky message set in {channel} 📌",
+    "inviteJoin": "📨 {user} joined via {inviter} (invites: {n})",
+    "invitesTitle": "📨 Invites of {user}",
+    "invitesDesc": "Total invites: **{total}** • Still here: **{active}**\nInvited by: {inviter}",
+    "invitesTop": "🏆 Top inviters",
+    "achUnlocked": "🏅 {user} unlocked: {names}",
+    "achTitle": "🏅 Achievements of {user} ({n}/{total})",
+    "starAuthor": "Author",
+    "starJump": "Message",
+    "starSetup": "Starboard set in {channel} ⭐ at {n} stars.",
+    "reactAdded": "Reaction rule #{n} added ✅",
+    "reactNone": "No rules. Add one with /autoreact add",
+    "reactList": "😀 Auto reactions"
   }
 }

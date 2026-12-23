@@ -18,6 +18,7 @@ module.exports = {
           + '. تنبيه فقط — راجعوه بأنفسكم.', hit.kind + ':' + member.id);
       }
     } catch { /* alerting must never break joins */ }
+    await require('../systems/ori').onJoinInvite(member).catch(() => {});
     await welcome.onJoin(member);
     require('../systems/fnstats').onMemberChange(member.guild);
     const g = member.guild.id;

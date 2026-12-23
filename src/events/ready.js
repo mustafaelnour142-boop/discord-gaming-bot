@@ -18,6 +18,7 @@ module.exports = {
       await require('../systems/aiadmin').ensureChannel(guild, client.user.id)
         .catch((e) => logger.warn('[aiadmin] ensureChannel on startup failed for ' + guild.id + ': ' + e.message));
     }
+    for (const guild of client.guilds.cache.values()) await require('../systems/ori').snapshotInvites(guild).catch(() => {});
     require('../systems/scheduler').start(client);
   },
 };

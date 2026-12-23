@@ -7,6 +7,7 @@ module.exports = {
   name: Events.GuildMemberRemove,
   async execute(client, member) {
     require('../systems/fnstats').onMemberChange(member.guild);
+    try { require('../systems/ori').onLeaveInvite(member); } catch { /* ignore */ }
     if (member.partial) return;
     await welcome.onLeave(member);
     await require('../systems/fnvote').onMemberLeave(member).catch(() => {});

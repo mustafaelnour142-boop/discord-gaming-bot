@@ -145,6 +145,14 @@ module.exports = {
   lfg: { enabled: true }, clans: { enabled: true }, tournaments: { enabled: true }, matches: { enabled: true },
   challenges: { enabled: true }, potw: { enabled: true }, giveaways: { enabled: true }, polls: { enabled: true },
   events: { enabled: true }, quests: { enabled: true }, minigames: { enabled: true }, reports: { enabled: true }, afk: { enabled: true }, autopin: { enabled: true }, fun: { enabled: true },
+  verification: { enabled: true, channelId: null, roleId: null, approval: false, staffChannelId: null, message: null }, // new-member verification button (+ optional staff approval) → role
+  autoresponders: { enabled: true, rules: [] }, // [{keyword, response, exact}] keyword auto-replies (dashboard or /autoresponder)
+  inviteTracker: { enabled: true, announceChannelId: null }, // who invited whom (invite-use diff on join)
+  counters: { enabled: true, membersChannelId: null, botsChannelId: null, onlineChannelId: null }, // stat voice channels, renamed periodically
+  sticky: { enabled: true, channelId: null, text: null, messageId: null }, // sticky message reposted at channel bottom
+  achievements: { enabled: true, announceChannelId: null }, // persisted achievement unlocks (/achievements)
+  starboard: { enabled: true, channelId: null, threshold: 3, emoji: '⭐' }, // ⭐-threshold hall of fame (inert until channel set)
+  autoReactions: { enabled: true, rules: [] }, // [{keyword, emoji}] auto-react rules (/autoreact)
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }
