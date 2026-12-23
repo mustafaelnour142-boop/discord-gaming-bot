@@ -564,5 +564,18 @@
     "reactAdded": "Reaction rule #{n} added ✅",
     "reactNone": "No rules. Add one with /autoreact add",
     "reactList": "😀 Auto reactions"
+  },
+  "voiceai": {
+    "joined": "🎙️ Joined {channel} and listening! Just talk to me. Session up to {session} min; `/voice-ai leave` to stop.",
+    "left": "Left the voice channel. 👋",
+    "notRunning": "No voice session is running.",
+    "disabled": "Live voice is disabled in the dashboard.",
+    "noKey": "Gemini key missing on the host (GEMINI_API_KEY), live voice cannot start.",
+    "notInVoice": "Join a voice channel first.",
+    "noPerms": "I lack Connect/Speak permission in that channel.",
+    "already": "I'm already in a voice channel. Use `/voice-ai leave` first.",
+    "dailyLimit": "Daily live-voice limit reached ({limit} min). Try tomorrow or raise it in the dashboard.",
+    "joinFailed": "Could not join the voice channel. Check my permissions and retry.",
+    "status": "State: {state}\nUsed today: {used}/{limit} min\nSession limit: {session} min"
   }
 }

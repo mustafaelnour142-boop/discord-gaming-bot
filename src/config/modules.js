@@ -41,6 +41,7 @@ const modules = [
   { id: 'achievements', path: 'achievements.enabled', emoji: '🏅', name: 'الإنجازات', desc: 'إنجازات محفوظة للعضو مع إعلان عند الفتح', commands: ['achievements'] },
   { id: 'starboard', path: 'starboard.enabled', emoji: '⭐', name: 'Starboard', desc: 'أفضل الرسائل بنجوم الأعضاء في قناة خاصة', commands: ['starboard'] },
   { id: 'autoReactions', path: 'autoReactions.enabled', emoji: '😀', name: 'التفاعلات التلقائية', desc: 'تفاعل إيموجي تلقائي على كلمات مفتاحية', commands: ['autoreact'] },
+  { id: 'voiceAi', path: 'voiceAi.enabled', emoji: '🎙️', name: 'الصوت المباشر', desc: 'البوت يدخل الروم الصوتي ويتكلم مع الأعضاء بالعربي (Gemini Live)', commands: ['voice-ai'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
 ];
 
