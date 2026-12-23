@@ -7,6 +7,7 @@ const reply = require('../../utils/reply');
 const embeds = require('../../utils/embeds');
 const { t } = require('../../utils/i18n');
 const { UserError } = require('../../utils/errors');
+const logger = require('../../utils/logger');
 
 /** Level reward roles (add/remove/list/mode/sync) + XP admin (feature 16). */
 module.exports = {
@@ -56,7 +57,14 @@ module.exports = {
     const { level } = leveling.levelFromXp(xp);
     members.update(g, user.id, { xp, level });
     const member = await interaction.guild.members.fetch(user.id).catch(() => null);
-    if (member) await leveling.syncLevelRoles(member, level);
+    if (member && level > row.level) {
+      // Same path as natural XP: LEVEL UP card/announcement, level coins, reward
+      // roles and earned VIP. onLevelUp syncs roles itself, so don't sync twice.
+      // A failure there must not fail the command — the XP is already saved.
+      await leveling.onLevelUp(member, level, interaction.channel, row.level).catch((e) => logger.warn('[levelup]', e.message));
+    } else if (member) {
+      await leveling.syncLevelRoles(member, level);
+    }
     return reply.ok(interaction, 'levels.xpGiven', { user: `<@${user.id}>`, amount, level });
   },
 };
