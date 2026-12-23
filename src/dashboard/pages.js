@@ -2,7 +2,7 @@
 // Small standalone HTML pages (no app JS) — used when login isn't configured, on auth errors and for unknown URLs.
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const LOGO = '<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lgP" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><path d="M32 3 57 17.5v29L32 61 7 46.5v-29z" fill="url(#lgP)"/><path d="M32 9.5 51.5 20.8v22.4L32 54.5 12.5 43.2V20.8z" fill="#0b0d1c"/><path d="M23.5 42V22l17 20V22" fill="none" stroke="url(#lgP)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const LOGO = '<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#05000d" stroke="#a800ff" stroke-width="3"/><path d="M17 20 40 44h-6L25 33l3 13-8-7zM40 18l8 26h-7l-7-17z" fill="#fff"/></svg>';
 
 function layout(title, body) {
   return `<!doctype html><html lang="ar" dir="rtl" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
