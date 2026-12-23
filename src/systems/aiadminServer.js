@@ -1325,4 +1325,6 @@ module.exports = {
   parseExtraInfo, buildDailyReport, infoInactive, searchMessages, fetchForSummary,
   alertStaff, tick, healthReport, goalsText, goalsOf, altSignals, suspicionAlert, parseWhen,
   toolGate, aiCfg, clampLimit,
+  ensureMembers, infoServer, infoRoles, infoRoleMembers, infoChannels,
+  infoMember, infoTop, infoWarns, infoTickets, infoTournaments, infoSettings,
 };
