@@ -4,6 +4,7 @@
  *  - YouTube: free public channel RSS feed (youtube.com/feeds/videos.xml?channel_id=UC…). New entries are
  *    uploads, Shorts or live streams; a best-effort check of the watch page labels live streams.
  *  - Twitch: official Helix API, only when TWITCH_CLIENT_ID + TWITCH_CLIENT_SECRET are set (app access token).
+ *  - Kick: official public API (api.kick.com), only when KICK_CLIENT_ID + KICK_CLIENT_SECRET are set (app token).
  *  - TikTok: intentionally unsupported — no official public API for live/upload status; scraping is fragile and
  *    against its terms.
  * Duplicates: every item id is stored in news_seen under 'stream:<platform>:<channel>'. A source seen for the
@@ -24,9 +25,11 @@ const YT_ID_RE = /^UC[A-Za-z0-9_-]{22}$/;
 const PLATFORM = {
   youtube: { emoji: '▶️', color: 0xff0000, label: 'YouTube' },
   twitch: { emoji: '🟣', color: 0x9146ff, label: 'Twitch' },
+  kick: { emoji: '🟢', color: 0x53fc18, label: 'Kick' },
 };
 
 const twitchEnabled = () => Boolean(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET);
+const kickEnabled = () => Boolean(process.env.KICK_CLIENT_ID && process.env.KICK_CLIENT_SECRET);
 const sourceKey = (platform, channelId) => `stream:${platform}:${String(channelId).toLowerCase()}`;
 const feedUrl = (channelId) => `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
 
@@ -117,6 +120,65 @@ async function twitchLive(logins) {
   return out;
 }
 
+
+// ---- Kick (official public API, app token via client credentials) ----
+let kickToken = null; let kickTokenExp = 0;
+function parseKickInput(input) {
+  const s = String(input || '').trim().replace(/^@/, '');
+  const m = s.match(/kick\.com\/([A-Za-z0-9_-]{2,30})/i);
+  const slug = (m ? m[1] : s).toLowerCase();
+  return /^[a-z0-9_-]{2,30}$/.test(slug) ? slug : null;
+}
+async function kickAuth() {
+  if (kickToken && Date.now() < kickTokenExp - 60_000) return kickToken;
+  const body = new URLSearchParams({ client_id: process.env.KICK_CLIENT_ID, client_secret: process.env.KICK_CLIENT_SECRET, grant_type: 'client_credentials' });
+  const res = await fetch('https://id.kick.com/oauth/token', { method: 'POST', body, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`kick auth ${res.status}`);
+  const j = await res.json();
+  kickToken = j.access_token; kickTokenExp = Date.now() + (j.expires_in || 3600) * 1000;
+  return kickToken;
+}
+async function kickApi(path) {
+  const token = await kickAuth();
+  const res = await fetch(`https://api.kick.com/public/v1/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+  if (res.status === 401) { kickToken = null; throw new Error('kick 401'); }
+  if (!res.ok) throw new Error(`kick ${res.status}`);
+  return res.json();
+}
+/** Normalize a Kick channel payload; live item or null. Pure. */
+function normalizeKickChannel(ch) {
+  if (!ch) return null;
+  const slug = ch.slug || ch.username || '';
+  const stream = ch.stream || ch.livestream || null;
+  const live = Boolean(ch.is_live ?? stream?.is_live ?? stream);
+  return {
+    slug, name: ch.username || slug, live,
+    item: live && stream ? {
+      id: String(stream.id || stream.start_time || slug), title: stream.session_title || stream.title || ch.stream_title || slug,
+      url: `https://kick.com/${slug}`, author: ch.username || slug,
+      game: stream.category?.name || ch.category?.name, viewers: stream.viewer_count,
+      image: stream.thumbnail || ch.banner_picture || null,
+    } : null,
+  };
+}
+async function kickChannel(slug) {
+  const j = await kickApi(`channels?slug=${encodeURIComponent(slug)}`);
+  const ch = (j.data || j.channels || [])[0] || null;
+  return normalizeKickChannel(ch);
+}
+async function pollKick(client) {
+  if (!kickEnabled()) return;
+  for (const [slug, rows] of group(streams.byPlatform('kick'))) {
+    let ch;
+    try { ch = await kickChannel(rows[0].channel_id); } catch (e) { logger.warn('[streams] kick', slug, e.message); continue; }
+    if (!ch?.item) continue;
+    const src = sourceKey('kick', slug);
+    if (stats.newsSeen(src, ch.item.id)) continue;
+    stats.markNews(src, ch.item.id);
+    await announce(client, rows, ch.item, 'live');
+  }
+}
+
 function alertEmbed(guildId, creator, item, kind) {
   const p = PLATFORM[creator.platform];
   const name = item.author || creator.name || creator.channel_id;
@@ -201,6 +263,7 @@ async function pollTwitch(client) {
 async function poll(client) {
   await pollYouTube(client);
   await pollTwitch(client);
+  await pollKick(client);
 }
 
-module.exports = { __announceForTests: announce, poll, pollYouTube, pollTwitch, fetchYouTube, resolveHandle, parseYouTubeInput, parseTwitchInput, normalizeYouTube, freshItems, twitchEnabled, twitchUser, alertEmbed, sourceKey, PLATFORM };
+module.exports = { __announceForTests: announce, poll, pollYouTube, pollTwitch, fetchYouTube, resolveHandle, parseYouTubeInput, parseTwitchInput, normalizeYouTube, freshItems, twitchEnabled, twitchUser, kickEnabled, kickChannel, parseKickInput, normalizeKickChannel, pollKick, alertEmbed, sourceKey, PLATFORM };

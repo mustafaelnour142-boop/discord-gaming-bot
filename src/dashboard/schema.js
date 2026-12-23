@@ -29,6 +29,7 @@ const T = {
   commands: () => ({ type: 'commands' }),
   days: () => ({ type: 'days' }), // weekday list 0=Sunday..6=Saturday (unique, sorted)
   goals: () => ({ type: 'goals' }), // aiAdmin goals board [{ text, target, current }], sanitized
+  rules: () => ({ type: 'rules' }), // autoresponder rules [{ keyword, response, exact }], sanitized
 };
 
 function buildSchema(commandNames = []) {
@@ -43,6 +44,11 @@ function buildSchema(commandNames = []) {
     'leveling.announce': T.bool(), 'leveling.card': T.bool(), 'leveling.destination': T.enum(['auto', 'same', 'dm']),
     'leveling.stackRoles': T.bool(), 'leveling.noXpChannels': T.channels('text'),
     'news.pingRole': T.role(), 'streams.pingRole': T.role(),
+    'verification.channelId': T.channel('text'), 'verification.roleId': T.role(), 'verification.approval': T.bool(),
+    'verification.staffChannelId': T.channel('text'), 'verification.message': T.str(1000),
+    'autoresponders.rules': T.rules(), 'inviteTracker.announceChannelId': T.channel('text'),
+    'counters.membersChannelId': T.channel('voice'), 'counters.botsChannelId': T.channel('voice'), 'counters.onlineChannelId': T.channel('voice'),
+    'sticky.channelId': T.channel('text'), 'sticky.text': T.str(1900), 'achievements.announceChannelId': T.channel('text'),
     'tickets.categories': T.strs(10, 32), 'tickets.maxOpen': T.int(1, 10), 'tickets.supportRoles': T.roles(),
     'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
     'inactive.days': T.int(1, 365),
@@ -167,6 +173,18 @@ function validateValue(path, rule, value, ctx) {
         if (!Number.isInteger(target) || target < 1 || target > 10_000_000) fail('قيمة الهدف يجب أن تكون رقمًا صحيحًا بين 1 و 10000000');
         if (!Number.isInteger(current) || current < 0 || current > 10_000_000) fail('التقدم الحالي يجب أن يكون رقمًا صحيحًا بين 0 و 10000000');
         return { text, target, current }; // extra keys are dropped, never stored
+      });
+    }
+    case 'rules': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة قواعد');
+      if (value.length > 50) fail('الحد الأقصى 50 قاعدة');
+      return value.map((r) => {
+        if (!r || typeof r !== 'object' || Array.isArray(r)) fail('قاعدة غير صالحة');
+        const keyword = typeof r.keyword === 'string' ? r.keyword.trim() : '';
+        const response = typeof r.response === 'string' ? r.response.trim() : '';
+        if (!keyword || keyword.length > 100) fail('الكلمة المفتاحية يجب أن تكون بين 1 و 100 حرف');
+        if (!response || response.length > 1000) fail('الرد يجب أن يكون بين 1 و 1000 حرف');
+        return { keyword, response, exact: Boolean(r.exact) };
       });
     }
     default: fail('نوع غير معروف');

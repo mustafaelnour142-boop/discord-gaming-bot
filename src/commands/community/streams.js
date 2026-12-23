@@ -13,14 +13,14 @@ const creatorOpt = (o) => o.setName('creator').setDescription('صانع المح
 
 /** Live-stream & upload alerts for YouTube (RSS) and Twitch (Helix, optional). TikTok: no official API. */
 module.exports = {
-  data: new SlashCommandBuilder().setName('streams').setDescription('تنبيهات البث المباشر والفيديوهات الجديدة (YouTube / Twitch)')
+  data: new SlashCommandBuilder().setName('streams').setDescription('تنبيهات البث المباشر والفيديوهات الجديدة (YouTube / Twitch / Kick)')
     .addSubcommand((s) => s.setName('setup').setDescription('قناة الإعلانات ورتبة المنشن الافتراضية')
       .addChannelOption((o) => o.setName('channel').setDescription('قناة الإعلانات').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addRoleOption((o) => o.setName('ping_role').setDescription('رتبة تُمنشن مع كل تنبيه (اختياري)'))
       .addBooleanOption((o) => o.setName('enabled').setDescription('تفعيل التنبيهات')))
     .addSubcommand((s) => s.setName('add').setDescription('متابعة صانع محتوى')
-      .addStringOption((o) => o.setName('platform').setDescription('المنصة').setRequired(true).addChoices({ name: '▶️ YouTube', value: 'youtube' }, { name: '🟣 Twitch', value: 'twitch' }))
-      .addStringOption((o) => o.setName('channel').setDescription('YouTube: رابط القناة أو @handle أو UC… • Twitch: اسم القناة').setRequired(true).setMaxLength(200))
+      .addStringOption((o) => o.setName('platform').setDescription('المنصة').setRequired(true).addChoices({ name: '▶️ YouTube', value: 'youtube' }, { name: '🟣 Twitch', value: 'twitch' }, { name: '🟢 Kick', value: 'kick' }))
+      .addStringOption((o) => o.setName('channel').setDescription('YouTube: رابط القناة أو @handle أو UC… • Twitch/Kick: اسم القناة').setRequired(true).setMaxLength(200))
       .addRoleOption((o) => o.setName('ping_role').setDescription('رتبة منشن خاصة بهذا الصانع (اختياري)'))
       .addChannelOption((o) => o.setName('announce_channel').setDescription('قناة خاصة بهذا الصانع (اختياري)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
     .addSubcommand((s) => s.setName('remove').setDescription('إلغاء متابعة صانع محتوى').addStringOption(creatorOpt))
@@ -40,14 +40,15 @@ module.exports = {
       if (role) settings.set(g, 'streams.pingRole', role.id);
       const en = interaction.options.getBoolean('enabled');
       if (en !== null) settings.set(g, 'streams.enabled', en);
-      return reply.ok(interaction, 'streams.setupDone', { channel: `<#${ch.id}>`, role: role ? `<@&${role.id}>` : '—', twitch: t(g, streams.twitchEnabled() ? 'streams.twitchOn' : 'streams.twitchOff') }, true);
+      return reply.ok(interaction, 'streams.setupDone', { channel: `<#${ch.id}>`, role: role ? `<@&${role.id}>` : '—', twitch: `${t(g, streams.twitchEnabled() ? 'streams.twitchOn' : 'streams.twitchOff')}\n${t(g, streams.kickEnabled() ? 'streams.kickOn' : 'streams.kickOff')}` }, true);
     }
     if (sub === 'list') {
       const rows = repo.list(g);
-      const lines = rows.map((r) => `\`#${r.id}\` ${streams.PLATFORM[r.platform]?.emoji || ''} **${r.name || r.channel_id}**${r.announce_channel ? ` → <#${r.announce_channel}>` : ''}${r.ping_role ? ` • <@&${r.ping_role}>` : ''}${r.platform === 'twitch' && !streams.twitchEnabled() ? ' ⚠️' : ''}`);
+      const lines = rows.map((r) => `\`#${r.id}\` ${streams.PLATFORM[r.platform]?.emoji || ''} **${r.name || r.channel_id}**${r.announce_channel ? ` → <#${r.announce_channel}>` : ''}${r.ping_role ? ` • <@&${r.ping_role}>` : ''}${(r.platform === 'twitch' && !streams.twitchEnabled()) || (r.platform === 'kick' && !streams.kickEnabled()) ? ' ⚠️' : ''}`);
       const e = embeds.info(g, lines.join('\n') || t(g, 'streams.none')).setTitle(t(g, 'streams.listTitle', { n: rows.length, max: MAX_CREATORS }))
         .addFields({ name: t(g, 'streams.channelLabel'), value: s.channels.streams ? `<#${s.channels.streams}>` : t(g, 'streams.noChannel'), inline: true },
-          { name: 'Twitch', value: t(g, streams.twitchEnabled() ? 'streams.twitchOn' : 'streams.twitchOff'), inline: true });
+          { name: 'Twitch', value: t(g, streams.twitchEnabled() ? 'streams.twitchOn' : 'streams.twitchOff'), inline: true },
+          { name: 'Kick', value: t(g, streams.kickEnabled() ? 'streams.kickOn' : 'streams.kickOff'), inline: true });
       return reply.embed(interaction, e, true);
     }
     if (sub === 'remove') {
@@ -60,10 +61,11 @@ module.exports = {
       await interaction.deferReply({ flags: reply.Ephemeral });
       let item = null;
       if (row.platform === 'youtube') item = (await streams.fetchYouTube(row.channel_id).catch(() => null))?.items?.[0] || null;
+      else if (row.platform === 'kick') { if (!streams.kickEnabled()) throw new UserError('streams.kickDisabled'); const ch = await streams.kickChannel(row.channel_id).catch(() => null); if (ch) item = ch.item || { id: 'test', title: ch.name, url: `https://kick.com/${ch.slug}`, author: ch.name }; }
       else if (streams.twitchEnabled()) { const u = await streams.twitchUser(row.channel_id).catch(() => null); if (u) item = { id: 'test', title: u.description || u.display_name, url: `https://www.twitch.tv/${u.login}`, author: u.display_name, image: u.offline_image_url || u.profile_image_url }; }
       else throw new UserError('streams.twitchDisabled');
       if (!item) throw new UserError('streams.fetchFailed');
-      return interaction.editReply({ content: t(g, 'streams.testNote'), embeds: [streams.alertEmbed(g, row, item, row.platform === 'twitch' ? 'live' : 'upload')] });
+      return interaction.editReply({ content: t(g, 'streams.testNote'), embeds: [streams.alertEmbed(g, row, item, row.platform === 'youtube' ? 'upload' : 'live')] });
     }
     // add
     const platform = interaction.options.getString('platform');
@@ -79,6 +81,13 @@ module.exports = {
       const feed = await streams.fetchYouTube(channelId).catch(() => null);
       if (!feed) throw new UserError('streams.badYouTube');
       name = feed.title;
+    } else if (platform === 'kick') {
+      if (!streams.kickEnabled()) throw new UserError('streams.kickDisabled');
+      const slug = streams.parseKickInput(input);
+      if (!slug) throw new UserError('streams.badKick');
+      const ch = await streams.kickChannel(slug).catch(() => null);
+      if (!ch) throw new UserError('streams.badKick');
+      channelId = ch.slug; name = ch.name;
     } else {
       if (!streams.twitchEnabled()) throw new UserError('streams.twitchDisabled');
       const login = streams.parseTwitchInput(input);

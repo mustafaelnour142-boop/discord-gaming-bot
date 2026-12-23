@@ -33,6 +33,12 @@ const modules = [
   { id: 'raidGuard', path: 'raidGuard.enabled', emoji: '🚨', name: 'حماية ضد الريد', desc: 'قفل تلقائي عند موجة دخول أو حسابات جديدة مع تقرير للإدارة' },
   { id: 'weeklySummary', path: 'weeklySummary.enabled', emoji: '📊', name: 'الملخص الأسبوعي', desc: 'أنشط الأعضاء والرسائل والأعضاء الجدد كل أسبوع', commands: ['summary'] },
   { id: 'aiAdmin', path: 'aiAdmin.enabled', emoji: '🤖', name: 'مساعد الإدارة', desc: 'قناة خاصة بالإدارة وأوامر بالكلام الطبيعي لتنفيذ إجراءات الإشراف', commands: ['ai-admin'], components: ['aiadmin'] },
+  { id: 'verification', path: 'verification.enabled', emoji: '✅', name: 'تحقق الأعضاء الجدد', desc: 'زر تحقق + موافقة إدارة اختيارية + رتبة بعد التحقق', commands: ['verify'], components: ['ori'] },
+  { id: 'autoresponders', path: 'autoresponders.enabled', emoji: '💬', name: 'الردود التلقائية', desc: 'رد تلقائي على كلمات مفتاحية بقواعد من اللوحة', commands: ['autoresponder'] },
+  { id: 'inviteTracker', path: 'inviteTracker.enabled', emoji: '📨', name: 'تتبع الدعوات', desc: 'من دعا من وعدد دعوات كل عضو', commands: ['invites'] },
+  { id: 'counters', path: 'counters.enabled', emoji: '🔢', name: 'قنوات الإحصائيات', desc: 'قنوات أعضاء/بوتات/أونلاين تتحدث دوريًا', commands: ['counters'] },
+  { id: 'sticky', path: 'sticky.enabled', emoji: '📌', name: 'الرسالة اللاصقة', desc: 'رسالة ثابتة أسفل قناة يعاد نشرها', commands: ['sticky'] },
+  { id: 'achievements', path: 'achievements.enabled', emoji: '🏅', name: 'الإنجازات', desc: 'إنجازات محفوظة للعضو مع إعلان عند الفتح', commands: ['achievements'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
 ];
 

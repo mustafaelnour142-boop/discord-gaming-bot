@@ -25,4 +25,5 @@ module.exports = {
   aimod: require('./aimod'),
   airank: require('./airank'),
   fnstats: require('./fnstats'),
+  ori: require('./ori'),
 };

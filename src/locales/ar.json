@@ -828,7 +828,11 @@
     "handleNotResolved": "تعذّر تحويل الـ @handle إلى قناة. أرسل رابط youtube.com/channel/UC… أو المعرّف UC… مباشرة.",
     "badTwitch": "لم أجد قناة Twitch بهذا الاسم.",
     "added": "تمت متابعة **{name}** على {platform} ✅ سأنشر تنبيهاً عند كل بث أو فيديو جديد.",
-    "noChannelWarn": "⚠️ لم تحدد قناة التنبيهات بعد: استخدم `/streams setup`."
+    "noChannelWarn": "⚠️ لم تحدد قناة التنبيهات بعد: استخدم `/streams setup`.",
+    "kickOn": "🟢 Kick: مفعّل",
+    "kickOff": "🟢 Kick: غير مفعّل (يحتاج KICK_CLIENT_ID و KICK_CLIENT_SECRET في إعدادات الاستضافة).",
+    "kickDisabled": "Kick غير مفعّل: يحتاج المالك إضافة KICK_CLIENT_ID و KICK_CLIENT_SECRET (مجانًا من kick.com/settings/developer).",
+    "badKick": "لم أجد قناة Kick بهذا الاسم."
   },
   "kalja": {
     "entryTitle": "🤣 كلجة #{id}",
@@ -1162,5 +1166,43 @@
   "profile": {
     "fallback": "المستوى **{level}** • الترتيب **#{rank}**",
     "achievements": "🏅 الإنجازات"
+  },
+  "ori": {
+    "verifyTitle": "✅ التحقق",
+    "verifyDesc": "اضغط الزر تحت عشان تتحقق وتاخد رتبتك في السيرفر.",
+    "verifyButton": "تحقق",
+    "verifyOff": "نظام التحقق مقفل حاليًا.",
+    "verifyNoRole": "التحقق لسه ما اتظبطش: الإدارة لازم تحدد رتبة التحقق بـ /verify setup.",
+    "verifyAlready": "انت متحقق أصلًا ✅",
+    "verifyDone": "تم التحقق ✅ أهلًا بيك!",
+    "verifyFailed": "تعذر إكمال التحقق، كلم الإدارة.",
+    "verifyPending": "طلبك وصل للإدارة، استنى الموافقة ⏳",
+    "verifyNoStaff": "التحقق بموافقة الإدارة لسه ما اتظبطش: ما في قناة طلبات. كلم الإدارة.",
+    "verifyRequest": "طلب تحقق جديد",
+    "approve": "موافقة",
+    "reject": "رفض",
+    "verifyHandled": "الطلب ده اتعالج أصلًا.",
+    "verifyLeft": "العضو ساب السيرفر.",
+    "verifyApproved": "تمت الموافقة على التحقق ✅",
+    "verifyRejected": "تم رفض التحقق ❌",
+    "verifyBadRole": "الرتبة دي ما تنفعش للتحقق.",
+    "verifySetup": "تم إعداد التحقق ✅ الرتبة: {role}. انشر اللوحة بـ /verify panel",
+    "verifyPanelSent": "اتنشرت لوحة التحقق ✅",
+    "autoLimit": "وصلت لحد 50 قاعدة.",
+    "autoAdded": "اتضافت القاعدة رقم {n} ✅",
+    "autoNotFound": "ما لقيتش القاعدة دي.",
+    "autoRemoved": "اتحذفت القاعدة.",
+    "autoNone": "ما في قواعد. ضيف بـ /autoresponder add",
+    "autoList": "💬 الردود التلقائية",
+    "countersOff": "اتقفل تحديث قنوات الإحصائيات.",
+    "countersSetup": "تم إنشاء قنوات الإحصائيات ✅ بتتحدث كل 10 دقائق.",
+    "stickyRemoved": "اتشالت الرسالة اللاصقة.",
+    "stickySet": "اتعينت الرسالة اللاصقة في {channel} 📌",
+    "inviteJoin": "📨 {user} دخل بدعوة {inviter} (دعواته: {n})",
+    "invitesTitle": "📨 دعوات {user}",
+    "invitesDesc": "إجمالي الدعوات: **{total}** • لسه موجودين: **{active}**\nدعاه: {inviter}",
+    "invitesTop": "🏆 الأكثر دعوة",
+    "achUnlocked": "🏅 {user} فتح إنجاز: {names}",
+    "achTitle": "🏅 إنجازات {user} ({n}/{total})"
   }
 }

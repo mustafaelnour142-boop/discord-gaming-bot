@@ -65,6 +65,7 @@ function start(client) {
     }
   });
 
+  every('counters', 10 * 60_000, () => require('./ori').tickCounters(client), true); // stat channels (rename only on change)
   every('news', Math.max(5, config.newsPollMinutes) * 60_000, () => news.poll(client), true);
   // Live-stream / upload alerts (YouTube RSS + optional Twitch Helix)
   every('streams', Math.max(2, config.streamPollMinutes) * 60_000, () => require('./streams').poll(client), true);
