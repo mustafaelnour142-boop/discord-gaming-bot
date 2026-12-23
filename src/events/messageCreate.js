@@ -33,6 +33,7 @@ module.exports = {
     if (modules.isEnabled(s, 'sticky')) ori.onSticky(message);
     if (modules.isEnabled(s, 'autoReactions')) await ori.onAutoReact(message).catch(() => {});
     if (modules.isEnabled(s, 'achievements')) ori.syncAchievements(message.guild, message.author.id).catch(() => {});
+    require('../systems/welcome').onFirstMessage(message).catch(() => {}); // 🎉 first message after joining
 
     // XP + coins (features 16, 19)
     const xpRates = rates.xp(g);

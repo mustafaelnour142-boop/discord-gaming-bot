@@ -51,55 +51,140 @@ function dir(ctx, text) { const m = String(text).match(/[A-Za-z\u0590-\u08FF]/);
 function hex(color, fallback = '#7c4dff') { return typeof color === 'number' ? `#${color.toString(16).padStart(6, '0')}` : (color || fallback); }
 
 /**
- * Welcome card PNG (1024x400).
+ * Welcome card PNG (1200x675) in one of several layout templates, over a
+ * real-photo background (preset/custom, passed in as image/buffer) or a
+ * colour gradient. Line1/line2 arrive pre-formatted ({user}/{server}/{count}
+ * already substituted, mention stripped by the caller).
  * @param {{ avatarURL?: string, displayName: string, username?: string, memberCount: number, serverName: string,
- *           title: string, subtitle: string, accent?: number|string, avatarImage?: any }} o
+ *           title: string, subtitle: string, line1?: string, line2?: string, template?: string,
+ *           accent?: number|string, avatarImage?: any, backgroundImage?: any, backgroundBuffer?: Buffer }} o
  */
 async function welcomeCard(o) {
-  const { createCanvas } = lib();
-  const W = 1024; const H = 400;
+  const { createCanvas, loadImage } = lib();
+  const W = 1200; const H = 675;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  const accent = hex(o.accent, '#7c4dff');
+  const accent = hex(o.accent, '#8b5cf6');
+  const template = o.template || 'classic';
+  const line1 = o.line1 || o.title || '';
+  const line2 = o.line2 || o.subtitle || '';
+  const name = o.displayName || o.username || '?';
 
-  // background: dark gradient + neon diagonal stripes + grid
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#0b0f1e'); bg.addColorStop(0.55, '#141a33'); bg.addColorStop(1, '#25103a');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = 0; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  ctx.save(); ctx.globalAlpha = 0.18;
-  for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#00e5ff' : accent; ctx.beginPath(); ctx.moveTo(620 + i * 90, 0); ctx.lineTo(680 + i * 90, 0); ctx.lineTo(480 + i * 90, H); ctx.lineTo(420 + i * 90, H); ctx.closePath(); ctx.fill(); }
-  ctx.restore();
-  // frame
-  const frame = ctx.createLinearGradient(0, 0, W, 0); frame.addColorStop(0, accent); frame.addColorStop(1, '#00e5ff');
-  ctx.strokeStyle = frame; ctx.lineWidth = 6; ctx.strokeRect(12, 12, W - 24, H - 24);
-
-  // avatar with glowing ring
-  const cx = 200; const cy = H / 2; const r = 120;
-  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 40;
-  ctx.beginPath(); ctx.arc(cx, cy, r + 10, 0, Math.PI * 2); ctx.fillStyle = frame; ctx.fill(); ctx.restore();
-  ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, Math.PI * 2); ctx.fillStyle = '#0b0f1e'; ctx.fill();
+  let bgImg = o.backgroundImage || null;
+  if (!bgImg && o.backgroundBuffer) { try { bgImg = await loadImage(o.backgroundBuffer); } catch { bgImg = null; } }
   const avatar = o.avatarImage || await fetchImage(o.avatarURL);
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
-  if (avatar) ctx.drawImage(avatar, cx - r, cy - r, r * 2, r * 2);
-  else { ctx.fillStyle = accent; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.fillStyle = '#fff'; ctx.font = `bold 110px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(o.displayName || '?').charAt(0).toUpperCase(), cx, cy); }
-  ctx.restore();
 
-  // text block
-  const left = 370; const maxW = W - left - 50;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#00e5ff'; fitText(ctx, o.title, maxW, 34, 18, '600'); dir(ctx, o.title); ctx.fillText(ellipsize(ctx, o.title, maxW), left, 130);
-  ctx.fillStyle = '#ffffff'; fitText(ctx, o.displayName, maxW, 64, 26); dir(ctx, o.displayName); ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 18; ctx.fillText(ellipsize(ctx, o.displayName, maxW), left, 205); ctx.restore();
-  if (o.username && o.username !== o.displayName) { ctx.direction = 'ltr'; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = `500 24px ${FONT}`; ctx.fillText(ellipsize(ctx, `@${o.username}`, maxW), left, 242); }
-  // member number pill
-  ctx.direction = 'ltr';
-  ctx.font = `bold 28px ${FONT}`;
-  const pill = `#${o.memberCount}`; const pw = ctx.measureText(pill).width + 40;
-  ctx.fillStyle = accent; roundRect(ctx, left, 268, pw, 48, 24); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(pill, left + 20, 302);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'; fitText(ctx, o.subtitle, maxW - pw - 20, 26, 14, '600'); dir(ctx, o.subtitle); ctx.fillText(ellipsize(ctx, o.subtitle, maxW - pw - 20), left + pw + 18, 302);
-  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `600 22px ${FONT}`; dir(ctx, o.serverName); ctx.fillText(ellipsize(ctx, o.serverName, maxW), left, 356);
+  const drawCover = (img, x = 0, y = 0, w = W, h = H) => {
+    const scale = Math.max(w / img.width, h / img.height);
+    const dw = img.width * scale; const dh = img.height * scale;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  };
+  const gradientBg = () => {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0b0f1e'); bg.addColorStop(0.55, '#141a33'); bg.addColorStop(1, accent);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  };
+  const photoBg = (dark = 0.45) => {
+    if (bgImg) { drawCover(bgImg); ctx.fillStyle = `rgba(5,8,20,${dark})`; ctx.fillRect(0, 0, W, H); }
+    else gradientBg();
+  };
+  const avatarCircle = (cx, cy, r, ring = accent, glow = 0) => {
+    if (glow) { ctx.save(); ctx.shadowColor = ring; ctx.shadowBlur = glow; ctx.beginPath(); ctx.arc(cx, cy, r + 8, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill(); ctx.restore(); }
+    ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r + 2, 0, Math.PI * 2); ctx.fillStyle = '#0b0f1e'; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+    if (avatar) drawCover(avatar, cx - r, cy - r, r * 2, r * 2);
+    else { ctx.fillStyle = accent; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(r * 0.9)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(name).charAt(0).toUpperCase(), cx, cy); }
+    ctx.restore(); ctx.textBaseline = 'alphabetic';
+  };
+  const centerText = (text, y, size, color, weight = 'bold', maxW = W - 160, shadow = true) => {
+    if (!text) return;
+    fitText(ctx, text, maxW, size, 16, weight); dir(ctx, text);
+    const w = ctx.measureText(ellipsize(ctx, text, maxW)).width;
+    ctx.fillStyle = color;
+    if (shadow) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 14; }
+    ctx.fillText(ellipsize(ctx, text, maxW), (W - w) / 2, y);
+    if (shadow) ctx.restore();
+  };
+  const leftText = (text, x, y, size, color, weight = 'bold', maxW = W - x - 60) => {
+    if (!text) return;
+    fitText(ctx, text, maxW, size, 16, weight); dir(ctx, text); ctx.fillStyle = color;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 12;
+    ctx.fillText(ellipsize(ctx, text, maxW), x, y); ctx.restore();
+  };
+
+  if (template === 'minimal') {
+    ctx.fillStyle = '#f7f7fa'; ctx.fillRect(0, 0, W, H);
+    if (bgImg) { ctx.save(); ctx.globalAlpha = 0.16; drawCover(bgImg); ctx.restore(); }
+    ctx.fillStyle = accent; ctx.fillRect(0, 0, W, 14);
+    avatarCircle(W / 2, 215, 105, accent);
+    centerText(line1, 425, 44, '#1c1e26', '600', W - 200, false);
+    centerText(name, 510, 76, '#101218', 'bold', W - 200, false);
+    centerText(line2, 580, 36, accent, '600', W - 200, false);
+  } else if (template === 'side') {
+    photoBg(0.55);
+    avatarCircle(250, H / 2, 150, accent, 36);
+    leftText(line1, 470, 240, 42, '#cfe8ff', '600');
+    leftText(name, 470, 345, 84, '#ffffff');
+    leftText(line2, 470, 430, 40, accent === '#8b5cf6' ? '#c4b5fd' : accent, '600');
+    leftText(o.serverName || '', 470, 505, 30, 'rgba(255,255,255,0.7)', '600');
+  } else if (template === 'neon') {
+    photoBg(0.62);
+    ctx.save(); ctx.globalAlpha = 0.22;
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#00e5ff' : accent; ctx.beginPath(); ctx.moveTo(760 + i * 100, 0); ctx.lineTo(830 + i * 100, 0); ctx.lineTo(600 + i * 100, H); ctx.lineTo(530 + i * 100, H); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+    const frame = ctx.createLinearGradient(0, 0, W, 0); frame.addColorStop(0, accent); frame.addColorStop(1, '#00e5ff');
+    ctx.strokeStyle = frame; ctx.lineWidth = 8; ctx.strokeRect(16, 16, W - 32, H - 32);
+    avatarCircle(W / 2, 225, 115, '#00e5ff', 44);
+    centerText(line1, 440, 46, '#00e5ff', '600');
+    centerText(name, 540, 88, '#ffffff');
+    centerText(line2, 615, 40, '#c4b5fd', '600');
+  } else if (template === 'cinematic') {
+    photoBg(0.15);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, 84); ctx.fillRect(0, H - 84, W, 84);
+    const shade = ctx.createLinearGradient(0, H - 340, 0, H - 84);
+    shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.78)');
+    ctx.fillStyle = shade; ctx.fillRect(0, H - 340, W, 256);
+    avatarCircle(150, H - 210, 82, '#ffffff');
+    leftText(line1, 270, H - 255, 38, '#e8e8f0', '600', W - 340);
+    leftText(name, 270, H - 180, 72, '#ffffff', 'bold', W - 340);
+    leftText(line2, 270, H - 122, 34, '#ffd166', '600', W - 340);
+  } else if (template === 'badge') {
+    photoBg(0.5);
+    ctx.beginPath(); ctx.arc(W / 2, 300, 215, 0, Math.PI * 2); ctx.fillStyle = 'rgba(10,12,26,0.72)'; ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = accent; ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, 300, 192, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
+    avatarCircle(W / 2, 250, 92, accent, 26);
+    centerText(name, 440, 52, '#ffffff', 'bold', 380);
+    centerText(line1, 580, 44, '#ffffff', '600');
+    centerText(line2, 635, 36, '#e5e7ff', '600');
+  } else if (template === 'glass') {
+    photoBg(0.2);
+    ctx.save();
+    roundRect(ctx, 170, 78, W - 340, H - 156, 36);
+    ctx.fillStyle = 'rgba(16,18,34,0.55)'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
+    ctx.restore();
+    avatarCircle(W / 2, 228, 96, '#ffffff', 22);
+    centerText(line1, 408, 42, '#e0e7ff', '600', W - 440);
+    centerText(name, 498, 78, '#ffffff', 'bold', W - 440);
+    centerText(line2, 562, 36, '#c4b5fd', '600', W - 440);
+  } else if (template === 'banner') {
+    photoBg(0.1);
+    const shade = ctx.createLinearGradient(0, H - 300, 0, H);
+    shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.85)');
+    ctx.fillStyle = shade; ctx.fillRect(0, H - 300, W, 300);
+    ctx.fillStyle = accent; ctx.fillRect(0, H - 12, W, 12);
+    avatarCircle(165, H - 150, 105, accent, 30);
+    leftText(line1, 315, H - 205, 40, '#e8e8f0', '600', W - 390);
+    leftText(name, 315, H - 125, 80, '#ffffff', 'bold', W - 390);
+    leftText(line2, 315, H - 62, 36, '#ffd166', '600', W - 390);
+  } else { // classic — Ori-like: centred avatar, welcome line, big name, member number
+    photoBg(0.42);
+    avatarCircle(W / 2, 215, 118, accent, 30);
+    centerText(line1, 440, 48, '#ffffff', '600');
+    centerText(name, 545, 92, '#ffffff');
+    centerText(line2, 625, 42, '#e5e7ff', '600');
+  }
   return c.toBuffer('image/png');
 }
 

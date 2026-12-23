@@ -7,6 +7,7 @@
 const games = require('../config/games');
 const config = require('../config');
 const modules = require('../config/modules');
+const welcomeDesigns = require('../config/welcomeDesigns');
 const { VIP_FIELDS } = require('../systems/rates');
 
 const CH = { text: [0, 5, 15], voice: [2, 13], category: [4] };
@@ -31,6 +32,7 @@ const T = {
   goals: () => ({ type: 'goals' }), // aiAdmin goals board [{ text, target, current }], sanitized
   rules: () => ({ type: 'rules' }), // autoresponder rules [{ keyword, response, exact }], sanitized
   reactRules: () => ({ type: 'reactRules' }), // auto-reaction rules [{ keyword, emoji }], sanitized
+  color: () => ({ type: 'color' }), // #rrggbb hex colour
 };
 
 function buildSchema(commandNames = []) {
@@ -38,6 +40,11 @@ function buildSchema(commandNames = []) {
     language: T.enum(['ar', 'en']),
     theme: T.enum(['dark', 'light']),
     'welcome.dm': T.bool(), 'welcome.card': T.bool(), 'welcome.image': T.str(500, { url: true }),
+    'welcome.template': T.enum(welcomeDesigns.templateIds), 'welcome.background': T.enum(welcomeDesigns.backgroundIds),
+    'welcome.color': T.color(), 'welcome.buttonsRules': T.bool(), 'welcome.buttonsSayHi': T.bool(),
+    'welcome.rulesChannelId': T.channel('text'), 'welcome.sayHiChannelId': T.channel('text'),
+    'welcome.reactWave': T.bool(), 'welcome.firstMessageReact': T.bool(), 'welcome.returning': T.bool(),
+    'welcome.autoDeleteMinutes': T.int(0, 10080),
     'automod.antiSpam': T.bool(), 'automod.spamMessages': T.int(2, 30), 'automod.spamSeconds': T.int(1, 60),
     'automod.antiLinks': T.bool(), 'automod.resolveLinks': T.bool(), 'automod.allowedDomains': T.strs(100, 100, { domain: true }), 'automod.antiInvites': T.bool(),
     'automod.bannedWords': T.strs(500, 50), 'automod.maxMentions': T.int(1, 50), 'automod.bypassRoles': T.roles(),
@@ -201,6 +208,12 @@ function validateValue(path, rule, value, ctx) {
         if (!emoji || emoji.length > 64) fail('الإيموجي غير صالح');
         return { keyword, emoji };
       });
+    }
+    case 'color': {
+      if (isNull) return null;
+      const v = String(value).trim().toLowerCase();
+      if (!/^#[0-9a-f]{6}$/.test(v)) fail('لون غير صالح (مثال #8b5cf6)');
+      return v;
     }
     default: fail('نوع غير معروف');
   }
