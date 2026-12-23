@@ -285,14 +285,12 @@
 
   // ------------------------------------------------------------------ navigation model (all original pages, regrouped)
   const NAV = [
-    ['dashboard', [['overview', 'grid']]],
+    ['stats', [['overview', 'grid'], ['general', 'sliders'], ['backups', 'database']]],
+    ['protection', [['systems', 'power'], ['moderation', 'shield'], ['tickets', 'ticket']]],
+    ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy'], ['messages', 'message']]],
+    ['games', [['leveling', 'star'], ['economy', 'coins'], ['vip', 'gem']]],
     ['ai', [['ai', 'sparkle'], ['aimod', 'shield'], ['aiadmin', 'activity']]],
-    ['setup', [['general', 'sliders'], ['systems', 'power'], ['channels', 'hash'], ['messages', 'message']]],
-    ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy']]],
-    ['moderation', [['moderation', 'shield'], ['tickets', 'ticket'], ['logs', 'scroll']]],
-    ['engagement', [['leveling', 'star'], ['economy', 'coins'], ['vip', 'gem']]],
-    ['content', [['news', 'radio']]],
-    ['data', [['backups', 'database']]],
+    ['alerts', [['news', 'radio'], ['channels', 'hash'], ['logs', 'scroll']]],
   ];
   const PAGE_GROUP = {}; const PAGE_ICON = {};
   NAV.forEach(([g, items]) => items.forEach(([id, ic]) => { PAGE_GROUP[id] = g; PAGE_ICON[id] = ic; }));
@@ -310,6 +308,13 @@
       ${card('🔥 الأكثر نشاطاً (7 أيام)', o.topActive.length ? o.topActive.map((r) => `<div class="row" style="justify-content:space-between;margin-bottom:8px">${who(r)}<span class="muted small">💬 ${num(r.msgs)} • 🔊 ${num(r.vm)}د</span></div>`).join('') : '<div class="empty">—</div>')}
       ${card('⌨️ أكثر الأوامر استخداماً', o.topCommands.length ? `<div class="chips">${o.topCommands.map((c) => `<span class="chip">/${esc(c.command)} <b>${num(c.uses)}</b></span>`).join('')}</div>` : '<div class="empty">—</div>')}</div>
     </div>
+    ${(() => { const on = o.modules.filter((m) => m.enabled).length; const alerts = [];
+      if (o.counts.openReports) alerts.push(`<a class="alert-row bad" href="#/g/${S.gid}/moderation">🚨 ${num(o.counts.openReports)} بلاغ معلق</a>`);
+      if (o.tickets.open) alerts.push(`<a class="alert-row warn" href="#/g/${S.gid}/tickets">🎫 ${num(o.tickets.open)} تذكرة مفتوحة</a>`);
+      const off = o.modules.length - on; if (off) alerts.push(`<a class="alert-row info" href="#/g/${S.gid}/systems">⏸️ ${num(off)} نظام معطّل</a>`);
+      const act = readJSON('nx.activity', []).slice(0, 3);
+      return `<div class="grid g2" style="margin-top:16px">${card('⚠️ ' + t('ov.alerts'), alerts.length ? alerts.join('') : `<div class="empty">✅ ${esc(t('ov.none'))}</div>`)}
+      ${card('🕘 ' + t('ov.activity'), `<div class="row" style="justify-content:space-between"><b>${num(on)} / ${num(o.modules.length)}</b><span class="muted">${esc(t('ov.enabled'))}</span></div><div class="bar" style="margin:8px 0 12px"><i style="width:${o.modules.length ? Math.round(on / o.modules.length * 100) : 0}%"></i></div>` + (act.length ? act.map((a) => `<div class="row small" style="justify-content:space-between"><span>${esc(a.m)}</span><span class="dim">${esc(ago(a.at))}</span></div>`).join('') : '<div class="empty">—</div>'))}</div>`; })()}
     ${card('🧩 حالة الأنظمة', `<div class="chips">${o.modules.map((m) => `<span class="badge ${m.enabled ? 'ok' : 'bad'}">${m.emoji} ${esc(m.name)}</span>`).join('')}</div><div style="margin-top:10px"><a class="btn btn-sm" href="#/g/${S.gid}/systems">تعديل الأنظمة ←</a></div>`)}`;
   };
 
@@ -335,11 +340,19 @@
     const cur = new Set(val('disabledCommands') || []); if (e.target.checked) cur.delete(n); else cur.add(n);
     setDraft('disabledCommands', [...cur]);
   });
+  root.addEventListener('input', (e) => { if (e.target.id === 'sysSearch') { const q = norm(e.target.value.trim()); $$('#sysGrid .mod-card').forEach((c) => { c.classList.toggle('hidden', Boolean(q) && !norm(c.textContent).includes(q)); }); } });
+  root.addEventListener('change', async (e) => {
+    const el = e.target; const cardEl = el.closest?.('.mod-card[data-sys]');
+    if (!cardEl || el.dataset.type !== 'toggle' || el.checked) return;
+    if (!['automod', 'aimod', 'raidGuard', 'verification', 'logging'].includes(cardEl.dataset.sys)) return;
+    el.checked = true;
+    if (await confirmDlg('تعطيل نظام حماية؟ السيرفر هيبقى بدون الحماية دي لحد ما تفعّلها تاني.')) { el.checked = false; setDraft(el.dataset.path, false); }
+  }, true);
   root.addEventListener('input', (e) => { if (e.target.id === 'cmdSearch') { const q = e.target.value.trim().toLowerCase(); $$('#cmdTable tbody tr').forEach((tr) => { tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none'; }); } });
 
   P.systems = () => `<div class="notice">فعّل أو عطّل أي نظام — التغيير يُطبّق على البوت مباشرة بعد الحفظ. الأوامر التابعة لنظام معطّل ترد برسالة توضيحية.</div>
-    <div class="grid g2">${S.meta.modules.map((m) => { S.fields[m.path] = { type: 'toggle', path: m.path, label: m.name }; const on = val(m.path) !== false;
-      return `<div class="card mod-card${on ? '' : ' off'}" data-field="${esc(m.path)}"><div class="me">${m.emoji}</div><div class="mt"><b>${esc(m.name)}</b><span class="muted small">${esc(m.desc)}</span></div><label class="switch"><input type="checkbox" data-path="${esc(m.path)}" data-type="toggle"${on ? ' checked' : ''}><span></span></label></div>`; }).join('')}</div>`;
+    <input class="search" type="search" id="sysSearch" placeholder="🔎 ابحث عن نظام…" style="margin-bottom:14px"><div class="grid g2" id="sysGrid">${S.meta.modules.map((m) => { S.fields[m.path] = { type: 'toggle', path: m.path, label: m.name }; const on = val(m.path) !== false;
+      return `<div class="card mod-card${on ? '' : ' off'}" data-field="${esc(m.path)}" data-sys="${esc(m.id)}"><div class="me">${m.emoji}</div><div class="mt"><b>${esc(m.name)} <span class="badge ${on ? 'ok' : 'off-b'}">${on ? 'مفعّل' : 'معطّل'}</span></b><span class="muted small">${esc(m.desc)}</span></div><label class="switch"><input type="checkbox" data-path="${esc(m.path)}" data-type="toggle"${on ? ' checked' : ''}><span></span></label></div>`; }).join('')}</div>`;
 
   // ------------------------------------------------------------------ AI admin assistant page («مساعد الإدارة»)
   // Every field below maps to an aiAdmin.* setting the bot actually enforces
@@ -1087,12 +1100,24 @@
     };
     sb.innerHTML = `<a class="side-brand" href="#/" data-tip="NEXORA">${logo()}<span class="bt"><b>NEXORA</b><small>${esc(t('app.tagline'))}</small></span></a>
       <div class="side-scroll">
-        ${inGuild ? `<button class="guild-switch" type="button" id="guildSwitch" data-tip="${esc(S.dc.guild.name)}">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>${esc(t('s.switch'))}</small></span>${icon('chevUpDown')}</button>${NAV.map(sec).join('')}`
+        ${inGuild ? `<div class="side-search">${icon('search')}<input type="search" id="navSearch" placeholder="${esc(t('nav.search'))}" aria-label="${esc(t('nav.search'))}"></div><div class="nav-none hidden" id="navNone">${esc(t('nav.none'))}</div><button class="guild-switch" type="button" id="guildSwitch" data-tip="${esc(S.dc.guild.name)}">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>${esc(t('s.switch'))}</small></span>${icon('chevUpDown')}</button>${NAV.map(sec).join('')}`
           : `<div class="nav-sec"><div class="nav-items"><div>${link('#/', 'servers', 'server', t('p.servers'))}</div></div></div>`}
       </div>
       <div class="side-foot">${inGuild ? link('#/', 'servers', 'server', t('p.servers')) : ''}${link('#/settings', 'settings', 'settings', t('p.settings'))}
         <button class="collapse-btn" type="button" id="collapseBtn" data-tip="${esc(t(prefs.sidebarCollapsed ? 'top.expand' : 'top.collapse'))}">${icon('panel')}<span>${esc(t('top.collapse'))}</span></button></div>`;
     markActive();
+    const ns = $('#navSearch');
+    if (ns) ns.addEventListener('input', () => {
+      const q = norm(ns.value.trim());
+      let any = false;
+      $$('.nav-sec[data-sec]').forEach((secEl) => {
+        let secAny = false;
+        $$('.nav-link', secEl).forEach((a) => { const hit = !q || norm(a.textContent + ' ' + (t('d.' + a.dataset.nav) || '')).includes(q); a.classList.toggle('hidden', !hit); if (hit) { secAny = true; any = true; } });
+        secEl.classList.toggle('hidden', !secAny);
+        if (q && secAny) secEl.classList.remove('closed');
+      });
+      $('#navNone')?.classList.toggle('hidden', any);
+    });
   }
   function markActive() {
     const cur = S.view === 'guild' ? S.page : S.view === 'settings' ? 'settings' : S.view === 'servers' ? 'servers' : '';
@@ -1367,6 +1392,17 @@
     $('#saveBar').classList.remove('show');
   }
   const pageHead = (id) => `<div class="page-head"><div class="ph-ico">${icon(PAGE_ICON[id])}</div><div class="ph-t"><h1>${esc(t(`p.${id}`))}</h1><div class="sub">${esc(t(`d.${id}`))}</div></div></div>`;
+  // Basic settings stay visible; long cards fold the rest under "Advanced".
+  function enhanceAdvanced(scope) {
+    $$('.card', scope).forEach((c) => {
+      const fields = $$(':scope > .field', c);
+      if (fields.length <= 6 || c.querySelector(':scope > details.adv')) return;
+      const det = document.createElement('details'); det.className = 'adv';
+      det.innerHTML = `<summary>${esc(t('adv.more'))} (${fields.length - 6})</summary>`;
+      fields.slice(6).forEach((f) => det.appendChild(f));
+      c.appendChild(det);
+    });
+  }
   async function renderPage(keepScroll = false) {
     const content = $('#content'); if (!content) return;
     const y = window.scrollY; const id = S.page;
@@ -1377,6 +1413,7 @@
       const html = await P[id]();
       if (S.page !== id || S.view !== 'guild') return;
       content.innerHTML = `<div class="${keepScroll ? '' : 'page-enter'}">${pageHead(id)}${html}</div>`;
+      enhanceAdvanced(content);
       if (id === 'messages') renderMsgList();
       if (id === 'welcome') updateWelcomePreview();
       if (id === 'ai') aiAfter();
