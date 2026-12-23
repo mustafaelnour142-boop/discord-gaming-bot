@@ -8,7 +8,7 @@ test('downsample 48k stereo -> 16k mono averages channels and frames', () => {
   for (let i = 0; i < 12; i++) { buf.writeInt16LE(3000, i * 4); buf.writeInt16LE(1000, i * 4 + 2); }
   const out = v.downsample48StereoTo16Mono(buf);
   assert.equal(out.length, 8);
-  assert.equal(out.readInt16LE(0), 2000);
+  assert.ok(out.readInt16LE(0) > 3000, 'gain boosts quiet mics'); assert.equal(v.downsample48StereoTo16Mono(buf, 1).readInt16LE(0) > 1900, true);
   // 100ms chunk: 4800 frames in -> 1600 samples out
   assert.equal(v.downsample48StereoTo16Mono(Buffer.alloc(4800 * 4)).length, 3200);
 });
@@ -24,8 +24,8 @@ test('upsample 24k mono -> 48k stereo interpolates and duplicates', () => {
 });
 
 test('buildSetup: model, voice whitelist, Arabic instruction, personality override', () => {
-  const s = v.buildSetup({ model: 'gemini-4-live', voice: 'Kore', language: 'ar', guildName: 'UCHIHA CLAN' }).setup;
-  assert.equal(s.model, 'models/gemini-4-live');
+  const s = v.buildSetup({ model: 'gemini-3.8-live', voice: 'Kore', language: 'ar', guildName: 'UCHIHA CLAN' }).setup;
+  assert.equal(s.model, 'models/gemini-3.8-live');
   assert.deepEqual(s.generationConfig.responseModalities, ['AUDIO']);
   assert.equal(s.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
   assert.match(s.systemInstruction.parts[0].text, /UCHIHA CLAN/);
@@ -84,12 +84,12 @@ test('voices classified male/female (30) and speed/tone enforced in setup', () =
 test('dashboard voice settings enforced: name/greeting/knowledge/style/auto-lang/VAD/interruption', () => {
   const s = v.buildSetup({ model: 'm', assistantName: 'جهاد', knowledge: 'قناة الفعاليات يوم الجمعة', style: 'detailed', autoLanguage: true, vadSensitivity: 'low', allowInterruption: false }).setup;
   const txt = s.systemInstruction.parts[0].text;
-  assert.match(txt, /جهاد/); assert.match(txt, /قناة الفعاليات/); assert.match(txt, /detailed/); assert.match(txt, /same language the speaker/);
-  assert.equal(s.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity, 'START_SENSITIVITY_LOW');
-  assert.equal(s.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 1200);
+  assert.match(txt, /جهاد/); assert.match(txt, /قناة الفعاليات/); assert.match(txt, /detailed/); assert.match(txt, /same language AND dialect/);
+  assert.equal(s.realtimeInputConfig.automaticActivityDetection.disabled, true); // manual turns: Discord speaking events drive activityStart/End
+  assert.equal(v.silenceMsFor('low'), 1000);
   assert.equal(s.realtimeInputConfig.activityHandling, 'NO_INTERRUPTION');
   const s2 = v.buildSetup({ model: 'm', vadSensitivity: 'high', allowInterruption: true }).setup;
-  assert.equal(s2.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 400);
+  assert.equal(v.silenceMsFor('high'), 320); assert.equal(v.silenceMsFor('normal'), 550);
   assert.equal(s2.realtimeInputConfig.activityHandling, 'START_OF_ACTIVITY_INTERRUPTS');
   const g = v.greetingMessage('أهلًا بيكم');
   assert.match(g.clientContent.turns[0].parts[0].text, /أهلًا بيكم/);
@@ -140,4 +140,56 @@ test('opus roundtrip through prism decoder produces 48k stereo pcm', async (t) =
   });
   assert.equal(out.length, 960 * 4);
   assert.equal(v.downsample48StereoTo16Mono(out).length, 320 * 2);
+});
+
+test('dialects + always-answer + server tools in setup; manual activity messages', () => {
+  const s = v.buildSetup({ model: 'm', serverContext: 'الأعضاء: 13' }).setup;
+  const txt = s.systemInstruction.parts[0].text;
+  for (const w of ['Sudanese', 'Egyptian', 'Gulf', 'Levantine', 'Maghrebi', 'SAME dialect', 'ALWAYS respond', 'الأعضاء: 13']) assert.match(txt, new RegExp(w));
+  const names = s.tools[0].functionDeclarations.map((f) => f.name);
+  assert.deepEqual(names, ['get_server_info', 'get_member_info', 'get_role_members', 'get_top_members', 'read_public_channel']);
+  assert.deepEqual(v.activityStartMessage(), { realtimeInput: { activityStart: {} } });
+  assert.deepEqual(v.activityEndMessage(), { realtimeInput: { activityEnd: {} } });
+  assert.ok(v.MODELS().includes('gemini-3.8-live'));
+  assert.ok(!v.MODELS().includes('gemini-4-live'));
+});
+
+test('parseServerMessage: toolCall/goAway/resumption/inputText; toolResponse shape', () => {
+  const tc = v.parseServerMessage({ toolCall: { functionCalls: [{ id: '1', name: 'get_member_info', args: { name: 'x' } }] } });
+  assert.equal(tc.type, 'toolCall'); assert.equal(tc.data[0].name, 'get_member_info');
+  assert.equal(v.parseServerMessage({ goAway: {} }).type, 'goAway');
+  assert.equal(v.parseServerMessage({ sessionResumptionUpdate: { newHandle: 'h' } }).data, 'h');
+  assert.equal(v.parseServerMessage({ serverContent: { inputTranscription: { text: 'شنو' } } }).data, 'شنو');
+  const r = v.toolResponseMessage(tc.data, ['مستوى 5']);
+  assert.deepEqual(r.toolResponse.functionResponses[0], { id: '1', name: 'get_member_info', response: { result: 'مستوى 5' } });
+});
+
+test('mixPcm48 mixes speakers without clipping; rmsLevel detects speech', () => {
+  const a = Buffer.alloc(8); a.writeInt16LE(20000, 0);
+  const b = Buffer.alloc(8); b.writeInt16LE(20000, 0);
+  const mixed = v.mixPcm48([a, b]);
+  assert.ok(mixed.readInt16LE(0) > 20000 && mixed.readInt16LE(0) <= 32767);
+  assert.equal(v.mixPcm48([a]), a);
+  assert.equal(v.rmsLevel(Buffer.alloc(100)), 0);
+  assert.ok(v.rmsLevel(a) > 100);
+});
+
+test('buildServerContext + runVoiceTool answer about members from live guild data', async () => {
+  const { Collection } = require('discord.js');
+  const role = { id: 'r1', name: 'VIP', position: 5 };
+  const member = { id: 'u1', displayName: 'مصطفى', user: { username: 'elnour2837', bot: false }, roles: { cache: new Collection([['g1', { id: 'g1', name: '@everyone' }], ['r1', role]]) }, joinedTimestamp: 1700000000000 };
+  const guild = {
+    id: 'g1', name: 'UCHIHA CLAN', memberCount: 1, ownerId: 'u1', premiumTier: 0, premiumSubscriptionCount: 0,
+    members: { cache: new Collection([['u1', member]]), me: member },
+    roles: { cache: new Collection([['g1', { id: 'g1', name: '@everyone', position: 0 }], ['r1', role]]) },
+    channels: { cache: new Collection() },
+  };
+  const ctx = v.buildServerContext(guild, { members: new Collection([['u1', member]]) });
+  assert.match(ctx, /UCHIHA CLAN/); assert.match(ctx, /مصطفى/); assert.match(ctx, /VIP/); assert.match(ctx, /الموجودون معك/);
+  const info = await v.runVoiceTool(guild, 'get_member_info', { name: 'مصطفى' });
+  assert.match(info, /مصطفى/); assert.match(info, /VIP/);
+  const missing = await v.runVoiceTool(guild, 'get_member_info', { name: 'غيرموجود' });
+  assert.match(missing, /ما لقيت/);
+  const roles = await v.runVoiceTool(guild, 'get_server_info', { topic: 'roles' });
+  assert.match(roles, /VIP/);
 });
