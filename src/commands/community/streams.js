@@ -13,14 +13,14 @@ const creatorOpt = (o) => o.setName('creator').setDescription('صانع المح
 
 /** Live-stream & upload alerts for YouTube (RSS) and Twitch (Helix, optional). TikTok: no official API. */
 module.exports = {
-  data: new SlashCommandBuilder().setName('streams').setDescription('تنبيهات البث المباشر والفيديوهات الجديدة (YouTube / Twitch / Kick)')
+  data: new SlashCommandBuilder().setName('streams').setDescription('تنبيهات البث المباشر والفيديوهات الجديدة (YouTube / Twitch / Kick / Reddit)')
     .addSubcommand((s) => s.setName('setup').setDescription('قناة الإعلانات ورتبة المنشن الافتراضية')
       .addChannelOption((o) => o.setName('channel').setDescription('قناة الإعلانات').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addRoleOption((o) => o.setName('ping_role').setDescription('رتبة تُمنشن مع كل تنبيه (اختياري)'))
       .addBooleanOption((o) => o.setName('enabled').setDescription('تفعيل التنبيهات')))
     .addSubcommand((s) => s.setName('add').setDescription('متابعة صانع محتوى')
-      .addStringOption((o) => o.setName('platform').setDescription('المنصة').setRequired(true).addChoices({ name: '▶️ YouTube', value: 'youtube' }, { name: '🟣 Twitch', value: 'twitch' }, { name: '🟢 Kick', value: 'kick' }))
-      .addStringOption((o) => o.setName('channel').setDescription('YouTube: رابط القناة أو @handle أو UC… • Twitch/Kick: اسم القناة').setRequired(true).setMaxLength(200))
+      .addStringOption((o) => o.setName('platform').setDescription('المنصة').setRequired(true).addChoices({ name: '▶️ YouTube', value: 'youtube' }, { name: '🟣 Twitch', value: 'twitch' }, { name: '🟢 Kick', value: 'kick' }, { name: '🟠 Reddit', value: 'reddit' }))
+      .addStringOption((o) => o.setName('channel').setDescription('YouTube: رابط القناة أو @handle أو UC… • Twitch/Kick: اسم القناة • Reddit: r/اسم أو u/اسم').setRequired(true).setMaxLength(200))
       .addRoleOption((o) => o.setName('ping_role').setDescription('رتبة منشن خاصة بهذا الصانع (اختياري)'))
       .addChannelOption((o) => o.setName('announce_channel').setDescription('قناة خاصة بهذا الصانع (اختياري)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
     .addSubcommand((s) => s.setName('remove').setDescription('إلغاء متابعة صانع محتوى').addStringOption(creatorOpt))
@@ -61,11 +61,12 @@ module.exports = {
       await interaction.deferReply({ flags: reply.Ephemeral });
       let item = null;
       if (row.platform === 'youtube') item = (await streams.fetchYouTube(row.channel_id).catch(() => null))?.items?.[0] || null;
+      else if (row.platform === 'reddit') { const feed = await streams.fetchReddit(row.channel_id).catch(() => null); item = feed?.items?.[0] || null; }
       else if (row.platform === 'kick') { if (!streams.kickEnabled()) throw new UserError('streams.kickDisabled'); const ch = await streams.kickChannel(row.channel_id).catch(() => null); if (ch) item = ch.item || { id: 'test', title: ch.name, url: `https://kick.com/${ch.slug}`, author: ch.name }; }
       else if (streams.twitchEnabled()) { const u = await streams.twitchUser(row.channel_id).catch(() => null); if (u) item = { id: 'test', title: u.description || u.display_name, url: `https://www.twitch.tv/${u.login}`, author: u.display_name, image: u.offline_image_url || u.profile_image_url }; }
       else throw new UserError('streams.twitchDisabled');
       if (!item) throw new UserError('streams.fetchFailed');
-      return interaction.editReply({ content: t(g, 'streams.testNote'), embeds: [streams.alertEmbed(g, row, item, row.platform === 'youtube' ? 'upload' : 'live')] });
+      return interaction.editReply({ content: t(g, 'streams.testNote'), embeds: [streams.alertEmbed(g, row, item, row.platform === 'youtube' ? 'upload' : row.platform === 'reddit' ? 'post' : 'live')] });
     }
     // add
     const platform = interaction.options.getString('platform');
@@ -81,6 +82,12 @@ module.exports = {
       const feed = await streams.fetchYouTube(channelId).catch(() => null);
       if (!feed) throw new UserError('streams.badYouTube');
       name = feed.title;
+    } else if (platform === 'reddit') {
+      const id = streams.parseRedditInput(input);
+      if (!id) throw new UserError('streams.badReddit');
+      const feed = await streams.fetchReddit(id).catch(() => null);
+      if (!feed) throw new UserError('streams.badReddit');
+      channelId = id; name = feed.title;
     } else if (platform === 'kick') {
       if (!streams.kickEnabled()) throw new UserError('streams.kickDisabled');
       const slug = streams.parseKickInput(input);

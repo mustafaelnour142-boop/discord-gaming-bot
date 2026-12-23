@@ -106,3 +106,30 @@ test('kick: slug parsing and live normalization (official API shape)', () => {
   assert.strictEqual(off.item, null);
   assert.strictEqual(streams.PLATFORM.kick.label, 'Kick');
 });
+
+test('starboard + auto reactions', async () => {
+  settings.set('g-star', 'starboard.channelId', 'hall');
+  settings.set('g-star', 'starboard.threshold', 2);
+  let sent = 0;
+  const hall = { id: 'hall', isTextBased: () => true, send: async () => { sent++; return { id: 's1' }; } };
+  const guild = { id: 'g-star', channels: { cache: new Map([['hall', hall]]) } };
+  const reaction = { emoji: { name: '⭐' }, count: 2, message: { id: 'm1', guild, channel: { id: 'chat' },
+    author: { id: 'u1', bot: false }, content: 'great play', url: 'https://discord.com/x', attachments: new Map() } };
+  assert.strictEqual(await ori.onStarReaction(reaction), true);
+  assert.strictEqual(await ori.onStarReaction(reaction), false, 'once only');
+  assert.strictEqual(sent, 1);
+  settings.set('g-star', 'autoReactions.rules', [{ keyword: 'فوز', emoji: '🏆' }]);
+  let reacted = null;
+  const msg = { guild: { id: 'g-star' }, content: 'فوز كبير', react: async (e) => { reacted = e; } };
+  assert.strictEqual(await ori.onAutoReact(msg), 1);
+  assert.strictEqual(reacted, '🏆');
+});
+
+test('reddit: parse + normalize RSS', () => {
+  assert.strictEqual(streams.parseRedditInput('https://www.reddit.com/r/fortnite/'), 'r:fortnite');
+  assert.strictEqual(streams.parseRedditInput('u/SomeUser'), 'u:someuser');
+  assert.strictEqual(streams.parseRedditInput('bad name!'), null);
+  const items = streams.normalizeReddit({ items: [{ id: 't3_1', title: 'Post', link: 'https://reddit.com/x', author: '/u/a' }] }, 'r:fortnite');
+  assert.strictEqual(items[0].title, 'Post');
+  assert.strictEqual(streams.PLATFORM.reddit.label, 'Reddit');
+});

@@ -30,6 +30,7 @@ const T = {
   days: () => ({ type: 'days' }), // weekday list 0=Sunday..6=Saturday (unique, sorted)
   goals: () => ({ type: 'goals' }), // aiAdmin goals board [{ text, target, current }], sanitized
   rules: () => ({ type: 'rules' }), // autoresponder rules [{ keyword, response, exact }], sanitized
+  reactRules: () => ({ type: 'reactRules' }), // auto-reaction rules [{ keyword, emoji }], sanitized
 };
 
 function buildSchema(commandNames = []) {
@@ -49,6 +50,8 @@ function buildSchema(commandNames = []) {
     'autoresponders.rules': T.rules(), 'inviteTracker.announceChannelId': T.channel('text'),
     'counters.membersChannelId': T.channel('voice'), 'counters.botsChannelId': T.channel('voice'), 'counters.onlineChannelId': T.channel('voice'),
     'sticky.channelId': T.channel('text'), 'sticky.text': T.str(1900), 'achievements.announceChannelId': T.channel('text'),
+    'starboard.channelId': T.channel('text'), 'starboard.threshold': T.int(1, 100), 'starboard.emoji': T.str(16, { min: 1, nullable: false }),
+    'autoReactions.rules': T.reactRules(),
     'tickets.categories': T.strs(10, 32), 'tickets.maxOpen': T.int(1, 10), 'tickets.supportRoles': T.roles(),
     'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
     'inactive.days': T.int(1, 365),
@@ -185,6 +188,18 @@ function validateValue(path, rule, value, ctx) {
         if (!keyword || keyword.length > 100) fail('الكلمة المفتاحية يجب أن تكون بين 1 و 100 حرف');
         if (!response || response.length > 1000) fail('الرد يجب أن يكون بين 1 و 1000 حرف');
         return { keyword, response, exact: Boolean(r.exact) };
+      });
+    }
+    case 'reactRules': {
+      if (!Array.isArray(value)) fail('يجب أن تكون قائمة قواعد');
+      if (value.length > 50) fail('الحد الأقصى 50 قاعدة');
+      return value.map((r) => {
+        if (!r || typeof r !== 'object' || Array.isArray(r)) fail('قاعدة غير صالحة');
+        const keyword = typeof r.keyword === 'string' ? r.keyword.trim() : '';
+        const emoji = typeof r.emoji === 'string' ? r.emoji.trim() : '';
+        if (!keyword || keyword.length > 100) fail('الكلمة المفتاحية يجب أن تكون بين 1 و 100 حرف');
+        if (!emoji || emoji.length > 64) fail('الإيموجي غير صالح');
+        return { keyword, emoji };
       });
     }
     default: fail('نوع غير معروف');

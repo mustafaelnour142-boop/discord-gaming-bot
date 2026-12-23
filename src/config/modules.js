@@ -39,6 +39,8 @@ const modules = [
   { id: 'counters', path: 'counters.enabled', emoji: '🔢', name: 'قنوات الإحصائيات', desc: 'قنوات أعضاء/بوتات/أونلاين تتحدث دوريًا', commands: ['counters'] },
   { id: 'sticky', path: 'sticky.enabled', emoji: '📌', name: 'الرسالة اللاصقة', desc: 'رسالة ثابتة أسفل قناة يعاد نشرها', commands: ['sticky'] },
   { id: 'achievements', path: 'achievements.enabled', emoji: '🏅', name: 'الإنجازات', desc: 'إنجازات محفوظة للعضو مع إعلان عند الفتح', commands: ['achievements'] },
+  { id: 'starboard', path: 'starboard.enabled', emoji: '⭐', name: 'Starboard', desc: 'أفضل الرسائل بنجوم الأعضاء في قناة خاصة', commands: ['starboard'] },
+  { id: 'autoReactions', path: 'autoReactions.enabled', emoji: '😀', name: 'التفاعلات التلقائية', desc: 'تفاعل إيموجي تلقائي على كلمات مفتاحية', commands: ['autoreact'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
 ];
 

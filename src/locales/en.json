@@ -138,7 +138,8 @@
       "upload": "📹 **{name}** uploaded a new video!",
       "short": "📱 **{name}** posted a new Short!",
       "live": "🔴 **{name}** is LIVE now! Come watch 🎮",
-      "upcoming": "⏰ **{name}** scheduled a live stream!"
+      "upcoming": "⏰ **{name}** scheduled a live stream!",
+      "post": "🟠 **{name}** posted on Reddit!"
     },
     "playing": "🎮 Playing",
     "viewers": "👀 Viewers",
@@ -163,7 +164,8 @@
     "kickOn": "🟢 Kick: enabled",
     "kickOff": "🟢 Kick: off (needs KICK_CLIENT_ID and KICK_CLIENT_SECRET in hosting settings).",
     "kickDisabled": "Kick is off: the owner must add KICK_CLIENT_ID and KICK_CLIENT_SECRET (free at kick.com/settings/developer).",
-    "badKick": "Kick channel not found."
+    "badKick": "Kick channel not found.",
+    "badReddit": "Not found on Reddit. Send r/community or u/username."
   },
   "config": {
     "channelTypes": {
@@ -547,6 +549,12 @@
     "invitesDesc": "Total invites: **{total}** • Still here: **{active}**\nInvited by: {inviter}",
     "invitesTop": "🏆 Top inviters",
     "achUnlocked": "🏅 {user} unlocked: {names}",
-    "achTitle": "🏅 Achievements of {user} ({n}/{total})"
+    "achTitle": "🏅 Achievements of {user} ({n}/{total})",
+    "starAuthor": "Author",
+    "starJump": "Message",
+    "starSetup": "Starboard set in {channel} ⭐ at {n} stars.",
+    "reactAdded": "Reaction rule #{n} added ✅",
+    "reactNone": "No rules. Add one with /autoreact add",
+    "reactList": "😀 Auto reactions"
   }
 }

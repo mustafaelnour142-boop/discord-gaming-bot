@@ -4,6 +4,7 @@
  *  - YouTube: free public channel RSS feed (youtube.com/feeds/videos.xml?channel_id=UC…). New entries are
  *    uploads, Shorts or live streams; a best-effort check of the watch page labels live streams.
  *  - Twitch: official Helix API, only when TWITCH_CLIENT_ID + TWITCH_CLIENT_SECRET are set (app access token).
+ *  - Reddit: public RSS feeds (r/<sub> or u/<user> posts), no credentials.
  *  - Kick: official public API (api.kick.com), only when KICK_CLIENT_ID + KICK_CLIENT_SECRET are set (app token).
  *  - TikTok: intentionally unsupported — no official public API for live/upload status; scraping is fragile and
  *    against its terms.
@@ -26,6 +27,7 @@ const PLATFORM = {
   youtube: { emoji: '▶️', color: 0xff0000, label: 'YouTube' },
   twitch: { emoji: '🟣', color: 0x9146ff, label: 'Twitch' },
   kick: { emoji: '🟢', color: 0x53fc18, label: 'Kick' },
+  reddit: { emoji: '🟠', color: 0xff4500, label: 'Reddit' },
 };
 
 const twitchEnabled = () => Boolean(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET);
@@ -179,6 +181,37 @@ async function pollKick(client) {
   }
 }
 
+// ---- Reddit (public RSS) ----
+/** Parse r/name, u/name or a reddit URL. Pure. Returns 'r:name' | 'u:name' | null. */
+function parseRedditInput(input) {
+  const s = String(input || '').trim();
+  const m = s.match(/(?:reddit\.com\/)?(r|u|user)\/([A-Za-z0-9_-]{2,30})/i) || s.match(/^([A-Za-z0-9_-]{2,30})$/);
+  if (!m) return null;
+  const kind = m[2] ? (m[1].toLowerCase() === 'r' ? 'r' : 'u') : 'r';
+  return `${kind}:${(m[2] || m[1]).toLowerCase()}`;
+}
+const redditFeedUrl = (id) => { const [k, n] = String(id).split(':'); return `https://www.reddit.com/${k === 'u' ? 'user' : 'r'}/${n}/.rss`; };
+function normalizeReddit(feed, id) {
+  return (feed?.items || []).slice(0, 15).map((it) => ({
+    id: String(it.id || it.link || ''), title: it.title || '', url: it.link || '',
+    author: it.author || id, date: it.isoDate || it.pubDate || null,
+  })).filter((x) => x.id && x.url);
+}
+async function fetchReddit(id) {
+  const feed = await parser.parseURL(redditFeedUrl(id));
+  return { title: feed.title || id, items: normalizeReddit(feed, id) };
+}
+async function pollReddit(client) {
+  for (const [id, rows] of group(streams.byPlatform('reddit'))) {
+    let feed;
+    try { feed = await fetchReddit(rows[0].channel_id); } catch (e) { logger.debug(`[streams] reddit ${id}`, e.message); continue; }
+    const recent = Date.now() - 3 * 864e5;
+    for (const item of freshItems(sourceKey('reddit', id), feed.items)) {
+      if (item.date && Date.parse(item.date) < recent) continue;
+      await announce(client, rows, item, 'post');
+    }
+  }
+}
 function alertEmbed(guildId, creator, item, kind) {
   const p = PLATFORM[creator.platform];
   const name = item.author || creator.name || creator.channel_id;
@@ -264,6 +297,7 @@ async function poll(client) {
   await pollYouTube(client);
   await pollTwitch(client);
   await pollKick(client);
+  await pollReddit(client);
 }
 
-module.exports = { __announceForTests: announce, poll, pollYouTube, pollTwitch, fetchYouTube, resolveHandle, parseYouTubeInput, parseTwitchInput, normalizeYouTube, freshItems, twitchEnabled, twitchUser, kickEnabled, kickChannel, parseKickInput, normalizeKickChannel, pollKick, alertEmbed, sourceKey, PLATFORM };
+module.exports = { __announceForTests: announce, poll, pollYouTube, pollTwitch, fetchYouTube, resolveHandle, parseYouTubeInput, parseTwitchInput, normalizeYouTube, freshItems, twitchEnabled, twitchUser, kickEnabled, kickChannel, parseKickInput, normalizeKickChannel, pollKick, parseRedditInput, normalizeReddit, fetchReddit, pollReddit, alertEmbed, sourceKey, PLATFORM };

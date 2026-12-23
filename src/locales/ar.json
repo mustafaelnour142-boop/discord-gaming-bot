@@ -807,7 +807,8 @@
       "upload": "📹 **{name}** نشر فيديو جديد!",
       "short": "📱 **{name}** نشر Short جديد!",
       "live": "🔴 **{name}** بدأ بث مباشر الآن! تعالوا 🎮",
-      "upcoming": "⏰ **{name}** جدول بث مباشر قريباً!"
+      "upcoming": "⏰ **{name}** جدول بث مباشر قريباً!",
+      "post": "🟠 **{name}** نشر منشورًا جديدًا على Reddit!"
     },
     "playing": "🎮 اللعبة",
     "viewers": "👀 المشاهدون",
@@ -832,7 +833,8 @@
     "kickOn": "🟢 Kick: مفعّل",
     "kickOff": "🟢 Kick: غير مفعّل (يحتاج KICK_CLIENT_ID و KICK_CLIENT_SECRET في إعدادات الاستضافة).",
     "kickDisabled": "Kick غير مفعّل: يحتاج المالك إضافة KICK_CLIENT_ID و KICK_CLIENT_SECRET (مجانًا من kick.com/settings/developer).",
-    "badKick": "لم أجد قناة Kick بهذا الاسم."
+    "badKick": "لم أجد قناة Kick بهذا الاسم.",
+    "badReddit": "لم أجد هذا على Reddit. أرسل r/اسم_المجتمع أو u/اسم_المستخدم."
   },
   "kalja": {
     "entryTitle": "🤣 كلجة #{id}",
@@ -1203,6 +1205,12 @@
     "invitesDesc": "إجمالي الدعوات: **{total}** • لسه موجودين: **{active}**\nدعاه: {inviter}",
     "invitesTop": "🏆 الأكثر دعوة",
     "achUnlocked": "🏅 {user} فتح إنجاز: {names}",
-    "achTitle": "🏅 إنجازات {user} ({n}/{total})"
+    "achTitle": "🏅 إنجازات {user} ({n}/{total})",
+    "starAuthor": "الكاتب",
+    "starJump": "الرسالة",
+    "starSetup": "تم إعداد Starboard في {channel} ⭐ عند {n} نجوم.",
+    "reactAdded": "اتضافت قاعدة التفاعل رقم {n} ✅",
+    "reactNone": "ما في قواعد. ضيف بـ /autoreact add",
+    "reactList": "😀 التفاعلات التلقائية"
   }
 }

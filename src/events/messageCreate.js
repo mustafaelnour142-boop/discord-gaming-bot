@@ -31,6 +31,7 @@ module.exports = {
     const ori = require('../systems/ori');
     if (modules.isEnabled(s, 'autoresponders')) await ori.onAutorespond(message).catch(() => {});
     if (modules.isEnabled(s, 'sticky')) ori.onSticky(message);
+    if (modules.isEnabled(s, 'autoReactions')) await ori.onAutoReact(message).catch(() => {});
     if (modules.isEnabled(s, 'achievements')) ori.syncAchievements(message.guild, message.author.id).catch(() => {});
 
     // XP + coins (features 16, 19)

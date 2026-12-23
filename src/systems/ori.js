@@ -2,7 +2,7 @@
 /** Ori-parity: verification, autoresponders, invite tracker, counters, sticky, achievements. */
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits } = require('discord.js');
 const settings = require('../db/repositories/settings');
-const { ori: repo, members } = require('../db/repositories');
+const { ori: repo, members, stats } = require('../db/repositories');
 const embeds = require('../utils/embeds');
 const { t } = require('../utils/i18n');
 const logger = require('../utils/logger');
@@ -231,6 +231,44 @@ async function syncAchievements(guild, userId, { announce = true } = {}) {
   return fresh;
 }
 
+// ---- auto reactions (keyword -> emoji reaction) ----
+async function onAutoReact(message) {
+  const s = settings.get(message.guild.id);
+  if (s.autoReactions?.enabled === false) return 0;
+  const c = norm(message.content); let n = 0;
+  for (const r of s.autoReactions?.rules || []) {
+    if (r?.keyword && r?.emoji && c.includes(norm(r.keyword))) {
+      await message.react(r.emoji).then(() => n++).catch((e) => logger.warn('[autoreact]', e.message));
+      if (n >= 3) break;
+    }
+  }
+  return n;
+}
+// ---- starboard (⭐ threshold -> hall-of-fame channel, once per message) ----
+async function onStarReaction(reaction) {
+  const message = reaction.message;
+  if (!message?.guild) return false;
+  const s = settings.get(message.guild.id);
+  if (s.starboard?.enabled === false || !s.starboard?.channelId) return false;
+  if (reaction.emoji.name !== (s.starboard.emoji || '⭐')) return false;
+  if (message.channel.id === s.starboard.channelId || message.author?.bot) return false;
+  if ((reaction.count || 0) < (s.starboard.threshold || 3)) return false;
+  const src = `starboard:${message.guild.id}`;
+  if (stats.newsSeen(src, message.id)) return false;
+  const ch = message.guild.channels.cache.get(s.starboard.channelId);
+  if (!ch?.isTextBased()) { logger.warn('[starboard] channel missing', message.guild.id); return false; }
+  const e = embeds.base(message.guild.id).setTitle(`${s.starboard.emoji || '⭐'} ${reaction.count}`)
+    .setDescription(String(message.content || '').slice(0, 2000) || '—')
+    .addFields({ name: t(message.guild.id, 'ori.starAuthor'), value: `<@${message.author.id}>`, inline: true },
+      { name: t(message.guild.id, 'ori.starJump'), value: `[↗](${message.url})`, inline: true });
+  const img = message.attachments?.find?.((a) => a.contentType?.startsWith('image/'));
+  if (img) e.setImage(img.url);
+  const sent = await ch.send({ embeds: [e], allowedMentions: { parse: [] } })
+    .catch((err) => { logger.warn('[starboard] send', err.message); return null; });
+  if (!sent) return false;
+  stats.markNews(src, message.id);
+  return true;
+}
 async function handleComponent(interaction, { action, args }) {
   if (action === 'verify') return handleVerify(interaction);
   if (action === 'approve' || action === 'reject') return handleDecision(interaction, action, args?.[0]);
@@ -240,5 +278,5 @@ async function handleComponent(interaction, { action, args }) {
 module.exports = {
   customIdPrefix: 'ori', handleComponent, matchRule, onAutorespond, onSticky, repostSticky,
   verifyPanel, grantVerified, snapshotInvites, diffInvites, onJoinInvite, onLeaveInvite,
-  counterNames, tickCounters, setupCounters, ACHIEVEMENTS, earnedIds, syncAchievements,
+  counterNames, tickCounters, setupCounters, ACHIEVEMENTS, earnedIds, syncAchievements, onAutoReact, onStarReaction,
 };
