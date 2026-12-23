@@ -2,11 +2,13 @@
 const { Events } = require('discord.js');
 const logging = require('../systems/logging');
 const tempVoice = require('../systems/tempVoice');
+const voiceAi = require('../systems/voiceAi');
 const { t } = require('../utils/i18n');
 module.exports = {
   name: Events.VoiceStateUpdate,
   async execute(client, oldState, newState) {
     await tempVoice.onVoiceUpdate(oldState, newState); // feature 34
+    voiceAi.onVoiceState(oldState, newState); // live voice: leave when channel empties
     if (oldState.channelId === newState.channelId || !newState.member || newState.member.user.bot) return;
     const g = newState.guild.id;
     let desc;

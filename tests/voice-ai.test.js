@@ -1,0 +1,102 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const v = require('../src/systems/voiceAi');
+
+test('downsample 48k stereo -> 16k mono averages channels and frames', () => {
+  const buf = Buffer.alloc(12 * 4); // 12 frames -> 4 out
+  for (let i = 0; i < 12; i++) { buf.writeInt16LE(3000, i * 4); buf.writeInt16LE(1000, i * 4 + 2); }
+  const out = v.downsample48StereoTo16Mono(buf);
+  assert.equal(out.length, 8);
+  assert.equal(out.readInt16LE(0), 2000);
+  // 100ms chunk: 4800 frames in -> 1600 samples out
+  assert.equal(v.downsample48StereoTo16Mono(Buffer.alloc(4800 * 4)).length, 3200);
+});
+
+test('upsample 24k mono -> 48k stereo interpolates and duplicates', () => {
+  const buf = Buffer.alloc(4); buf.writeInt16LE(0, 0); buf.writeInt16LE(1000, 2);
+  const out = v.upsample24MonoTo48Stereo(buf);
+  assert.equal(out.length, 16);
+  assert.equal(out.readInt16LE(0), 0);
+  assert.equal(out.readInt16LE(4), 500); assert.equal(out.readInt16LE(6), 500);
+  assert.equal(out.readInt16LE(8), 1000);
+  assert.equal(v.upsample24MonoTo48Stereo(Buffer.alloc(0)).length, 0);
+});
+
+test('buildSetup: model, voice whitelist, Arabic instruction, personality override', () => {
+  const s = v.buildSetup({ model: 'gemini-4-live', voice: 'Kore', language: 'ar', guildName: 'UCHIHA CLAN' }).setup;
+  assert.equal(s.model, 'models/gemini-4-live');
+  assert.deepEqual(s.generationConfig.responseModalities, ['AUDIO']);
+  assert.equal(s.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
+  assert.match(s.systemInstruction.parts[0].text, /UCHIHA CLAN/);
+  assert.match(s.systemInstruction.parts[0].text, /Arabic/);
+  const bad = v.buildSetup({ model: 'm', voice: 'Nope', personality: 'كن مرحًا' }).setup;
+  assert.equal(bad.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Puck');
+  assert.match(bad.systemInstruction.parts[0].text, /كن مرحًا/);
+});
+
+test('parseServerMessage: setup/audio/interrupted/error/ignore', () => {
+  assert.equal(v.parseServerMessage({ setupComplete: {} }).type, 'setup');
+  const audio = v.parseServerMessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.from([1, 2]).toString('base64') } }] } } });
+  assert.equal(audio.type, 'audio'); assert.deepEqual([...audio.data], [1, 2]);
+  assert.equal(v.parseServerMessage({ serverContent: { interrupted: true } }).type, 'interrupted');
+  assert.equal(v.parseServerMessage({ serverContent: { turnComplete: true } }).type, 'turnComplete');
+  assert.equal(v.parseServerMessage({ error: { message: 'quota' } }).type, 'error');
+  assert.equal(v.parseServerMessage(null).type, 'ignore');
+});
+
+test('audioInputMessage carries 16k pcm base64', () => {
+  const m = v.audioInputMessage(Buffer.from([9, 9]));
+  assert.equal(m.realtimeInput.audio.mimeType, 'audio/pcm;rate=16000');
+  assert.equal(Buffer.from(m.realtimeInput.audio.data, 'base64')[0], 9);
+});
+
+test('daily usage guard accumulates and resets next day', () => {
+  const g = 'guild-test-' + Date.now();
+  const now = new Date('2026-12-23T10:00:00Z');
+  assert.equal(v.canStart(g, 60, now), true);
+  v.addUsage(g, 45, now); v.addUsage(g, 20, now);
+  assert.equal(v.usedToday(g, now), 65);
+  assert.equal(v.canStart(g, 60, now), false);
+  assert.equal(v.canStart(g, 0, now), true); // 0 = unlimited
+  assert.equal(v.usedToday(g, new Date('2026-12-24T10:00:00Z')), 0);
+});
+
+test('/voice-ai is admin-only: default_member_permissions + runtime guard', async () => {
+  const { PermissionFlagsBits, PermissionsBitField } = require('discord.js');
+  const cmd = require('../src/commands/community/voiceai');
+  const json = cmd.data.toJSON();
+  assert.equal(BigInt(json.default_member_permissions), PermissionFlagsBits.ManageGuild);
+  assert.equal(cmd.permission, 'admin');
+  const base = { guildId: 'g1', options: { getSubcommand: () => 'status' } };
+  await assert.rejects(
+    () => cmd.execute({ ...base, memberPermissions: new PermissionsBitField(PermissionFlagsBits.SendMessages) }),
+    (e) => e.key === 'voiceai.adminOnly' || /voiceai\.adminOnly/.test(e.message),
+  );
+  for (const flag of [PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild]) {
+    // status path replies via reply.info; a stub interaction that throws later still proves the guard passed
+    let guardPassed = false;
+    try {
+      await cmd.execute({ ...base, memberPermissions: new PermissionsBitField(flag), guild: { id: 'g1' }, reply: async () => { guardPassed = true; }, deferReply: async () => {}, editReply: async () => { guardPassed = true; }, followUp: async () => { guardPassed = true; } });
+      guardPassed = true;
+    } catch (e) { assert.notEqual(e.key, 'voiceai.adminOnly'); guardPassed = true; }
+    assert.equal(guardPassed, true);
+  }
+});
+
+test('opus roundtrip through prism decoder produces 48k stereo pcm', async (t) => {
+  try { require('@discordjs/opus'); } catch { try { require('opusscript'); } catch { return t.skip('no opus library in this environment'); } }
+  const prism = require('prism-media');
+  const { PassThrough } = require('node:stream');
+  const enc = new prism.opus.Encoder({ rate: 48000, channels: 2, frameSize: 960 });
+  const dec = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
+  const pcm = Buffer.alloc(960 * 4);
+  for (let i = 0; i < 960; i++) { const s = Math.round(8000 * Math.sin(i / 10)); pcm.writeInt16LE(s, i * 4); pcm.writeInt16LE(s, i * 4 + 2); }
+  const out = await new Promise((resolve, reject) => {
+    const chunks = [];
+    dec.on('data', (c) => chunks.push(c)); dec.on('end', () => resolve(Buffer.concat(chunks))); dec.on('error', reject);
+    enc.pipe(dec); enc.end(pcm);
+  });
+  assert.equal(out.length, 960 * 4);
+  assert.equal(v.downsample48StereoTo16Mono(out).length, 320 * 2);
+});

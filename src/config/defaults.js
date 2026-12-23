@@ -156,6 +156,7 @@ module.exports = {
   achievements: { enabled: true, announceChannelId: null }, // persisted achievement unlocks (/achievements)
   starboard: { enabled: true, channelId: null, threshold: 3, emoji: '⭐' }, // ⭐-threshold hall of fame (inert until channel set)
   autoReactions: { enabled: true, rules: [] }, // [{keyword, emoji}] auto-react rules (/autoreact)
+  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', personality: null, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }
