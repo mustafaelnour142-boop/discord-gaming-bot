@@ -58,7 +58,7 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: var(--bg); transition: opacity .35s var(--ease), visibility .35s; }
 .splash.gone { opacity: 0; visibility: hidden; }
 .splash-inner { display: grid; justify-items: center; gap: 18px; text-align: center; padding: 24px; }
-.logo-mark { width: 72px; height: 72px; filter: drop-shadow(0 10px 30px rgba(var(--a1-rgb), .55)); }
+.logo-mark { border-radius:50%; object-fit:cover; width: 72px; height: 72px; filter: drop-shadow(0 10px 30px rgba(var(--a1-rgb), .55)); }
 .splash .logo-mark { animation: float 2.4s var(--ease) infinite; }
 .splash-title { font-weight: 800; font-size: 1.1rem; }
 .splash-sub { color: var(--muted); font-size: .9rem; min-height: 1.4em; }
