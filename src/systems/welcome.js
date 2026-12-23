@@ -7,7 +7,7 @@
  * 🎉 on the member's first message, returning-member wording, optional
  * auto-delete, optional welcome DM. Every option is dashboard-controlled.
  */
-const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
 const settings = require('../db/repositories/settings');
 const { t, format } = require('../utils/i18n');
 const embeds = require('../utils/embeds');
@@ -98,6 +98,64 @@ async function onFirstMessage(message) {
   } catch (err) { logger.debug('[welcome] first-message check failed:', err.message); return false; }
 }
 
+/** Normalize a channel name for welcome discovery (strip decoration/emoji/separators, unify Arabic). */
+function normalizeChannelName(name) {
+  return String(name || '').toLowerCase()
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[^a-z0-9\u0590-\u08ff]+/g, '');
+}
+const WELCOME_NAMES = new Set(['welcome', 'welcomes', 'welcomechannel', 'newcomers', 'newmembers', 'arrivals', 'greetings', 'willkommen',
+  'ترحيب', 'الترحيب', 'اهلا', 'اهلاوسهلا', 'مرحبا', 'استقبال', 'الاستقبال', 'الاعضاءالجدد', 'عضوجديد']);
+const LEAVE_NAMES = new Set(['leave', 'goodbye', 'farewell', 'مغادره', 'المغادره', 'وداع', 'الوداع']);
+
+/** A channel the bot can actually post in (text-based + View/Send when permissions are known). */
+function canPost(channel, guild) {
+  if (!channel?.isTextBased?.() || typeof channel.send !== 'function') return false;
+  try {
+    const me = guild?.members?.me;
+    const perms = me && channel.permissionsFor?.(me);
+    if (perms && typeof perms.has === 'function'
+      && (!perms.has(PermissionFlagsBits.SendMessages) || !perms.has(PermissionFlagsBits.ViewChannel))) return false;
+  } catch { /* unknown permissions → try and report on failure */ }
+  return true;
+}
+
+/** Find an existing welcome/leave channel by name (👋・welcome, الترحيب…), exact first, then containing. */
+function findChannelByName(guild, names, contains) {
+  const all = [...(guild?.channels?.cache?.values?.() || [])].filter((c) => canPost(c, guild));
+  return all.find((c) => names.has(normalizeChannelName(c.name)))
+    || all.find((c) => contains.some((k) => normalizeChannelName(c.name).includes(k)))
+    || null;
+}
+
+/**
+ * Resolve where the welcome goes — NEVER silently nowhere:
+ * configured channels.welcome → a welcome channel found by name (persisted to
+ * settings so the dashboard shows it) → the guild system channel → null
+ * (caller logs + alerts staff). A configured-but-unwritable channel falls
+ * through to discovery instead of swallowing the card.
+ */
+function resolveWelcomeChannel(member, s) {
+  const guild = member.guild;
+  const configured = s.channels?.welcome ? guild.channels.cache.get(s.channels.welcome) : null;
+  if (configured && canPost(configured, guild)) return { channel: configured, via: 'configured' };
+  if (s.channels?.welcome) logger.warn(`[welcome] configured channel ${s.channels.welcome} missing/unwritable in ${guild.id}, discovering by name`);
+  const discovered = findChannelByName(guild, WELCOME_NAMES, ['welcome', 'ترحيب', 'استقبال', 'willkommen']);
+  if (discovered) {
+    try { settings.set(guild.id, 'channels.welcome', discovered.id); } catch (e) { logger.warn('[welcome] persist discovered channel failed:', e.message); }
+    logger.info?.(`[welcome] discovered #${discovered.name} in ${guild.id}, saved as channels.welcome`);
+    return { channel: discovered, via: 'discovered' };
+  }
+  if (guild.systemChannel && canPost(guild.systemChannel, guild)) return { channel: guild.systemChannel, via: 'system' };
+  return { channel: null, via: null };
+}
+
+/** Loud failure: log + staff alert (deduped by alertStaff), never silence. */
+async function reportFailure(guild, text) {
+  logger.warn(`[welcome] ${text} (guild ${guild.id})`);
+  try { await require('./aiadminServer').alertStaff(guild, '⚠️ الترحيب: ' + text, 'welcome-fail'); } catch { /* logged above */ }
+}
+
 function buttonsRow(member, s) {
   const w = s.welcome || {};
   const g = member.guild.id;
@@ -144,19 +202,30 @@ async function onJoin(member) {
     .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
     .setFooter({ text: t(g, 'welcome.footer', vars(member)) });
   if (/^#[0-9a-f]{6}$/i.test(w.color || '')) e.setColor(w.color);
-  const channel = s.channels.welcome && member.guild.channels.cache.get(s.channels.welcome);
-  if (channel?.isTextBased()) {
+  const { channel } = resolveWelcomeChannel(member, s);
+  if (!channel) {
+    await reportFailure(member.guild, 'عضو جديد دخل وما لقيتش قناة ترحيب أكتب فيها (لا إعداد channels.welcome ولا قناة اسمها welcome/ترحيب ولا قناة نظام). عيّن قناة الترحيب من اللوحة أو سمّي قناة welcome.');
+  } else {
     const files = [];
     if (w.card !== false) {
       const png = await renderCard(member, { returning })
-        .catch((err) => { logger.warn('[welcome] card render failed, falling back to embed:', err.message); return null; });
+        .catch(async (err) => { await reportFailure(member.guild, `فشل رسم كرت الترحيب، اتبعت Embed بداله: ${err.message}`); return null; });
       if (png) { files.push(new AttachmentBuilder(png, { name: 'welcome.png' })); e.setImage('attachment://welcome.png'); }
     }
     if (!files.length) { const url = backgroundUrl(s); if (url) e.setImage(url); }
     const topText = t(g, returning ? 'welcome.returningTop' : 'welcome.topText', vars(member));
     const sent = await channel.send({
       content: topText || `<@${member.id}>`, embeds: [e], files, components: buttonsRow(member, s),
-    }).catch((x) => { logger.warn('[welcome] send failed:', x.message); return null; });
+    }).catch(async (x) => {
+      // Card attachment can be the blocker (AttachFiles): retry embed-only once.
+      if (files.length) {
+        e.setImage(backgroundUrl(s) || null);
+        const retry = await channel.send({ content: topText || `<@${member.id}>`, embeds: [e], components: buttonsRow(member, s) }).catch(() => null);
+        if (retry) { await reportFailure(member.guild, `كرت الترحيب اتبعت من غير صورة في #${channel.name}: ${x.message} (غالبًا صلاحية AttachFiles).`); return retry; }
+      }
+      await reportFailure(member.guild, `فشل إرسال الترحيب في #${channel.name}: ${x.message}`);
+      return null;
+    });
     if (sent) {
       if (w.reactWave !== false && typeof sent.react === 'function') await sent.react('👋').catch((x) => logger.debug('[welcome] wave react failed:', x.message));
       const mins = Number(w.autoDeleteMinutes) || 0;
@@ -169,14 +238,18 @@ async function onJoin(member) {
 async function onLeave(member) {
   const s = settings.get(member.guild.id);
   const g = member.guild.id;
-  if (!s.leave.enabled || !s.channels.leave) return;
-  const channel = member.guild.channels.cache.get(s.channels.leave);
-  if (!channel?.isTextBased()) return;
+  if (!s.leave.enabled) return;
+  let channel = s.channels.leave ? member.guild.channels.cache.get(s.channels.leave) : null;
+  if (!channel || !canPost(channel, member.guild)) {
+    channel = findChannelByName(member.guild, LEAVE_NAMES, ['goodbye', 'وداع', 'مغادره']);
+    if (channel) { try { settings.set(g, 'channels.leave', channel.id); } catch { /* best effort */ } }
+  }
+  if (!channel) { logger.warn(`[welcome] leave: no leave channel in ${g}, skipped visibly`); return; }
   const e = embeds.base(g, 'warning').setDescription(t(g, 'leave.message', vars(member))).setThumbnail(member.user.displayAvatarURL({ size: 128 }));
-  await channel.send({ embeds: [e] }).catch(() => {});
+  await channel.send({ embeds: [e] }).catch((x) => logger.warn('[welcome] leave send failed:', x.message));
 }
 
 /** Preview used by /config welcome-test */
 function preview(member) { return { title: t(member.guild.id, 'welcome.title', vars(member)), message: t(member.guild.id, 'welcome.message', vars(member)) }; }
 
-module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder };
+module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, canPost };

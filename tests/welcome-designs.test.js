@@ -123,3 +123,38 @@ test('options off: no wave reaction, no buttons, card off falls back to embed im
   assert.strictEqual(msg.payload.files.length, 0);
   assert.match(msg.payload.embeds[0].data.image.url, /unsplash/, 'preset photo shown in embed when card is off');
 });
+
+test('no configured channel: welcome discovered by name, persisted, card sent (the UCHIHA bug)', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-disc'; guild.name = 'UCHIHA CLAN'; guild.memberCount = 15;
+  const sent = [];
+  const ch = { id: 'ch-disc', name: '👋・welcome', type: ChannelType.GuildText, isTextBased: () => true,
+    send: async (m) => { const msg = { id: 'm9', payload: m, reactions: [], react: async (e) => msg.reactions.push(e) }; sent.push(msg); return msg; } };
+  guild.channels.cache.set(ch.id, ch);
+  settings.set('g-welcome-disc', 'welcome.background', 'none');
+  assert.strictEqual(settings.get('g-welcome-disc').channels.welcome, null, 'starts unconfigured');
+  const member = M.makeMember(guild, M.makeUser('777777777777777777', 'NewOne'), 1);
+  await welcome.onJoin(member);
+  assert.strictEqual(sent.length, 1, 'card message sent without manual setup');
+  assert.strictEqual(sent[0].payload.files.length, 1, 'welcome card attached');
+  assert.strictEqual(settings.get('g-welcome-disc').channels.welcome, 'ch-disc', 'discovered channel persisted');
+});
+
+test('Arabic welcome channel name discovered; unwritable configured channel falls through', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-ar'; guild.memberCount = 3;
+  const sent = [];
+  const ch = { id: 'ch-ar', name: '🌟・الترحيب', type: ChannelType.GuildText, isTextBased: () => true,
+    send: async (m) => { sent.push(m); return { id: 'm', react: async () => {} }; } };
+  guild.channels.cache.set(ch.id, ch);
+  settings.set('g-welcome-ar', 'channels.welcome', 'missing-id');
+  settings.set('g-welcome-ar', 'welcome.background', 'none');
+  await welcome.onJoin(M.makeMember(guild, M.makeUser('888888888888888888', 'Arab'), 1));
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(settings.get('g-welcome-ar').channels.welcome, 'ch-ar');
+});
+
+test('no welcome channel anywhere: resolves null (loud failure path, no throw)', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-none'; guild.memberCount = 2;
+  const member = M.makeMember(guild, M.makeUser('999999999999999999', 'Lost'), 1);
+  assert.strictEqual(welcome.resolveWelcomeChannel(member, settings.get('g-welcome-none')).channel, null);
+  await welcome.onJoin(member); // must not throw
+});
