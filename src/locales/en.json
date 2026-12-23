@@ -576,6 +576,7 @@
     "already": "I'm already in a voice channel. Use `/voice-ai leave` first.",
     "dailyLimit": "Daily live-voice limit reached ({limit} min). Try tomorrow or raise it in the dashboard.",
     "joinFailed": "Could not join the voice channel. Check my permissions and retry.",
-    "status": "State: {state}\nUsed today: {used}/{limit} min\nSession limit: {session} min"
+    "status": "State: {state}\nUsed today: {used}/{limit} min\nSession limit: {session} min",
+    "adminOnly": "Live voice is admin-only. You need Administrator or Manage Server permission to use /voice-ai."
   }
 }

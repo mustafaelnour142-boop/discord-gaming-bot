@@ -6,12 +6,15 @@ const voiceAi = require('../../systems/voiceAi');
 const gemini = require('../../systems/ai/gemini');
 
 module.exports = {
-  data: new SlashCommandBuilder().setName('voice-ai').setDescription('الصوت المباشر: البوت يدخل الروم ويتكلم معاكم صوتيًا')
+  data: new SlashCommandBuilder().setName('voice-ai').setDescription('الصوت المباشر: البوت يدخل الروم ويتكلم معاكم صوتيًا (للإدارة فقط)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName('join').setDescription('يدخل رومك الصوتي ويبدأ الكلام'))
     .addSubcommand((s) => s.setName('leave').setDescription('يخرج من الروم الصوتي'))
     .addSubcommand((s) => s.setName('status').setDescription('حالة جلسة الصوت والاستخدام اليومي')),
+  permission: 'admin',
   cooldown: 5,
   async execute(interaction) {
+    if (!interaction.memberPermissions?.any([PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild])) throw new UserError('voiceai.adminOnly');
     const sub = interaction.options.getSubcommand();
     const cfg = voiceAi.cfgFor(interaction.guildId);
     if (sub === 'status') {

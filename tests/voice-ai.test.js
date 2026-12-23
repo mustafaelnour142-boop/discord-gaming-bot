@@ -62,6 +62,28 @@ test('daily usage guard accumulates and resets next day', () => {
   assert.equal(v.usedToday(g, new Date('2026-12-24T10:00:00Z')), 0);
 });
 
+test('/voice-ai is admin-only: default_member_permissions + runtime guard', async () => {
+  const { PermissionFlagsBits, PermissionsBitField } = require('discord.js');
+  const cmd = require('../src/commands/community/voiceai');
+  const json = cmd.data.toJSON();
+  assert.equal(BigInt(json.default_member_permissions), PermissionFlagsBits.ManageGuild);
+  assert.equal(cmd.permission, 'admin');
+  const base = { guildId: 'g1', options: { getSubcommand: () => 'status' } };
+  await assert.rejects(
+    () => cmd.execute({ ...base, memberPermissions: new PermissionsBitField(PermissionFlagsBits.SendMessages) }),
+    (e) => e.key === 'voiceai.adminOnly' || /voiceai\.adminOnly/.test(e.message),
+  );
+  for (const flag of [PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild]) {
+    // status path replies via reply.info; a stub interaction that throws later still proves the guard passed
+    let guardPassed = false;
+    try {
+      await cmd.execute({ ...base, memberPermissions: new PermissionsBitField(flag), guild: { id: 'g1' }, reply: async () => { guardPassed = true; }, deferReply: async () => {}, editReply: async () => { guardPassed = true; }, followUp: async () => { guardPassed = true; } });
+      guardPassed = true;
+    } catch (e) { assert.notEqual(e.key, 'voiceai.adminOnly'); guardPassed = true; }
+    assert.equal(guardPassed, true);
+  }
+});
+
 test('opus roundtrip through prism decoder produces 48k stereo pcm', async (t) => {
   try { require('@discordjs/opus'); } catch { try { require('opusscript'); } catch { return t.skip('no opus library in this environment'); } }
   const prism = require('prism-media');
