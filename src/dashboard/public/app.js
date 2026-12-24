@@ -1337,11 +1337,12 @@
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
           ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
         </div>
-        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div>${logo()}
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-neon" alt="">
           <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
       </section>
+      <section class="w-games" aria-label="Games"><span>🎮 Fortnite</span><span>🔥 Free Fire</span><span>🚗 GTA</span><span>🤖 AI</span><span>🎙️ Voice AI</span></section>
       <section class="w-features">${feat.map(([ic, k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(`${k}d`))}</span></div>`).join('')}</section>
       <footer class="w-credit" style="text-align:center;padding:18px 12px 26px;opacity:.8;font-size:.9rem">👨‍💻 ${esc(t('w.designer'))} <b>Mustafa Elnour</b> · <a href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram</a> · <a href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok</a> · <a href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer></div>`;
     $('#otherAcct')?.addEventListener('click', () => { localStorage.removeItem('nx.user'); renderWelcome({}); });

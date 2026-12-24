@@ -6,7 +6,7 @@ const LOGO = '<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><cir
 
 function layout(title, body) {
   return `<!doctype html><html lang="ar" dir="rtl" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#05060d"><title>${esc(title)} · NEXORA</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"></head>
+<meta name="theme-color" content="#05060d"><title>${esc(title)} · NEXORA</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css?v=20261224-neon"></head>
 <body class="standalone"><main class="center-page"><div class="card state-card hero-card">${body}</div></main></body></html>`;
 }
 
