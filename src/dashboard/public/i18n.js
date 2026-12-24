@@ -159,6 +159,8 @@ window.I18N = (() => {
     [/^استعادة النسخة #(\d+)( \(الإعدادات فقط\))?؟ سيتم استبدال البيانات الحالية\.$/, ['Restore backup #$1$2? Current data will be replaced.', 'Backup #$1$2 wiederherstellen? Aktuelle Daten werden ersetzt.']],
     [/^(\d[\d,.٬]*)د$/, ['$1 min', '$1 Min.']],
   ];
+  // Languages without a full dictionary fall back to English strings (dir/locale still apply).
+  for (const l of Object.keys(LANGS)) if (!UI[l]) UI[l] = UI.en;
   const MAPS = {};
   COLS.forEach((l, i) => { MAPS[l] = new Map(CONTENT.map((r) => [r[0], r[i + 1]])); });
 

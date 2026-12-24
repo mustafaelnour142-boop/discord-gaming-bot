@@ -46,5 +46,5 @@ test('splash watchdog offers retry after 15s', () => {
 test('timeout message exists in ar/en/de and SW cache version bumped', () => {
   const i18n = pub('i18n.js');
   assert.strictEqual((i18n.match(/'e\.timeout':/g) || []).length, 3);
-  assert.match(pub('sw.js'), /const VERSION = 'nexus-v3';/);
+  assert.match(pub('sw.js'), /const VERSION = 'nexora-neon-20261224';/);
 });
