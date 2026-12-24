@@ -5,6 +5,15 @@ window.I18N = (() => {
     ar: { name: 'العربية', dir: 'rtl', locale: 'ar-EG' },
     en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
     de: { name: 'Deutsch', dir: 'ltr', locale: 'de-DE' },
+    fr: { name: 'Français', dir: 'ltr', locale: 'fr-FR' }, es: { name: 'Español', dir: 'ltr', locale: 'es-ES' },
+    pt: { name: 'Português', dir: 'ltr', locale: 'pt-BR' }, it: { name: 'Italiano', dir: 'ltr', locale: 'it-IT' },
+    nl: { name: 'Nederlands', dir: 'ltr', locale: 'nl-NL' }, ru: { name: 'Русский', dir: 'ltr', locale: 'ru-RU' },
+    tr: { name: 'Türkçe', dir: 'ltr', locale: 'tr-TR' }, fa: { name: 'فارسی', dir: 'rtl', locale: 'fa-IR' },
+    ur: { name: 'اردو', dir: 'rtl', locale: 'ur-PK' }, hi: { name: 'हिन्दी', dir: 'ltr', locale: 'hi-IN' },
+    zh: { name: '中文', dir: 'ltr', locale: 'zh-CN' }, ja: { name: '日本語', dir: 'ltr', locale: 'ja-JP' },
+    ko: { name: '한국어', dir: 'ltr', locale: 'ko-KR' }, id: { name: 'Bahasa Indonesia', dir: 'ltr', locale: 'id-ID' },
+    pl: { name: 'Polski', dir: 'ltr', locale: 'pl-PL' }, uk: { name: 'Українська', dir: 'ltr', locale: 'uk-UA' },
+    sv: { name: 'Svenska', dir: 'ltr', locale: 'sv-SE' },
   };
   // ---- interface strings (keyed)
   const UI = {

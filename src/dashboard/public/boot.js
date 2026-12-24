@@ -6,8 +6,8 @@
   var th = p.theme || 'dark';
   if (th === 'system') th = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   d.setAttribute('data-theme', th === 'light' ? 'light' : 'dark');
-  var lang = { ar: 1, en: 1, de: 1 }[p.lang] ? p.lang : 'ar';
-  d.lang = lang; d.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  var lang = { ar:1,en:1,de:1,fr:1,es:1,pt:1,it:1,nl:1,ru:1,tr:1,fa:1,ur:1,hi:1,zh:1,ja:1,ko:1,id:1,pl:1,uk:1,sv:1 }[p.lang] ? p.lang : 'ar';
+  d.lang = lang; d.dir = (lang === 'ar' || lang === 'fa' || lang === 'ur') ? 'rtl' : 'ltr';
   if (/^#[0-9a-f]{6}$/i.test(p.accent || '')) {
     var n = parseInt(p.accent.slice(1), 16);
     d.style.setProperty('--a1', p.accent); d.style.setProperty('--a1-rgb', ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255));

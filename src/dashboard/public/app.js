@@ -1585,6 +1585,33 @@
     root.innerHTML = `<div class="center-page"><div class="card state-card"><div class="state-ico">${icon('wifiOff')}</div><h2>${esc(t('e.conn'))}</h2><p>${esc(e?.message || '')}</p><div class="row"><button class="btn btn-primary" type="button" id="fatalRetry">${icon('refresh')}${esc(t('e.retry'))}</button></div></div></div>`;
     $('#fatalRetry').addEventListener('click', () => { S.me = null; S.meta = null; showSplash(t('m.loading')); route().catch(fatal); });
   }
-  applyPrefs(); localizeStatic();
+
+  // ---- settings gear: language (20), appearance, support — always available
+  function mountGear() {
+    if ($('#nxGear')) return;
+    const wrap = document.createElement('div'); wrap.id = 'nxGear';
+    const langs = Object.entries(I18N.LANGS).map(([c, l]) => `<option value="${c}" ${prefs.lang === c ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+    wrap.innerHTML = `<button class="gear-btn" type="button" id="gearBtn" aria-label="${esc(t('p.settings'))}" aria-expanded="false">${icon('settings')}</button>
+    <div class="gear-panel card hidden" id="gearPanel" role="dialog" aria-label="${esc(t('p.settings'))}">
+      <h3>⚙️ ${esc(t('p.settings'))}</h3>
+      <label class="gear-lbl">🌐 ${esc(t('st.language'))}<select id="gearLang">${langs}</select></label>
+      <label class="gear-lbl">🎨 ${esc(t('st.theme'))}<select id="gearTheme">
+        <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>${esc(t('st.dark'))}</option>
+        <option value="light" ${prefs.theme === 'light' ? 'selected' : ''}>${esc(t('st.light'))}</option>
+        <option value="system" ${prefs.theme === 'system' ? 'selected' : ''}>${esc(t('st.system'))}</option></select></label>
+      <div class="gear-links">
+        <a class="btn btn-primary" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">🛟 ${esc(t('w.support'))}</a>
+        <a class="btn btn-ghost" href="https://www.instagram.com/nexora.bot.ar" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a class="btn btn-ghost" href="https://www.facebook.com/profile.php?id=61597969650825" target="_blank" rel="noopener noreferrer">Facebook</a>
+        <a class="btn btn-ghost" href="#/settings">${esc(t('p.settings'))}</a>
+      </div>
+      <p class="dim small">🎙️ Voice AI · 🤖 ${esc(t('p.aiadmin'))} · 👋 ${esc(t('p.welcome'))}</p>
+    </div>`;
+    document.body.appendChild(wrap);
+    $('#gearBtn').addEventListener('click', () => { const p = $('#gearPanel'); p.classList.toggle('hidden'); $('#gearBtn').setAttribute('aria-expanded', String(!p.classList.contains('hidden'))); });
+    $('#gearLang').addEventListener('change', (e) => { setPrefs({ lang: e.target.value }); toast(t('st.langSet'), 'ok'); route().catch(fatal); });
+    $('#gearTheme').addEventListener('change', (e) => { setPrefs({ theme: e.target.value }); toast(t('st.themeSet'), 'ok'); });
+  }
+  applyPrefs(); localizeStatic(); mountGear();
   route().catch(fatal);
 })();
