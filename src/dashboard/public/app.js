@@ -250,7 +250,9 @@
   // ------------------------------------------------------------------ pages
   // ------------------------------------------------------------------ overlays: toasts, dialogs, popovers
   const overlays = [];
-  function pushOverlay(el, onClose) { const o = { el, onClose }; overlays.push(o); return () => { const i = overlays.indexOf(o); if (i >= 0) overlays.splice(i, 1); el.remove(); }; }
+  function lockScroll() { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); }
+  function unlockScroll() { if (!overlays.length && $('#gearPanel')?.classList.contains('hidden') !== false && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } }
+  function pushOverlay(el, onClose) { const o = { el, onClose }; overlays.push(o); lockScroll(); return () => { const i = overlays.indexOf(o); if (i >= 0) overlays.splice(i, 1); el.remove(); unlockScroll(); }; }
   function closeTopOverlay() { const o = overlays[overlays.length - 1]; if (!o) return false; o.onClose ? o.onClose() : (overlays.pop(), o.el.remove()); return true; }
   function closeOverlays() { while (overlays.length) closeTopOverlay(); }
   function logActivity(msg, kind) { const a = readJSON('nx.activity', []); a.unshift({ m: String(msg).slice(0, 160), k: kind, at: Date.now() }); writeJSON('nx.activity', a.slice(0, 25)); }
@@ -1337,7 +1339,7 @@
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
           ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
         </div>
-        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-rebuild" alt="">
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-avatarfix" alt="">
           <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
@@ -1603,12 +1605,14 @@
         <a class="btn btn-primary" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">🛟 ${esc(t('w.support'))}</a>
         <a class="btn btn-ghost" href="https://www.instagram.com/nexora.bot.ar" target="_blank" rel="noopener noreferrer">Instagram</a>
         <a class="btn btn-ghost" href="https://www.facebook.com/profile.php?id=61597969650825" target="_blank" rel="noopener noreferrer">Facebook</a>
-        <a class="btn btn-ghost" href="#/settings">${esc(t('p.settings'))}</a>
       </div>
       <p class="dim small">🎙️ Voice AI · 🤖 ${esc(t('p.aiadmin'))} · 👋 ${esc(t('p.welcome'))}</p>
     </div>`;
     document.body.appendChild(wrap);
-    $('#gearBtn').addEventListener('click', () => { const p = $('#gearPanel'); p.classList.toggle('hidden'); $('#gearBtn').setAttribute('aria-expanded', String(!p.classList.contains('hidden'))); });
+    const setGear = (open) => { const p = $('#gearPanel'); p.classList.toggle('hidden', !open); $('#gearBtn').setAttribute('aria-expanded', String(open)); if (open) { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); } else if (!overlays.length && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } };
+    $('#gearBtn').addEventListener('click', () => setGear($('#gearPanel').classList.contains('hidden')));
+    document.addEventListener('pointerdown', (e) => { if (!$('#gearPanel').classList.contains('hidden') && !wrap.contains(e.target)) setGear(false); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#gearPanel').classList.contains('hidden')) setGear(false); });
     $('#gearLang').addEventListener('change', (e) => { setPrefs({ lang: e.target.value }); toast(t('st.langSet'), 'ok'); route().catch(fatal); });
     $('#gearTheme').addEventListener('change', (e) => { setPrefs({ theme: e.target.value }); toast(t('st.themeSet'), 'ok'); });
   }
