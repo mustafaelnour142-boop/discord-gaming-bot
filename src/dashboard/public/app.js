@@ -99,7 +99,33 @@
     sparkle: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 17l.7 2.1 2.1.7-2.1.7L19 22.6l-.7-2.1-2.1-.7 2.1-.7z"/>',
     palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20 2 2 0 0 0 2-2v-.5a2 2 0 0 1 2-2h1.5A4.5 4.5 0 0 0 22 13 10 10 0 0 0 12 2z"/>',
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    door:'<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h20"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4 6 6v14h7z"/>',
+    brain:'<path d="M12 5a3 3 0 1 0-5.1 2.1A4 4 0 0 0 5 14a4 4 0 0 0 3 6.9c1.2.3 2.5-.1 3-1.2V6.3c.5-1 1-1.3 1-1.3z"/><path d="M12 5a3 3 0 1 1 5.1 2.1A4 4 0 0 1 19 14a4 4 0 0 1-3 6.9c-1.2.3-2.5-.1-3-1.2V6.3c-.5-1-1-1.3-1-1.3z"/>',
+    news:'<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V9"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"/>',
+    mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>',
+    volume:'<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/>',
+    castle:'<path d="M4 22V8l-2-2V3h5v3h3V3h4v3h3V3h5v3l-2 2v14z"/><path d="M10 22v-5a2 2 0 0 1 4 0v5"/>',
+    swords:'<path d="m14.5 12.5-8 8a2.1 2.1 0 1 1-3-3l8-8M16 16l2-2M19.5 4.5l-9 9M21 3l-3 3M9.5 12.5l8 8a2.1 2.1 0 1 0 3-3l-8-8M8 16l-2-2M4.5 4.5l9 9M3 3l3 3"/>',
+    target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    crown:'<path d="m2 8 4 4 6-7 6 7 4-4-1.5 11h-17z"/><path d="M5 22h14"/>',
+    gift:'<rect x="3" y="8" width="18" height="4"/><path d="M12 8v13M5 12v9h14v-9M12 8s-4 0-4-2.5S12 3 12 8zM12 8s4 0 4-2.5S12 3 12 8z"/>',
+    chart:'<path d="M3 3v18h18"/><path d="M8 17V9M13 17V5M18 17v-7"/>',
+    calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    flag:'<path d="M4 22V4c4-2 8 2 12 0v10c-4 2-8-2-12 0"/>',
+    moonStar:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/><path d="M19 3v4M17 5h4"/>',
+    pin:'<path d="M12 17v5M9 3h6l-1 7 3 3H7l3-3z"/>',
+    dice:'<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r=".8" fill="currentColor"/><circle cx="15.5" cy="15.5" r=".8" fill="currentColor"/><circle cx="15.5" cy="8.5" r=".8" fill="currentColor"/><circle cx="8.5" cy="15.5" r=".8" fill="currentColor"/>',
+    bot:'<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r=".8" fill="currentColor"/><circle cx="15" cy="14" r=".8" fill="currentColor"/><path d="M9 17h6"/>',
+    mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+    award:'<circle cx="12" cy="9" r="6"/><path d="m8.5 14-2 8 5.5-3 5.5 3-2-8"/>',
+    smile:'<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><circle cx="9" cy="9" r=".8" fill="currentColor"/><circle cx="15" cy="9" r=".8" fill="currentColor"/>',
+    party:'<path d="m5 21 4-12 8 8z"/><path d="M15 4h.01M19 7h.01M13 2v3M21 11h-3"/>',
+    eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+    zap:'<path d="M13 2 3 14h7l-1 8 10-12h-7z"/>',
   };
+  const MOD_ICON = { welcome:'userPlus', leave:'door', automod:'shield', aimod:'brain', logging:'scroll', leveling:'star', economy:'coins', news:'news', streams:'radio', tickets:'ticket', tempVoice:'volume', lfg:'search', clans:'castle', tournaments:'trophy', matches:'swords', challenges:'target', potw:'crown', giveaways:'gift', polls:'chart', events:'calendar', reports:'flag', afk:'moonStar', autopin:'pin', quests:'target', minigames:'dice', raidGuard:'zap', weeklySummary:'chart', aiAdmin:'bot', verification:'check', autoresponders:'message', inviteTracker:'mail', counters:'activity', sticky:'pin', achievements:'award', starboard:'star', autoReactions:'smile', voiceAi:'mic', fun:'party' };
+  const modIcon = (m, cls='') => icon(MOD_ICON[m.id] || 'grid', cls);
   const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.info}</svg>`;
   const logo = (cls = 'logo-mark') => `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#05000d" stroke="#a800ff" stroke-width="3"/><path d="M17 20 40 44h-6L25 33l3 13-8-7zM40 18l8 26h-7l-7-17z" fill="#fff"/></svg>`;
   const DISCORD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.27 18.27 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.07 0a.07.07 0 0 1 .08 0l.37.3a.08.08 0 0 1 0 .13c-.6.35-1.22.64-1.87.88a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .09.03 19.84 19.84 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>';
@@ -135,7 +161,7 @@
     const dur = kind === 'bad' ? 5200 : 3200;
     el.innerHTML = `<span class="ti">${icon(kind === 'bad' ? 'x' : kind === 'info' ? 'info' : 'check')}</span><span class="tm"></span><button class="tx" type="button" aria-label="×">${icon('x')}</button><i class="tp" style="animation-duration:${dur}ms"></i>`;
     $('.tm', el).textContent = text;
-    const wrap = $('#toasts'); wrap.appendChild(el); while (wrap.children.length > 4) wrap.firstChild.remove();
+    const wrap = $('#toasts'); if ([...wrap.children].some((x) => x.querySelector('.tm')?.textContent === text)) return; wrap.appendChild(el); while (wrap.children.length > 4) wrap.firstChild.remove();
     const kill = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
     const tm = setTimeout(kill, dur); $('.tx', el).addEventListener('click', () => { clearTimeout(tm); kill(); });
   }
@@ -221,7 +247,7 @@
     if (el.dataset.addTo) { const p = el.dataset.addTo; if (el.value) setDraft(p, [...(val(p) || []), el.value]); return; }
     const p = el.dataset.path; if (!p) return;
     const t = el.dataset.type;
-    if (t === 'toggle') setDraft(p, el.checked);
+    if (t === 'toggle') { setDraft(p, el.checked); const mc = el.closest('.mod-card'); if (mc) { mc.classList.toggle('off', !el.checked); const b = mc.querySelector('.badge'); if (b) { b.className = `badge ${el.checked ? 'ok' : 'off-b'}`; b.textContent = el.checked ? 'مفعّل' : 'معطّل'; } } }
     else if (t === 'num') setDraft(p, el.value === '' ? null : Number(el.value));
     else if (t === 'channel' || t === 'role') setDraft(p, el.value || null);
     else if (t === 'select') setDraft(p, el.value === '__default' ? null : S.fields[p]?.numeric ? Number(el.value) : el.value);
@@ -250,7 +276,7 @@
     } catch (e) { toast(`❌ ${e.message}`, 'bad'); if (e.data?.path) { const el = $(`[data-field="${CSS.escape(e.data.path)}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } finally { btn.disabled = false; }
   }
   $('#saveBtn').addEventListener('click', saveDraft);
-  $('#discardBtn').addEventListener('click', () => { S.draft = {}; setSaveBar(false); renderPage(); });
+  $('#discardBtn').addEventListener('click', async () => { const q = $('#sysSearch')?.value || $('#cmdSearch')?.value || ''; S.draft = {}; setSaveBar(false); await renderPage(true); const inp = $('#sysSearch') || $('#cmdSearch'); if (inp && q) { inp.value = q; inp.dispatchEvent(new Event('input', { bubbles: true })); } });
   window.addEventListener('beforeunload', (e) => { if (Object.keys(S.draft).length) { e.preventDefault(); e.returnValue = ''; } });
 
   // ------------------------------------------------------------------ pages
@@ -258,7 +284,7 @@
   const overlays = [];
   function lockScroll() { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); }
   function unlockScroll() { if (!overlays.length && $('#gearPanel')?.classList.contains('hidden') !== false && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } }
-  function pushOverlay(el, onClose) { const o = { el, onClose }; overlays.push(o); lockScroll(); return () => { const i = overlays.indexOf(o); if (i >= 0) overlays.splice(i, 1); el.remove(); unlockScroll(); }; }
+  function pushOverlay(el, onClose) { const o = { el, onClose }; overlays.push(o); document.body.classList.add('overlay-open'); lockScroll(); return () => { const i = overlays.indexOf(o); if (i >= 0) overlays.splice(i, 1); el.remove(); if (!overlays.length) document.body.classList.remove('overlay-open'); unlockScroll(); }; }
   function closeTopOverlay() { const o = overlays[overlays.length - 1]; if (!o) return false; o.onClose ? o.onClose() : (overlays.pop(), o.el.remove()); return true; }
   function closeOverlays() { while (overlays.length) closeTopOverlay(); }
   function logActivity(msg, kind) { const a = readJSON('nx.activity', []); a.unshift({ m: String(msg).slice(0, 160), k: kind, at: Date.now() }); writeJSON('nx.activity', a.slice(0, 25)); }
@@ -267,7 +293,7 @@
     const okLabel = ok || (/^حذف/.test(message) ? t('c.delete') : /^استعادة/.test(message) ? t('c.restore') : t('c.confirm'));
     return new Promise((resolve) => {
       const bg = document.createElement('div'); bg.className = 'modal-bg';
-      bg.innerHTML = `<div class="card modal dlg${danger ? ' danger' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="dlgT"><div class="dlg-ico">${icon(danger ? 'alert' : 'info')}</div><h3 id="dlgT">${esc(title || t('c.dangerT'))}</h3><p>${esc(msg)}</p><div class="row"><button class="btn btn-ghost" data-r="0">${esc(t('c.cancel'))}</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-r="1">${esc(okLabel)}</button></div></div>`;
+      bg.innerHTML = `<div class="card dlg${danger ? ' danger' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="dlgT"><div class="dlg-ico">${icon(danger ? 'alert' : 'info')}</div><h3 id="dlgT">${esc(title || t('c.dangerT'))}</h3><p>${esc(msg)}</p><div class="row"><button class="btn btn-ghost" data-r="0">${esc(t('c.cancel'))}</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-r="1">${esc(okLabel)}</button></div></div>`;
       let done = false; let close;
       const finish = (v) => { if (done) return; done = true; close(); resolve(v); };
       close = pushOverlay(bg, () => finish(false));
@@ -308,13 +334,13 @@
     const o = await api(`/api/guilds/${S.gid}/overview`);
     const stat = (ico, v, l) => `<div class="card stat"><span class="ico">${ico}</span><span class="v">${v}</span><span class="l">${l}</span></div>`;
     const maxG = Math.max(1, ...o.topGames.map((g) => g.total));
-    return `<div class="grid g4">${stat('👥', num(o.guild.members), 'الأعضاء')}${stat('🟢', num(o.guild.online), 'متصل الآن')}${stat('🎮', num(o.activity.activePlayers7d), 'لاعب نشط (7 أيام)')}${stat('💬', num(o.activity.messages7d), 'رسالة (7 أيام)')}</div>
-    <div class="grid g4" style="margin-top:16px">${stat('🔊', num(o.activity.voiceMinutes7d), 'دقيقة صوتية (7 أيام)')}${stat('🎫', `${num(o.tickets.open || 0)} / ${num(o.tickets.total || 0)}`, 'تذاكر مفتوحة / الكل')}${stat('🏆', num(o.counts.tournaments), 'بطولات')}${stat('🚨', num(o.counts.openReports), 'بلاغات معلقة')}</div>
+    return `<div class="grid g4">${stat(icon('users'), num(o.guild.members), 'الأعضاء')}${stat(icon('eye'), num(o.guild.online), 'متصل الآن')}${stat(icon('gamepad'), num(o.activity.activePlayers7d), 'لاعب نشط (7 أيام)')}${stat(icon('message'), num(o.activity.messages7d), 'رسالة (7 أيام)')}</div>
+    <div class="grid g4" style="margin-top:16px">${stat(icon('volume'), num(o.activity.voiceMinutes7d), 'دقيقة صوتية (7 أيام)')}${stat(icon('ticket'), `${num(o.tickets.open || 0)} / ${num(o.tickets.total || 0)}`, 'تذاكر مفتوحة / الكل')}${stat(icon('trophy'), num(o.counts.tournaments), 'بطولات')}${stat(icon('alert'), num(o.counts.openReports), 'بلاغات معلقة')}</div>
     <div class="grid g2" style="margin-top:16px">
       ${card('🏅 لوحة الصدارة (XP)', o.leaderboard.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>العضو</th><th>المستوى</th><th>XP</th></tr></thead><tbody>${o.leaderboard.map((r, i) => `<tr><td><span class="rank-n rank-${i + 1}">${i + 1}</span></td><td>${who(r)}</td><td>${r.level}</td><td>${num(r.xp)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد نشاط بعد</div>')}
       <div>${card('🎮 أكثر الألعاب نشاطاً (30 يوم)', o.topGames.length ? o.topGames.map((g) => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b>${esc(g.name)}</b><span class="muted">${num(g.total)}</span></div><div class="bar"><i style="width:${Math.round((g.total / maxG) * 100)}%"></i></div></div>`).join('') : '<div class="empty">لا توجد بيانات بعد — تُجمع من LFG والمباريات والبطولات</div>')}
       ${card('🔥 الأكثر نشاطاً (7 أيام)', o.topActive.length ? o.topActive.map((r) => `<div class="row" style="justify-content:space-between;margin-bottom:8px">${who(r)}<span class="muted small">💬 ${num(r.msgs)} • 🔊 ${num(r.vm)}د</span></div>`).join('') : '<div class="empty">—</div>')}
-      ${card('⌨️ أكثر الأوامر استخداماً', o.topCommands.length ? `<div class="chips">${o.topCommands.map((c) => `<span class="chip">/${esc(c.command)} <b>${num(c.uses)}</b></span>`).join('')}</div>` : '<div class="empty">—</div>')}</div>
+      ${card('⌨️ أكثر الأوامر استخداماً', o.topCommands.length ? `<div class="chips">${o.topCommands.map((c) => `<span class="chip"><span class="ltr">/${esc(c.command)}</span> <b>${num(c.uses)}</b></span>`).join('')}</div>` : '<div class="empty">—</div>')}</div>
     </div>
     ${(() => { const on = o.modules.filter((m) => m.enabled).length; const alerts = [];
       if (o.counts.openReports) alerts.push(`<a class="alert-row bad" href="#/g/${S.gid}/moderation">🚨 ${num(o.counts.openReports)} بلاغ معلق</a>`);
@@ -323,7 +349,7 @@
       const act = readJSON('nx.activity', []).slice(0, 3);
       return `<div class="grid g2" style="margin-top:16px">${card('⚠️ ' + t('ov.alerts'), alerts.length ? alerts.join('') : `<div class="empty">✅ ${esc(t('ov.none'))}</div>`)}
       ${card('🕘 ' + t('ov.activity'), `<div class="row" style="justify-content:space-between"><b>${num(on)} / ${num(o.modules.length)}</b><span class="muted">${esc(t('ov.enabled'))}</span></div><div class="bar" style="margin:8px 0 12px"><i style="width:${o.modules.length ? Math.round(on / o.modules.length * 100) : 0}%"></i></div>` + (act.length ? act.map((a) => `<div class="row small" style="justify-content:space-between"><span>${esc(a.m)}</span><span class="dim">${esc(ago(a.at))}</span></div>`).join('') : '<div class="empty">—</div>'))}</div>`; })()}
-    ${card('🧩 حالة الأنظمة', `<div class="chips">${o.modules.map((m) => `<span class="badge ${m.enabled ? 'ok' : 'bad'}">${m.emoji} ${esc(m.name)}</span>`).join('')}</div><div style="margin-top:10px"><a class="btn btn-sm" href="#/g/${S.gid}/systems">تعديل الأنظمة ←</a></div>`)}`;
+    ${card('🧩 حالة الأنظمة', `<div class="chips">${o.modules.map((m) => `<span class="badge ${m.enabled ? 'ok' : 'bad'}">${modIcon(m)} ${esc(m.name)}</span>`).join('')}</div><div style="margin-top:10px"><a class="btn btn-sm" href="#/g/${S.gid}/systems">تعديل الأنظمة ←</a></div>`)}`;
   };
 
   P.general = () => {
@@ -332,7 +358,7 @@
       const disabled = (val('disabledCommands') || []).includes(c.name);
       const perm = val(`permissions.${c.name}`); const cd = val(`cooldowns.${c.name}`);
       const locked = ['config', 'setup'].includes(c.name);
-      return `<tr><td><b>/${esc(c.name)}</b><div class="dim small">${esc(c.description)}</div></td>
+      return `<tr><td><b class="ltr">/${esc(c.name)}</b><div class="dim small">${esc(c.description)}</div></td>
         <td>${locked ? '<span class="badge">دائماً</span>' : `<label class="switch"><input type="checkbox" data-cmd-toggle="${esc(c.name)}"${disabled ? '' : ' checked'}><span></span></label>`}</td>
         <td><select data-path="permissions.${esc(c.name)}" data-type="select"><option value="__default">افتراضي (${esc(LV[c.permission])})</option>${Object.entries(LV).map(([k, l]) => `<option value="${k}"${perm === k ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
         <td><input class="num-sm" type="number" inputmode="numeric" min="0" max="3600" data-path="cooldowns.${esc(c.name)}" data-type="num" value="${cd ?? ''}" placeholder="${c.cooldown}"></td></tr>`;
@@ -360,7 +386,7 @@
 
   P.systems = () => `<div class="notice">فعّل أو عطّل أي نظام — التغيير يُطبّق على البوت مباشرة بعد الحفظ. الأوامر التابعة لنظام معطّل ترد برسالة توضيحية.</div>
     <input class="search" type="search" id="sysSearch" placeholder="🔎 ابحث عن نظام…" style="margin-bottom:14px"><div class="grid g2" id="sysGrid">${S.meta.modules.map((m) => { S.fields[m.path] = { type: 'toggle', path: m.path, label: m.name }; const on = val(m.path) !== false;
-      return `<div class="card mod-card${on ? '' : ' off'}" data-field="${esc(m.path)}" data-sys="${esc(m.id)}"><div class="me">${m.emoji}</div><div class="mt"><b>${esc(m.name)} <span class="badge ${on ? 'ok' : 'off-b'}">${on ? 'مفعّل' : 'معطّل'}</span></b><span class="muted small">${esc(m.desc)}</span></div><label class="switch"><input type="checkbox" data-path="${esc(m.path)}" data-type="toggle"${on ? ' checked' : ''}><span></span></label></div>`; }).join('')}</div>`;
+      return `<div class="card mod-card${on ? '' : ' off'}" data-field="${esc(m.path)}" data-sys="${esc(m.id)}"><div class="me">${modIcon(m)}</div><div class="mt"><b>${esc(m.name)} <span class="badge ${on ? 'ok' : 'off-b'}">${on ? 'مفعّل' : 'معطّل'}</span></b><span class="muted small">${esc(m.desc)}</span></div><label class="switch"><input type="checkbox" data-path="${esc(m.path)}" data-type="toggle"${on ? ' checked' : ''}><span></span></label></div>`; }).join('')}</div>`;
 
   // ------------------------------------------------------------------ AI admin assistant page («مساعد الإدارة»)
   // Every field below maps to an aiAdmin.* setting the bot actually enforces
@@ -504,8 +530,8 @@
 
   P.moderation = async () => {
     const m = await api(`/api/guilds/${S.gid}/moderation`);
-    const warns = m.warns.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>العضو</th><th>السبب</th><th>التاريخ</th><th></th></tr></thead><tbody>${m.warns.map((w) => `<tr><td>${w.id}</td><td>${who(w)}</td><td>${esc(w.reason || '—')}</td><td class="small muted">${fmtDate(w.created_at)}</td><td><button class="btn btn-sm btn-danger" data-del-warn="${w.id}">حذف</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد تحذيرات 🎉</div>';
-    const cases = m.cases.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الإجراء</th><th>العضو</th><th>السبب</th><th>التاريخ</th></tr></thead><tbody>${m.cases.map((c) => `<tr><td>${c.id}</td><td><span class="badge warn">${esc(c.action)}</span></td><td>${who(c)}</td><td>${esc(c.reason || '—')}</td><td class="small muted">${fmtDate(c.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد إجراءات</div>';
+    const warns = m.warns.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>العضو</th><th>السبب</th><th>التاريخ</th><th></th></tr></thead><tbody>${m.warns.map((w) => `<tr><td>${w.id}</td><td>${who(w)}</td><td>${esc(w.reason || '—')}</td><td class="small muted ltr">${fmtDate(w.created_at)}</td><td><button class="btn btn-sm btn-danger" data-del-warn="${w.id}">حذف</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد تحذيرات 🎉</div>';
+    const cases = m.cases.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الإجراء</th><th>العضو</th><th>السبب</th><th>التاريخ</th></tr></thead><tbody>${m.cases.map((c) => `<tr><td>${c.id}</td><td><span class="badge warn">${esc(c.action)}</span></td><td>${who(c)}</td><td>${esc(c.reason || '—')}</td><td class="small muted ltr">${fmtDate(c.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد إجراءات</div>';
     return `<div class="grid g2">${card('🛡️ الفلتر التلقائي', F('toggle', 'automod.enabled', 'تفعيل الفلتر') + F('toggle', 'automod.antiSpam', 'منع السبام') + F('num', 'automod.spamMessages', 'عدد الرسائل', { min: 2, max: 30 }) + F('num', 'automod.spamSeconds', 'خلال (ثوانٍ)', { min: 1, max: 60 })
         + F('toggle', 'automod.antiLinks', 'منع الروابط') + F('toggle', 'automod.resolveLinks', 'فحص الروابط المختصرة', { help: 'يتتبّع الرابط لوجهته النهائية قبل الحكم عليه' }) + F('toggle', 'automod.antiInvites', 'منع دعوات ديسكورد') + F('num', 'automod.maxMentions', 'أقصى منشن في رسالة', { min: 1, max: 50 })
         + F('num', 'automod.timeoutAfterWarns', 'تايم أوت تلقائي بعد (تحذيرات)', { min: 0, max: 20, help: '0 = معطّل' }) + F('num', 'automod.timeoutMinutes', 'مدة التايم أوت (دقائق)', { min: 1, max: 40320 }))}
@@ -549,8 +575,8 @@
     const ev = [['messages', '💬 الرسائل'], ['members', '👥 الأعضاء'], ['moderation', '🛡️ الرقابة'], ['voice', '🔊 الصوت'], ['roles', '🎭 الرتب'], ['channels', '# القنوات'], ['server', '🏠 السيرفر']];
     return `<div class="grid g2">${card('📜 إعدادات السجلات', F('toggle', 'logging.enabled', 'تفعيل السجلات') + F('channel', 'channels.logs', 'قناة السجلات') + F('channel', 'channels.modLogs', 'قناة سجل الرقابة'))}
       ${card('🎛️ ما الذي يُسجّل؟', ev.map(([k, n]) => F('toggle', `logging.events.${k}`, n)).join(''))}</div>
-      ${card('🕘 سجل تغييرات لوحة التحكم', l.audit.length ? `<div class="table-wrap"><table><thead><tr><th>المستخدم</th><th>الإجراء</th><th>التفاصيل</th><th>الوقت</th></tr></thead><tbody>${l.audit.map((a) => `<tr><td>${esc(a.user_name)}</td><td><span class="badge">${esc(a.action)}</span></td><td class="small muted" dir="ltr" style="text-align:right">${esc(a.detail || '')}</td><td class="small muted">${fmtDate(a.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد تغييرات بعد</div>')}
-      ${card('🛡️ آخر إجراءات الرقابة', l.cases.length ? `<div class="table-wrap"><table><tbody>${l.cases.map((c) => `<tr><td>#${c.id}</td><td><span class="badge warn">${esc(c.action)}</span></td><td>${who(c)}</td><td>${esc(c.reason || '—')}</td><td class="small muted">${fmtDate(c.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>')}`;
+      ${card('🕘 سجل تغييرات لوحة التحكم', l.audit.length ? `<div class="table-wrap"><table><thead><tr><th>المستخدم</th><th>الإجراء</th><th>التفاصيل</th><th>الوقت</th></tr></thead><tbody>${l.audit.map((a) => `<tr><td>${esc(a.user_name)}</td><td><span class="badge">${esc(a.action)}</span></td><td class="small muted" dir="ltr" style="text-align:right">${esc(a.detail || '')}</td><td class="small muted ltr">${fmtDate(a.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد تغييرات بعد</div>')}
+      ${card('🛡️ آخر إجراءات الرقابة', l.cases.length ? `<div class="table-wrap"><table><tbody>${l.cases.map((c) => `<tr><td>#${c.id}</td><td><span class="badge warn">${esc(c.action)}</span></td><td>${who(c)}</td><td>${esc(c.reason || '—')}</td><td class="small muted ltr">${fmtDate(c.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>')}`;
   };
 
   P.backups = async () => {
@@ -558,7 +584,7 @@
     return `<div class="notice warn">⚠️ الاستعادة تستبدل بيانات هذا السيرفر بالكامل (أو الإعدادات فقط إن اخترت ذلك). أنشئ نسخة قبلها.</div>
       ${card('💾 النسخ الاحتياطية', `<div class="row" style="margin-bottom:14px"><button class="btn btn-primary" id="bkCreate">➕ إنشاء نسخة الآن</button>
         <label class="row small"><input type="checkbox" id="bkSettingsOnly"> الإعدادات والرسائل فقط</label></div>
-        ${b.backups.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الملف</th><th>التاريخ</th><th></th></tr></thead><tbody>${b.backups.map((x) => `<tr><td>${x.id}</td><td class="small" dir="ltr">${esc(x.file)}</td><td class="small muted">${fmtDate(x.created_at)}</td><td class="row"><a class="btn btn-sm" href="/api/guilds/${S.gid}/backups/${x.id}/download">⬇️ تحميل</a><button class="btn btn-sm btn-danger" data-restore="${x.id}">♻️ استعادة</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد نسخ بعد</div>'}`)}
+        ${b.backups.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الملف</th><th>التاريخ</th><th></th></tr></thead><tbody>${b.backups.map((x) => `<tr><td>${x.id}</td><td class="small" dir="ltr">${esc(x.file)}</td><td class="small muted ltr">${fmtDate(x.created_at)}</td><td class="row"><a class="btn btn-sm" href="/api/guilds/${S.gid}/backups/${x.id}/download">⬇️ تحميل</a><button class="btn btn-sm btn-danger" data-restore="${x.id}">♻️ استعادة</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد نسخ بعد</div>'}`)}
       ${card('📤 استعادة من ملف', '<p class="muted small">ارفع ملف JSON تم تحميله سابقاً من هذه اللوحة أو من أمر /backup.</p><input type="file" id="bkFile" accept="application/json,.json"><div style="margin-top:10px"><button class="btn btn-danger" id="bkUpload">♻️ استعادة من الملف</button></div>')}`;
   };
   root.addEventListener('click', async (e) => {
@@ -614,7 +640,7 @@
 
     const head = `<div class="grid g4">
       ${stat('🤖', c.enabled && d.status.keySet ? L('يعمل', 'On', 'An') : (d.status.keySet ? L('متوقف', 'Off', 'Aus') : L('بدون مفتاح', 'No key', 'Kein Schlüssel')), L('حالة المساعد', 'Assistant status', 'Assistent-Status'))}
-      ${stat('💬', num(u.requests || 0), L('أسئلة اليوم', 'Questions today', 'Fragen heute'))}
+      ${stat(icon('message'), num(u.requests || 0), L('أسئلة اليوم', 'Questions today', 'Fragen heute'))}
       ${stat('🔎', num(ws.today || 0) + ' / ' + num(c.webSearch?.dailyCap || 0), L('عمليات بحث اليوم', 'Web searches today', 'Websuchen heute'))}
       ${stat('🧮', num((u.tokens_in || 0) + (u.tokens_out || 0)), L('توكنز اليوم', 'Tokens today', 'Tokens heute'))}</div>
       <div class="grid g4" style="margin-top:16px">
@@ -818,7 +844,7 @@
     const head = '<div class="grid g4">'
       + stat('🛡️', m.enabled !== false ? L('تعمل', 'On', 'An') : L('متوقفة', 'Off', 'Aus'), L('الرقابة الذكية', 'AI moderation', 'KI-Moderation'))
       + stat('🧠', num(st.budget?.used || 0) + ' / ' + num(st.budget?.limit || 0), L('فحوصات Gemini اليوم', 'Gemini checks today', 'Gemini-Prüfungen heute'))
-      + stat('🚨', num(amCount(wk.byAction, 'action', 'report')), L('بلاغات للإدارة (7 أيام)', 'Staff reports (7 days)', 'Team-Meldungen (7 Tage)'))
+      + stat(icon('alert'), num(amCount(wk.byAction, 'action', 'report')), L('بلاغات للإدارة (7 أيام)', 'Staff reports (7 days)', 'Team-Meldungen (7 Tage)'))
       + stat('🤖', num(amCount(wk.byAction, 'action', 'auto')), L('تصرفات تلقائية (7 أيام)', 'Auto actions (7 days)', 'Auto-Aktionen (7 Tage)')) + '</div>'
       + '<div class="grid g4" style="margin-top:16px">'
       + stat('❌', num(amCount(wk.byStatus, 'status', 'false_alarm') + amCount(wk.byStatus, 'status', 'undone')), L('إنذارات خاطئة (7 أيام)', 'False alarms (7 days)', 'Fehlalarme (7 Tage)'))
@@ -1091,10 +1117,11 @@
     document.body.classList.add('side-ready');
     root.innerHTML = `<div class="app-shell"><aside class="sidebar" id="sidebar" aria-label="Sidebar"></aside><div class="scrim" id="scrim"></div>
       <div class="main"><header class="topbar" id="topbar"></header><main class="content" id="content" tabindex="-1"></main></div></div>`;
-    $('#scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
+    $('#scrim').addEventListener('click', closeNav);
     enableSwipe($('#sidebar'));
     renderSidebar(); renderTopbar();
   }
+  function closeNav() { document.body.classList.remove('nav-open'); unlockScroll(); }
   function leaveShell() { document.body.classList.remove('side-ready', 'nav-open'); }
 
   function renderSidebar() {
@@ -1225,7 +1252,7 @@
   function showShortcuts() {
     const bg = document.createElement('div'); bg.className = 'modal-bg';
     const row = (k, d) => `<div><span>${esc(d)}</span><span>${k.map((x) => `<kbd>${x}</kbd>`).join(' ')}</span></div>`;
-    bg.innerHTML = `<div class="card modal dlg" role="dialog" aria-modal="true"><div class="dlg-ico">${icon('keyboard')}</div><h3>${esc(t('k.title'))}</h3><div class="shortcuts" style="margin:14px 0 20px">
+    bg.innerHTML = `<div class="card dlg" role="dialog" aria-modal="true"><div class="dlg-ico">${icon('keyboard')}</div><h3>${esc(t('k.title'))}</h3><div class="shortcuts" style="margin:14px 0 20px">
       ${row([modKey, 'K'], t('k.palette'))}${row(['/'], t('k.palette'))}${row([modKey, 'S'], t('k.save'))}${row([modKey, 'B'], t('k.sidebar'))}${row([modKey, '⇧', 'L'], t('k.theme'))}${row(['?'], t('k.help'))}${row(['Esc'], t('k.close'))}</div>
       <div class="row"><button class="btn btn-primary" type="button" data-close>${esc(t('c.close'))}</button></div></div>`;
     const close = pushOverlay(bg);
@@ -1255,7 +1282,7 @@
     closeOverlays();
     if (!S.guilds) api('/api/guilds').then((r) => { S.guilds = r.guilds; }).catch(() => {});
     const bg = document.createElement('div'); bg.className = 'modal-bg palette-bg';
-    bg.innerHTML = `<div class="card modal palette" role="dialog" aria-modal="true" aria-label="${esc(t('top.search'))}"><div class="pal-in">${icon('search')}<input type="search" id="palQ" placeholder="${esc(t('top.searchPh'))}" autocomplete="off" spellcheck="false" aria-controls="palList"><kbd>Esc</kbd></div><div class="pal-list" id="palList" role="listbox"></div><div class="pal-foot">${esc(t('q.hint'))}</div></div>`;
+    bg.innerHTML = `<div class="card palette" role="dialog" aria-modal="true" aria-label="${esc(t('top.search'))}"><div class="pal-in">${icon('search')}<input type="search" id="palQ" placeholder="${esc(t('top.searchPh'))}" autocomplete="off" spellcheck="false" aria-controls="palList"><kbd>Esc</kbd></div><div class="pal-list" id="palList" role="listbox"></div><div class="pal-foot">${esc(t('q.hint'))}</div></div>`;
     const close = pushOverlay(bg);
     document.body.appendChild(bg);
     const input = $('#palQ', bg); const list = $('#palList', bg);
@@ -1345,7 +1372,7 @@
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
           ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
         </div>
-        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-savebarfix" alt="">
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-auditfix" alt="">
           <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
@@ -1383,7 +1410,7 @@
       const { guilds } = await api('/api/guilds'); S.guilds = guilds;
       if (S.view !== 'servers') return;
       const ready = guilds.filter((g) => g.botIn); const others = guilds.filter((g) => !g.botIn);
-      const cardG = (g) => `<div class="card guild-card">${guildIcon(g)}<div class="gname" title="${esc(g.name)}">${esc(g.name)}</div><div class="gmeta">${g.botIn ? `<span class="badge ok">${esc(t('s.ready'))}</span>` : ''} ${g.owner ? `<span class="badge">${esc(t('s.owner'))}</span>` : ''}</div>
+      const cardG = (g) => `<div class="card guild-card">${guildIcon(g)}<div class="gname" title="${esc(g.name)}">${esc(g.name)}</div><div class="gmeta">${g.botIn ? `<span class="badge ok">${esc(t('s.ready'))}</span>` : ''} ${g.owner ? `<span class="badge">${esc(t('s.owner'))}</span>` : ''} ${g.members != null ? `<span class="badge">👥 <bdi>${num(g.members)}</bdi></span>` : ''}</div>
         ${g.botIn ? `<a class="btn btn-primary" href="#/g/${g.id}/${prefs.defaultPage || 'overview'}">${icon('settings')}${esc(t('s.manage'))}</a>` : `<a class="btn" href="${esc(g.inviteUrl)}" target="_blank" rel="noopener">${icon('plus')}${esc(t('s.addBot'))}</a>`}</div>`;
       content.innerHTML = `<div class="page-enter"><div class="page-head"><div class="ph-ico">${icon('server')}</div><div class="ph-t"><h1>${esc(t('s.choose'))}</h1><div class="sub">${esc(t('s.chooseD'))}</div></div><button class="btn btn-sm" type="button" id="refreshGuilds">${icon('refresh')}${esc(t('s.refresh'))}</button></div>
         ${ready.length ? `<div class="guild-grid">${ready.map(cardG).join('')}</div>` : ''}
@@ -1496,8 +1523,8 @@
     const st = e.target.closest('[data-sec-toggle]');
     if (st) { const g = st.dataset.secToggle; const set = new Set(prefs.navClosed || []); set.has(g) ? set.delete(g) : set.add(g); setPrefs({ navClosed: [...set] }); const sec = st.closest('.nav-sec'); sec.classList.toggle('closed', set.has(g)); st.setAttribute('aria-expanded', String(!set.has(g))); return; }
     if (e.target.closest('#guildSwitch')) { location.hash = '#/'; return; }
-    if (e.target.closest('#collapseBtn')) { setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed }); renderSidebar(); return; }
-    if (e.target.closest('#menuBtn')) { document.body.classList.toggle('nav-open'); return; }
+    if (e.target.closest('#collapseBtn')) { if (window.innerWidth <= 860) { closeNav(); return; } setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed }); renderSidebar(); return; }
+    if (e.target.closest('#menuBtn')) { const open = !document.body.classList.contains('nav-open'); document.body.classList.toggle('nav-open', open); if (open) lockScroll(); else unlockScroll(); return; }
     if (e.target.closest('#searchBtn')) { openPalette(); return; }
     if (e.target.closest('#themeBtn')) { toggleTheme(); return; }
     const bell = e.target.closest('#bellBtn'); if (bell) { openNotifications(bell); return; }
@@ -1522,7 +1549,7 @@
       if (!ok) { history.replaceState(null, '', lastHash || '#/'); return; }
     }
     lastHash = hash; closeOverlays();
-    document.body.classList.remove('nav-open');
+    closeNav();
     S.draft = {}; setSaveBar(false);
     if (!S.me) {
       // Session + metadata in parallel; prefs sync is NOT on the boot path
@@ -1575,7 +1602,7 @@
   const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
   document.addEventListener('keydown', (e) => {
     const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
-    if (e.key === 'Escape') { if (closeTopOverlay()) { e.preventDefault(); return; } if (document.body.classList.contains('nav-open')) document.body.classList.remove('nav-open'); return; }
+    if (e.key === 'Escape') { if (closeTopOverlay()) { e.preventDefault(); return; } if (document.body.classList.contains('nav-open')) closeNav(); return; }
     if (mod && k === 'k') { e.preventDefault(); overlays.length ? closeOverlays() : openPalette(); return; }
     if (mod && k === 's') { if (Object.keys(S.draft).length) { e.preventDefault(); saveDraft(); } return; }
     if (mod && k === 'b' && $('#sidebar')) { e.preventDefault(); setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed }); renderSidebar(); return; }
@@ -1599,9 +1626,9 @@
     if ($('#nxGear')) return;
     const wrap = document.createElement('div'); wrap.id = 'nxGear';
     const langs = Object.entries(I18N.LANGS).map(([c, l]) => `<option value="${c}" ${prefs.lang === c ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
-    wrap.innerHTML = `<button class="gear-btn" type="button" id="gearBtn" aria-label="${esc(t('p.settings'))}" aria-expanded="false">${icon('settings')}</button>
+    wrap.innerHTML = `<div class="gear-scrim hidden" id="gearScrim"></div><button class="gear-btn" type="button" id="gearBtn" aria-label="${esc(t('p.settings'))}" aria-expanded="false">${icon('settings')}</button>
     <div class="gear-panel card hidden" id="gearPanel" role="dialog" aria-label="${esc(t('p.settings'))}">
-      <h3>⚙️ ${esc(t('p.settings'))}</h3>
+      <div class="gear-head"><h3>${icon('settings')} ${esc(t('p.settings'))}</h3><button class="icon-btn gear-x" type="button" id="gearClose" aria-label="×">${icon('x')}</button></div>
       <label class="gear-lbl">🌐 ${esc(t('st.language'))}<select id="gearLang">${langs}</select></label>
       <label class="gear-lbl">🎨 ${esc(t('st.theme'))}<select id="gearTheme">
         <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>${esc(t('st.dark'))}</option>
@@ -1615,8 +1642,8 @@
       <p class="dim small">🎙️ Voice AI · 🤖 ${esc(t('p.aiadmin'))} · 👋 ${esc(t('p.welcome'))}</p>
     </div>`;
     document.body.appendChild(wrap);
-    const setGear = (open) => { const p = $('#gearPanel'); p.classList.toggle('hidden', !open); $('#gearBtn').setAttribute('aria-expanded', String(open)); if (open) { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); } else if (!overlays.length && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } };
-    $('#gearBtn').addEventListener('click', () => setGear($('#gearPanel').classList.contains('hidden')));
+    const setGear = (open) => { const p = $('#gearPanel'); p.classList.toggle('hidden', !open); $('#gearScrim')?.classList.toggle('hidden', !open); document.body.classList.toggle('gear-open', open); $('#gearBtn').setAttribute('aria-expanded', String(open)); if (open) { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); } else if (!overlays.length && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } };
+    $('#gearClose')?.addEventListener('click', () => setGear(false)); $('#gearScrim')?.addEventListener('click', () => setGear(false)); $('#gearBtn').addEventListener('click', () => setGear($('#gearPanel').classList.contains('hidden')));
     document.addEventListener('pointerdown', (e) => { if (!$('#gearPanel').classList.contains('hidden') && !wrap.contains(e.target)) setGear(false); }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#gearPanel').classList.contains('hidden')) setGear(false); });
     $('#gearLang').addEventListener('change', (e) => { setPrefs({ lang: e.target.value }); toast(t('st.langSet'), 'ok'); route().catch(fatal); });

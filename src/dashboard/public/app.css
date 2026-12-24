@@ -508,3 +508,90 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
   body.nav-open .scrim{display:block}
   .scrim{display:none}
 }
+
+/* ---------- audit fixes 2026-12-24 (37 items) ---------- */
+.ltr,bdi{direction:ltr;unicode-bidi:isolate}
+code,kbd,.kv .v2,input[type=number],input[type=url],input[type=color]{direction:ltr;unicode-bidi:isolate}
+.scrim{display:none}
+body.nav-open .scrim{display:block}
+body.overlay-open .gear-btn,body.overlay-open .gear-panel,body.gear-open .gear-btn{visibility:hidden}
+.gear-scrim{position:fixed;inset:0;z-index:229;background:rgba(4,0,18,.55);backdrop-filter:blur(2px)}
+.gear-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gear-head h3{display:flex;align-items:center;gap:8px}
+.gear-x{width:38px;height:38px;flex:none}
+.content{padding-bottom:calc(150px + var(--safe-b))}
+body>footer{padding:18px 16px calc(96px + var(--safe-b))!important;max-width:1240px;margin:0 auto}
+body.side-ready>footer{margin-inline-start:var(--side-w)}
+body.side-ready.side-collapsed>footer{margin-inline-start:var(--side-wc)}
+@media(max-width:860px){body.side-ready>footer,body.side-ready.side-collapsed>footer{margin-inline-start:0}}
+.crumbs{min-width:0}.crumbs a,.crumbs span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-actions{flex:none}.topbar{gap:8px}
+.field .ctl{width:100%;min-width:0}
+.field .ctl>select,.field .ctl>input,.field .ctl>textarea,.field .ctl>.tag-input{flex:1 1 100%;width:100%;min-width:0}
+.field .ctl>.num-sm{flex:0 1 160px}
+select,input,textarea{min-width:0;text-overflow:ellipsis}
+.card{min-width:0;overflow-wrap:anywhere}
+.grid>*{min-width:0}
+.stat{padding:16px 18px;min-height:104px;justify-content:center}
+.stat .ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--surface3);color:var(--violet-3);font-size:1rem}
+.stat .ico .i{width:20px;height:20px}
+.stat .v,.stat b{font-size:1.45rem;font-weight:900;line-height:1.2;direction:ltr;unicode-bidi:isolate;text-align:start}
+.stat .l,.stat span:last-child{color:var(--muted);font-size:.86rem;font-weight:600}
+.switch input{width:100%;height:100%;min-height:0;padding:0;border:0;background:none}
+.switch{vertical-align:middle}
+.inline-sw{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.inline-sw>div{min-width:0}
+.modal-bg{overflow-y:auto;padding:14px}
+.dlg{position:relative;inset:auto;width:min(560px,100%);max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;margin:auto}
+.palette{position:relative;inset:auto;width:min(620px,100%);max-height:calc(100dvh - 28px);overflow:hidden;display:flex;flex-direction:column;padding:0}
+.pal-in{display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line)}
+.pal-in input{flex:1;min-width:0}
+.pal-list{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.pal-item .i{flex:none}.pal-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast{display:flex;align-items:center;gap:10px;text-align:start;position:relative;overflow:hidden}
+.toast .tm{flex:1;min-width:0}
+.toast .tx{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:inherit;display:grid;place-items:center;cursor:pointer}
+.toast .tx .i{width:15px;height:15px}
+.toast .tp{position:absolute;bottom:0;inset-inline-start:0;height:3px;background:currentColor;opacity:.55;animation:toastbar linear forwards}
+@keyframes toastbar{from{width:100%}to{width:0}}
+.toast.out{opacity:0;transform:translateY(8px);transition:.25s}
+.popover{max-width:min(400px,calc(100vw - 24px))}
+.notif-panel{width:min(390px,calc(100vw - 24px))}
+.shortcuts{display:grid;gap:8px}
+.shortcuts>div{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.savebar{padding-inline:12px}
+.savebar .inner{max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center;border-radius:24px}
+.table-wrap{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+ background:linear-gradient(to left,var(--surface) 30%,transparent),linear-gradient(to right,var(--surface) 30%,transparent) 100% 0,radial-gradient(farthest-side at 0 50%,rgba(168,85,247,.35),transparent),radial-gradient(farthest-side at 100% 50%,rgba(168,85,247,.35),transparent) 100% 0;background-repeat:no-repeat;background-size:44px 100%,44px 100%,16px 100%,16px 100%;background-attachment:local,local,scroll,scroll}
+table{min-width:560px}
+td,th{overflow-wrap:anywhere}
+td .switch{flex:none}
+.mod-card .me{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:1rem;box-shadow:0 12px 28px -10px rgba(var(--violet-rgb),.8)}
+.mod-card .me .i{width:26px;height:26px}
+.mod-card.off .me{filter:grayscale(1);opacity:.55}
+.mod-card .mt{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.badge .i{width:14px;height:14px}
+.card-title .i{color:var(--violet-3)}
+.w-visual{overflow:visible}
+.float-card{max-width:62%;white-space:nowrap}
+.fc1{inset-inline-start:2%}.fc2{inset-inline-end:2%}.fc3{inset-inline-start:10%}
+.skel{min-height:420px}
+.content{min-height:60dvh}
+.guild-switch .i{flex:none}
+.sidebar{max-width:min(86vw,320px)}
+.set-sec{margin-bottom:18px}
+.set-sec h2{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.acct{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.kv{flex-wrap:wrap}
+@media(max-width:860px){
+ .sidebar{width:min(86vw,300px)}
+ .search-trigger{width:42px;height:42px;padding:0;justify-content:center;border-radius:50%}
+ .crumbs .grp,.crumbs .gname-c{display:none}
+ .gear-btn{width:54px;height:54px;inset-inline-end:14px}
+ .gear-panel{inset-inline-end:14px;width:min(350px,calc(100vw - 28px))}
+ .toast-wrap{padding-inline:12px}
+ .dlg{padding:22px 18px}
+ .grid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stat{min-height:96px;padding:14px}
+}
+@media(max-width:420px){.grid.g4{gap:12px}.stat .v{font-size:1.25rem}.topbar{padding-inline:10px}.icon-btn{width:38px;height:38px}}

@@ -192,8 +192,8 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     const list = await userGuilds(req, req.query.refresh === '1');
     const botIn = await discord.botGuildIds();
     res.json({
-      guilds: list.filter(canManage).map((g) => ({ id: g.id, name: g.name, icon: g.icon, owner: g.owner, botIn: botIn.has(g.id), inviteUrl: discord.inviteUrl(g.id) }))
-        .sort((a, b) => Number(b.botIn) - Number(a.botIn) || a.name.localeCompare(b.name)),
+      guilds: (await Promise.all(list.filter(canManage).map(async (g) => { let members = g.members ?? null; if (members == null && botIn.has(g.id)) { try { members = (await discord.guild(g.id)).approximate_member_count ?? null; } catch { members = null; } } return { id: g.id, name: g.name, icon: g.icon, owner: g.owner, members, botIn: botIn.has(g.id), inviteUrl: discord.inviteUrl(g.id) }; }))
+        ).sort((a, b) => Number(b.botIn) - Number(a.botIn) || a.name.localeCompare(b.name)),
     });
   }));
 
@@ -455,6 +455,6 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
   return app;
 }
 
-function trimGuilds(list = []) { return list.map(({ id, name, icon, owner, permissions }) => ({ id, name, icon, owner: Boolean(owner), permissions: String(permissions ?? '0') })); }
+function trimGuilds(list = []) { return list.map(({ id, name, icon, owner, permissions, approximate_member_count }) => ({ id, name, icon, owner: Boolean(owner), permissions: String(permissions ?? '0'), members: approximate_member_count ?? null })); }
 
 module.exports = { createApp, HttpError };

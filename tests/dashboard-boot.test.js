@@ -46,7 +46,7 @@ test('splash watchdog offers retry after 15s', () => {
 test('timeout message exists in ar/en/de and SW cache version bumped', () => {
   const i18n = pub('i18n.js');
   assert.strictEqual((i18n.match(/'e\.timeout':/g) || []).length, 3);
-  assert.match(pub('sw.js'), /const VERSION = 'nexora-savebarfix-20261224';/);
+  assert.match(pub('sw.js'), /const VERSION = 'nexora-auditfix-20261224';/);
 });
 
 test('visual fixes: guild card + gear panel solid, hero stable', () => {
@@ -56,7 +56,7 @@ test('visual fixes: guild card + gear panel solid, hero stable', () => {
   assert.match(css, /\.badge\.ok\{background:#052e16;border-color:#22c55e;color:#86efac\}/);
   assert.match(css, /\.gear-panel\{[^}]*background:#170838;color:#faf7ff/);
   assert.match(css, /\.w-hero\{[^}]*opacity:1;animation:none/);
-  assert.match(pub('index.html'), /app\.css\?v=20261224-savebarfix/);
+  assert.match(pub('index.html'), /app\.css\?v=20261224-auditfix/);
 });
 
 test('header avatar sized, scroll locked with overlays, no duplicate settings in gear', () => {
@@ -82,5 +82,19 @@ test('save bar never under the settings gear; toasts keep clear too', () => {
   assert.match(css, /body\.has-savebar \.gear-panel\{bottom:calc\(182px \+ var\(--safe-b\)\)/);
   assert.match(css, /body\.has-savebar \.toast-wrap\{bottom:calc\(106px \+ var\(--safe-b\)\)\}/);
   assert.match(css, /\.toast-wrap\{[^}]*padding-inline-end:96px/);
-  assert.match(index, /app\.css\?v=20261224-savebarfix/);
+  assert.match(index, /app\.css\?v=20261224-auditfix/);
+});
+
+test('audit fixes: svg module icons, overlays, scrim, bidi, no emoji modules', () => {
+  const css = pub('app.css'); const js = pub('app.js');
+  assert.match(js, /const MOD_ICON = \{/);
+  assert.match(js, /modIcon\(m\)/);
+  assert.doesNotMatch(js, /\$\{m\.emoji\}/);
+  assert.match(css, /\.scrim\{display:none\}/);
+  assert.match(css, /body\.overlay-open \.gear-btn/);
+  assert.match(css, /\.dlg\{position:relative/);
+  assert.match(css, /\.switch input\{width:100%;height:100%;min-height:0/);
+  assert.match(css, /\.ltr,bdi\{direction:ltr;unicode-bidi:isolate\}/);
+  assert.match(js, /gear-scrim/);
+  assert.match(js, /sysSearch.*dispatchEvent|dispatchEvent\(new Event\('input'/);
 });
