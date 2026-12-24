@@ -46,7 +46,7 @@ test('splash watchdog offers retry after 15s', () => {
 test('timeout message exists in ar/en/de and SW cache version bumped', () => {
   const i18n = pub('i18n.js');
   assert.strictEqual((i18n.match(/'e\.timeout':/g) || []).length, 3);
-  assert.match(pub('sw.js'), /const VERSION = 'nexora-rebuild-20261224';/);
+  assert.match(pub('sw.js'), /const VERSION = 'nexora-avatarfix-20261224';/);
 });
 
 test('visual fixes: guild card + gear panel solid, hero stable', () => {
@@ -56,5 +56,14 @@ test('visual fixes: guild card + gear panel solid, hero stable', () => {
   assert.match(css, /\.badge\.ok\{background:#052e16;border-color:#22c55e;color:#86efac\}/);
   assert.match(css, /\.gear-panel\{[^}]*background:#170838;color:#faf7ff/);
   assert.match(css, /\.w-hero\{[^}]*opacity:1;animation:none/);
-  assert.match(pub('index.html'), /app\.css\?v=20261224-rebuild/);
+  assert.match(pub('index.html'), /app\.css\?v=20261224-avatarfix/);
+});
+
+test('header avatar sized, scroll locked with overlays, no duplicate settings in gear', () => {
+  const css = pub('app.css'); const js = pub('app.js');
+  assert.match(css, /\.avatar\{width:34px;height:34px;max-width:34px;max-height:34px/);
+  assert.match(css, /\.topbar\{[^}]*max-height:calc\(var\(--top-h\)/);
+  assert.match(css, /html\.scroll-locked,body\.scroll-locked\{overflow:hidden!important/);
+  assert.match(js, /lockScroll\(\)/);
+  assert.doesNotMatch(js, /href="#\/settings"/);
 });
