@@ -46,5 +46,15 @@ test('splash watchdog offers retry after 15s', () => {
 test('timeout message exists in ar/en/de and SW cache version bumped', () => {
   const i18n = pub('i18n.js');
   assert.strictEqual((i18n.match(/'e\.timeout':/g) || []).length, 3);
-  assert.match(pub('sw.js'), /const VERSION = 'nexora-neon-20261224';/);
+  assert.match(pub('sw.js'), /const VERSION = 'nexora-fix1-20261224';/);
+});
+
+test('visual fixes: guild card + gear panel solid, hero stable', () => {
+  const css = pub('app.css');
+  assert.match(css, /\.guild-card\{background:linear-gradient\(180deg,#2a0a52,#150736\)!important;color:#faf5ff!important/);
+  assert.match(css, /\.guild-card \.gname\{color:inherit!important;opacity:1!important/);
+  assert.match(css, /\.guild-card \.badge\.ok\{background:#052e16!important;color:#86efac!important/);
+  assert.match(css, /\.gear-panel\{background:#150736!important;color:#faf5ff!important;backdrop-filter:none!important/);
+  assert.match(css, /\.w-hero\{opacity:1!important;animation:none!important/);
+  assert.match(pub('index.html'), /app\.css\?v=20261224-fix1/);
 });

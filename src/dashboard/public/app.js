@@ -1337,7 +1337,7 @@
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
           ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
         </div>
-        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-neon" alt="">
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-fix1" alt="">
           <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>

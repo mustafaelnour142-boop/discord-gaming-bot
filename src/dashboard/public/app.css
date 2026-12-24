@@ -631,3 +631,23 @@ input:focus,select:focus,textarea:focus{border-color:#e879f9!important;box-shado
 .gear-lbl{display:grid;gap:6px;font-weight:800;margin:12px 0}
 .gear-lbl select{padding:12px;font:inherit;background:var(--input);color:var(--text);border:1px solid var(--line2)}
 .gear-links{display:grid;gap:8px;margin-top:14px}
+
+/* ===== visual fixes 2026-12-24: guild card, gear panel, hero stability ===== */
+.guild-card{background:linear-gradient(180deg,#2a0a52,#150736)!important;color:#faf5ff!important;isolation:isolate}
+[data-theme="light"] .guild-card{background:linear-gradient(180deg,#ffffff,#f3e8ff)!important;color:#1e1033!important}
+.guild-card>*{position:relative;z-index:2}
+.guild-card::after{z-index:0}
+.guild-card .gname{color:inherit!important;opacity:1!important;font-size:1.05rem}
+.guild-card .gmeta{opacity:1!important}
+.guild-card .badge{background:#3b1470!important;color:#f5d0fe!important;border-color:rgba(232,121,249,.6)!important}
+.guild-card .badge.ok{background:#052e16!important;color:#86efac!important;border-color:#22c55e!important}
+.gear-panel{background:#150736!important;color:#faf5ff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:1px solid rgba(232,121,249,.65)!important;box-shadow:0 30px 80px -20px rgba(0,0,0,.9),0 0 0 1px rgba(192,38,255,.35)!important;z-index:220!important;opacity:1!important}
+[data-theme="light"] .gear-panel{background:#ffffff!important;color:#1e1033!important}
+.gear-panel .gear-lbl{color:inherit!important}
+.gear-panel select{background:#0a0024!important;color:#faf5ff!important;border-color:rgba(232,121,249,.6)!important}
+[data-theme="light"] .gear-panel select{background:#ffffff!important;color:#1e1033!important}
+.gear-panel .btn{background:#2a0a52!important;color:#faf5ff!important}
+[data-theme="light"] .gear-panel .btn{background:#f3e8ff!important;color:#1e1033!important}
+.w-hero{opacity:1!important;animation:none!important;min-height:min(640px,80vh)}
+.w-hero .w-visual{aspect-ratio:1;min-height:280px}
+.w-hero .w-title,.w-hero .w-sub,.w-hero .w-badge{opacity:1!important}
