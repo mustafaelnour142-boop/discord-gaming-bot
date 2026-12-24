@@ -140,7 +140,7 @@ body.side-collapsed .guild-switch{justify-content:center}
 .scrim{position:fixed;inset:0;z-index:75;background:rgba(4,0,18,.62);backdrop-filter:blur(3px)}
 
 /* ---------- topbar ---------- */
-.topbar{position:sticky;top:0;z-index:60;height:var(--top-h);display:flex;align-items:center;gap:14px;padding:calc(0px + var(--safe-t)) 22px 0;
+.topbar{position:sticky;top:0;z-index:60;height:calc(var(--top-h) + var(--safe-t));min-height:calc(var(--top-h) + var(--safe-t));max-height:calc(var(--top-h) + var(--safe-t));display:flex;align-items:center;gap:14px;padding:calc(0px + var(--safe-t)) 22px 0;overflow:hidden;flex:none;
   background:var(--glass);border-bottom:1px solid var(--line)}
 .top-actions{margin-inline-start:auto;display:flex;align-items:center;gap:10px}
 .crumbs{display:flex;align-items:center;gap:7px;min-width:0;flex:1;font-size:.9rem;color:var(--muted);overflow:hidden;white-space:nowrap}
@@ -154,9 +154,12 @@ body.side-collapsed .guild-switch{justify-content:center}
 .menu-btn{display:none}
 .search-trigger{display:flex;align-items:center;gap:10px;height:42px;padding:0 16px;min-width:240px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);color:var(--dim);font:inherit;font-size:.9rem;cursor:pointer}
 kbd{font-family:var(--font);font-size:.72rem;font-weight:800;padding:2px 7px;border-radius:6px;border:1px solid var(--line2);background:var(--surface3);color:var(--muted);direction:ltr}
-.profile-btn{display:flex;align-items:center;gap:9px;padding:4px;padding-inline-end:13px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
+.profile-btn{display:flex;align-items:center;gap:9px;height:44px;max-height:44px;overflow:hidden;padding:4px;padding-inline-end:13px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
 .profile-btn .uname{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.avatar{border-radius:50%;object-fit:cover;flex:none}
+.avatar{width:34px;height:34px;max-width:34px;max-height:34px;border-radius:50%;object-fit:cover;flex:none;display:inline-grid;place-items:center;background:var(--grad);color:#fff;font-weight:900;font-size:.9rem;overflow:hidden}
+.profile-btn .avatar{width:34px;height:34px}
+.menu-user .avatar,.acct .avatar{width:44px;height:44px;max-width:44px;max-height:44px}
+.who .avatar{width:28px;height:28px;max-width:28px;max-height:28px}
 .content{max-width:1240px;margin:0 auto;padding:28px 24px calc(110px + var(--safe-b))}
 .page-head{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .ph-ico{width:58px;height:58px;border-radius:19px;display:grid;place-items:center;background:var(--grad);color:#fff;box-shadow:0 16px 38px -12px rgba(var(--violet-rgb),.9);flex:none}
@@ -400,7 +403,7 @@ html[dir="rtl"] .savebar .inner{padding:13px 24px 13px 14px}
 .pv{border-radius:16px;overflow:hidden;border:1px solid var(--line)}
 .dc-preview{background:#313338;color:#dbdee1;border-radius:16px;padding:18px;font-size:.94rem}
 .dc-msg{display:flex;gap:13px}
-.dc-msg .avatar{width:42px;height:42px}
+.dc-msg .avatar{width:42px;height:42px;max-width:42px;max-height:42px}
 .dc-name{font-weight:800;color:#fff}
 .dc-bot{background:#5865f2;color:#fff;font-size:.64rem;font-weight:900;padding:2px 7px;border-radius:6px;vertical-align:middle}
 .dc-embed{border-inline-start:4px solid var(--violet);background:#2b2d31;border-radius:8px;padding:13px 15px;margin-top:9px}

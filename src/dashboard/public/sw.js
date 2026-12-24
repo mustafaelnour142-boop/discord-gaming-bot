@@ -1,7 +1,7 @@
 /* NEXORA service worker: app-shell caching + offline page. Never caches /api or /auth (private, session-bound). */
 'use strict';
-const VERSION = 'nexora-rebuild-20261224';
-const SHELL = ['/', '/app.css?v=20261224-rebuild', '/app.js?v=20261224-rebuild', '/i18n.js?v=20261224-rebuild', '/boot.js?v=20261224-rebuild', '/offline.html', '/favicon.svg', '/manifest.webmanifest', '/fonts/inter.woff2', '/fonts/cairo.woff2', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+const VERSION = 'nexora-avatarfix-20261224';
+const SHELL = ['/', '/app.css?v=20261224-avatarfix', '/app.js?v=20261224-avatarfix', '/i18n.js?v=20261224-avatarfix', '/boot.js?v=20261224-avatarfix', '/offline.html', '/favicon.svg', '/manifest.webmanifest', '/fonts/inter.woff2', '/fonts/cairo.woff2', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
