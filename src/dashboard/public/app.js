@@ -140,6 +140,12 @@
     const tm = setTimeout(kill, dur); $('.tx', el).addEventListener('click', () => { clearTimeout(tm); kill(); });
   }
   const loader = () => skeleton();
+  // Keep floating UI (settings gear, its panel, toasts) clear of the save bar:
+  // body.has-savebar lifts them above it (see app.css), so they never overlap.
+  function setSaveBar(show) {
+    $('#saveBar')?.classList.toggle('show', Boolean(show));
+    document.body.classList.toggle('has-savebar', Boolean(show));
+  }
 
   // ------------------------------------------------------------------ helpers
   const guildIcon = (g, cls = 'gicon') => (g.icon ? `<img class="${cls}" src="https://cdn.discordapp.com/icons/${esc(g.id)}/${esc(g.icon)}.png?size=128" alt="">`
@@ -165,7 +171,7 @@
   const val = (p) => (p in S.draft ? S.draft[p] : getPath(S.settings, p));
   function setDraft(p, v) {
     if (same(v, getPath(S.settings, p))) delete S.draft[p]; else S.draft[p] = v;
-    $('#saveBar').classList.toggle('show', Object.keys(S.draft).length > 0);
+    setSaveBar(Object.keys(S.draft).length > 0);
     if (S.fields[p]?.type && ['roles', 'channels', 'tags'].includes(S.fields[p].type)) rerender(p);
     if (S.onDraft) S.onDraft(p, v);
   }
@@ -238,13 +244,13 @@
     const btn = $('#saveBtn'); btn.disabled = true;
     try {
       const r = await api(`/api/guilds/${S.gid}/settings`, { method: 'PATCH', body: { changes } });
-      S.settings = r.settings; S.draft = {}; $('#saveBar').classList.remove('show');
+      S.settings = r.settings; S.draft = {}; setSaveBar(false);
       toast('✅ تم حفظ التغييرات — تُطبّق فوراً على البوت');
       S.cache = {}; renderPage();
     } catch (e) { toast(`❌ ${e.message}`, 'bad'); if (e.data?.path) { const el = $(`[data-field="${CSS.escape(e.data.path)}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } } finally { btn.disabled = false; }
   }
   $('#saveBtn').addEventListener('click', saveDraft);
-  $('#discardBtn').addEventListener('click', () => { S.draft = {}; $('#saveBar').classList.remove('show'); renderPage(); });
+  $('#discardBtn').addEventListener('click', () => { S.draft = {}; setSaveBar(false); renderPage(); });
   window.addEventListener('beforeunload', (e) => { if (Object.keys(S.draft).length) { e.preventDefault(); e.returnValue = ''; } });
 
   // ------------------------------------------------------------------ pages
@@ -1306,7 +1312,7 @@
     if (!ok) return;
     try { await api('/auth/logout', { method: 'POST', body: {} }); } catch { /* session may already be gone */ }
     S.me = { ...(S.me || {}), authenticated: false, user: null, csrf: null }; S.gid = null; S.dc = null; S.guilds = null; S.draft = {}; NT.alerts = [];
-    $('#saveBar').classList.remove('show');
+    setSaveBar(false);
     location.hash = '#/signed-out';
   }
   function promptInstall() { const ev = S.installEvt; if (!ev) return; ev.prompt(); ev.userChoice?.finally(() => { S.installEvt = null; }); }
@@ -1339,7 +1345,7 @@
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
           ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
         </div>
-        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-avatarfix" alt="">
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-savebarfix" alt="">
           <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
@@ -1392,7 +1398,7 @@
   async function loadGuild(gid) {
     const [dc, st] = await Promise.all([api(`/api/guilds/${gid}/discord`), api(`/api/guilds/${gid}/settings`)]);
     S.gid = gid; S.dc = dc; S.settings = st.settings; S.eff = st; S.draft = {}; S.cache = {};
-    $('#saveBar').classList.remove('show');
+    setSaveBar(false);
   }
   const pageHead = (id) => `<div class="page-head"><div class="ph-ico">${icon(PAGE_ICON[id])}</div><div class="ph-t"><h1>${esc(t(`p.${id}`))}</h1><div class="sub">${esc(t(`d.${id}`))}</div></div></div>`;
   // Basic settings stay visible; long cards fold the rest under "Advanced".
@@ -1517,7 +1523,7 @@
     }
     lastHash = hash; closeOverlays();
     document.body.classList.remove('nav-open');
-    S.draft = {}; $('#saveBar').classList.remove('show');
+    S.draft = {}; setSaveBar(false);
     if (!S.me) {
       // Session + metadata in parallel; prefs sync is NOT on the boot path
       // (local prefs already applied) so a slow DB can never hold the splash.

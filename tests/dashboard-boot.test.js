@@ -46,7 +46,7 @@ test('splash watchdog offers retry after 15s', () => {
 test('timeout message exists in ar/en/de and SW cache version bumped', () => {
   const i18n = pub('i18n.js');
   assert.strictEqual((i18n.match(/'e\.timeout':/g) || []).length, 3);
-  assert.match(pub('sw.js'), /const VERSION = 'nexora-avatarfix-20261224';/);
+  assert.match(pub('sw.js'), /const VERSION = 'nexora-savebarfix-20261224';/);
 });
 
 test('visual fixes: guild card + gear panel solid, hero stable', () => {
@@ -56,7 +56,7 @@ test('visual fixes: guild card + gear panel solid, hero stable', () => {
   assert.match(css, /\.badge\.ok\{background:#052e16;border-color:#22c55e;color:#86efac\}/);
   assert.match(css, /\.gear-panel\{[^}]*background:#170838;color:#faf7ff/);
   assert.match(css, /\.w-hero\{[^}]*opacity:1;animation:none/);
-  assert.match(pub('index.html'), /app\.css\?v=20261224-avatarfix/);
+  assert.match(pub('index.html'), /app\.css\?v=20261224-savebarfix/);
 });
 
 test('header avatar sized, scroll locked with overlays, no duplicate settings in gear', () => {
@@ -66,4 +66,21 @@ test('header avatar sized, scroll locked with overlays, no duplicate settings in
   assert.match(css, /html\.scroll-locked,body\.scroll-locked\{overflow:hidden!important/);
   assert.match(js, /lockScroll\(\)/);
   assert.doesNotMatch(js, /href="#\/settings"/);
+});
+
+test('save bar never under the settings gear; toasts keep clear too', () => {
+  const css = pub('app.css'); const js = pub('app.js'); const index = pub('index.html');
+  // inner wrapper exists so the bar is styled and clickable (pointer-events:auto)
+  assert.match(index, /<div class="savebar" id="saveBar" role="status">\s*<div class="inner">/);
+  assert.match(css, /\.savebar \.inner\{pointer-events:auto/);
+  // one helper syncs bar + body class; no direct class toggles left behind
+  assert.match(js, /function setSaveBar\(show\)/);
+  assert.match(js, /document\.body\.classList\.toggle\('has-savebar', Boolean\(show\)\)/);
+  assert.doesNotMatch(js, /saveBar'\)\.classList\.(toggle|remove)/);
+  // gear, its panel and toasts lift above the ~82px bar; toasts also reserve the gear lane
+  assert.match(css, /body\.has-savebar \.gear-btn\{bottom:calc\(106px \+ var\(--safe-b\)\)\}/);
+  assert.match(css, /body\.has-savebar \.gear-panel\{bottom:calc\(182px \+ var\(--safe-b\)\)/);
+  assert.match(css, /body\.has-savebar \.toast-wrap\{bottom:calc\(106px \+ var\(--safe-b\)\)\}/);
+  assert.match(css, /\.toast-wrap\{[^}]*padding-inline-end:96px/);
+  assert.match(index, /app\.css\?v=20261224-savebarfix/);
 });
