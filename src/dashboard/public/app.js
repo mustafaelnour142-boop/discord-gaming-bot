@@ -1337,11 +1337,12 @@
           ${cancelled ? `<div class="w-alert">${esc(t('w.cancelled'))}</div>` : ''}
           ${notConf ? '' : `<div class="w-note">${icon('lock')}<span>${esc(t('w.scopes'))}</span></div>`}
         </div>
-        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div>${logo()}
+        <div class="w-visual" aria-hidden="true"><div class="orb"></div><div class="ring"></div><div class="ring r2"></div><img class="w-avatar" src="/nexora-avatar.png?v=20261224-neon" alt="">
           <div class="float-card fc1"><span class="fi">${icon('shield')}</span>${esc(t('w.f1'))}</div>
           <div class="float-card fc2"><span class="fi">${icon('trophy')}</span>${esc(t('w.f3'))}</div>
           <div class="float-card fc3"><span class="fi">${icon('lock')}</span>${esc(t('w.secure'))}</div></div>
       </section>
+      <section class="w-games" aria-label="Games"><span>🎮 Fortnite</span><span>🔥 Free Fire</span><span>🚗 GTA</span><span>🤖 AI</span><span>🎙️ Voice AI</span></section>
       <section class="w-features">${feat.map(([ic, k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(`${k}d`))}</span></div>`).join('')}</section>
       <footer class="w-credit" style="text-align:center;padding:18px 12px 26px;opacity:.8;font-size:.9rem">👨‍💻 ${esc(t('w.designer'))} <b>Mustafa Elnour</b> · <a href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram</a> · <a href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok</a> · <a href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer></div>`;
     $('#otherAcct')?.addEventListener('click', () => { localStorage.removeItem('nx.user'); renderWelcome({}); });
@@ -1584,6 +1585,33 @@
     root.innerHTML = `<div class="center-page"><div class="card state-card"><div class="state-ico">${icon('wifiOff')}</div><h2>${esc(t('e.conn'))}</h2><p>${esc(e?.message || '')}</p><div class="row"><button class="btn btn-primary" type="button" id="fatalRetry">${icon('refresh')}${esc(t('e.retry'))}</button></div></div></div>`;
     $('#fatalRetry').addEventListener('click', () => { S.me = null; S.meta = null; showSplash(t('m.loading')); route().catch(fatal); });
   }
-  applyPrefs(); localizeStatic();
+
+  // ---- settings gear: language (20), appearance, support — always available
+  function mountGear() {
+    if ($('#nxGear')) return;
+    const wrap = document.createElement('div'); wrap.id = 'nxGear';
+    const langs = Object.entries(I18N.LANGS).map(([c, l]) => `<option value="${c}" ${prefs.lang === c ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+    wrap.innerHTML = `<button class="gear-btn" type="button" id="gearBtn" aria-label="${esc(t('p.settings'))}" aria-expanded="false">${icon('settings')}</button>
+    <div class="gear-panel card hidden" id="gearPanel" role="dialog" aria-label="${esc(t('p.settings'))}">
+      <h3>⚙️ ${esc(t('p.settings'))}</h3>
+      <label class="gear-lbl">🌐 ${esc(t('st.language'))}<select id="gearLang">${langs}</select></label>
+      <label class="gear-lbl">🎨 ${esc(t('st.theme'))}<select id="gearTheme">
+        <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>${esc(t('st.dark'))}</option>
+        <option value="light" ${prefs.theme === 'light' ? 'selected' : ''}>${esc(t('st.light'))}</option>
+        <option value="system" ${prefs.theme === 'system' ? 'selected' : ''}>${esc(t('st.system'))}</option></select></label>
+      <div class="gear-links">
+        <a class="btn btn-primary" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">🛟 ${esc(t('w.support'))}</a>
+        <a class="btn btn-ghost" href="https://www.instagram.com/nexora.bot.ar" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a class="btn btn-ghost" href="https://www.facebook.com/profile.php?id=61597969650825" target="_blank" rel="noopener noreferrer">Facebook</a>
+        <a class="btn btn-ghost" href="#/settings">${esc(t('p.settings'))}</a>
+      </div>
+      <p class="dim small">🎙️ Voice AI · 🤖 ${esc(t('p.aiadmin'))} · 👋 ${esc(t('p.welcome'))}</p>
+    </div>`;
+    document.body.appendChild(wrap);
+    $('#gearBtn').addEventListener('click', () => { const p = $('#gearPanel'); p.classList.toggle('hidden'); $('#gearBtn').setAttribute('aria-expanded', String(!p.classList.contains('hidden'))); });
+    $('#gearLang').addEventListener('change', (e) => { setPrefs({ lang: e.target.value }); toast(t('st.langSet'), 'ok'); route().catch(fatal); });
+    $('#gearTheme').addEventListener('change', (e) => { setPrefs({ theme: e.target.value }); toast(t('st.themeSet'), 'ok'); });
+  }
+  applyPrefs(); localizeStatic(); mountGear();
   route().catch(fatal);
 })();

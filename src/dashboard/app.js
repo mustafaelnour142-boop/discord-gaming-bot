@@ -431,6 +431,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     setHeaders: (res, file) => {
       const name = path.basename(file);
       if (name === 'sw.js') res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+      else if (['app.css','app.js','i18n.js','boot.js'].includes(name)) res.set('Cache-Control', 'no-cache');
       else if (name === 'index.html' || name === 'offline.html' || name === 'manifest.webmanifest') res.set('Cache-Control', 'no-cache');
       else if (file.includes(`${path.sep}fonts${path.sep}`) || file.includes(`${path.sep}icons${path.sep}`)) res.set('Cache-Control', 'public, max-age=604800');
     },
