@@ -14,7 +14,8 @@ module.exports = {
     .addSubcommand((s) => s.setName('remove').setDescription('إزالة عضو من التذكرة الحالية').addUserOption((o) => o.setName('user').setDescription('العضو').setRequired(true)))
     .addSubcommand((s) => s.setName('rename').setDescription('إعادة تسمية التذكرة').addStringOption((o) => o.setName('name').setDescription('الاسم').setRequired(true).setMaxLength(90)))
     .addSubcommand((s) => s.setName('categories').setDescription('تحديد أقسام التذاكر (افصل بفاصلة)').addStringOption((o) => o.setName('list').setDescription('support,report,tournament,partnership,vip,other').setRequired(true)))
-    .addSubcommand((s) => s.setName('stats').setDescription('إحصائيات التذاكر')),
+    .addSubcommand((s) => s.setName('stats').setDescription('إحصائيات التذاكر'))
+    .addSubcommand((s) => s.setName('close').setDescription('إغلاق التذكرة الحالية أو تصفير تذاكر عضو عالقة').addUserOption((o) => o.setName('user').setDescription('العضو (اختياري)'))),
   permission: 'mod', subPermissions: { panel: 'admin', categories: 'admin' },
   async execute(interaction) {
     const g = interaction.guildId;
@@ -26,7 +27,21 @@ module.exports = {
       if (!list.length) throw new UserError('tickets.invalidCategories');
       settings.set(g, 'tickets.categories', list); return reply.ok(interaction, 'config.saved', { key: 'tickets.categories', value: list.join(', ') }, true);
     }
-    if (sub === 'stats') { const s = tickets.stats(g); return reply.info(interaction, 'tickets.stats', { total: s.total || 0, open: s.open || 0 }, true); }
+    if (sub === 'stats') { await ticketSys.reconcileOpenTickets(interaction.guild); const s = tickets.stats(g); return reply.info(interaction, 'tickets.stats', { total: s.total || 0, open: s.open || 0 }, true); }
+    if (sub === 'close') {
+      const target = interaction.options.getUser('user');
+      if (target) {
+        await ticketSys.reconcileOpenTickets(interaction.guild, { userId: target.id });
+        const n = await ticketSys.closeUserTickets(interaction.guild, target.id, interaction.user.id);
+        return reply.ok(interaction, 'tickets.closedFor', { user: `<@${target.id}>`, count: n }, true);
+      }
+      const current = tickets.byChannel(interaction.channelId);
+      if (!current) throw new UserError('tickets.notTicketChannel');
+      if (current.status === 'closed') throw new UserError('tickets.alreadyClosed');
+      tickets.close(current.id, interaction.user.id);
+      await interaction.channel.permissionOverwrites.edit(current.user_id, { SendMessages: false }).catch(() => {});
+      return reply.ok(interaction, 'tickets.closed', { user: `<@${interaction.user.id}>` });
+    }
     const ticket = tickets.byChannel(interaction.channelId);
     if (!ticket) throw new UserError('tickets.notTicketChannel');
     if (sub === 'rename') { await interaction.channel.setName(interaction.options.getString('name')); return reply.ok(interaction, 'tickets.renamed'); }

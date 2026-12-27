@@ -8,6 +8,7 @@ const embeds = require('../utils/embeds');
 const { cid } = require('../utils/helpers');
 const perms = require('../utils/permissions');
 const logging = require('./logging');
+const logger = require('../utils/logger');
 
 const CATEGORY_EMOJI = { support: '🛠️', report: '🚨', tournament: '🏆', partnership: '🤝', vip: '💎', other: '📩' };
 
@@ -33,15 +34,105 @@ function isStaff(member) {
   return perms.hasLevel(member, 'mod') || member.roles.cache.some((r) => s.tickets.supportRoles.includes(r.id));
 }
 
+const STALE_NULL_CHANNEL_MS = 60 * 1000;
+
+/**
+ * Close "open" ticket rows whose channel no longer exists (deleted by hand,
+ * or channel creation failed after the row was inserted). Without this the
+ * member is blocked forever with "you already have an open ticket" and
+ * /ticket stats counts ghosts. A row with no channel yet is only stale
+ * after a grace period so an in-flight creation is never closed.
+ * Returns { closed: [ids], stillOpen: [rows] } for the requested scope.
+ */
+async function reconcileOpenTickets(guild, { userId = null, nowMs = Date.now() } = {}) {
+  const rows = userId ? tickets.openByUser(guild.id, userId) : tickets.openInGuild(guild.id);
+  if (!rows.length) return { closed: [], stillOpen: [] };
+  let fetched = null;
+  try { fetched = await guild.channels.fetch(); } catch { fetched = null; }
+  const verified = fetched && typeof fetched.has === 'function';
+  const closed = []; const stillOpen = [];
+  for (const row of rows) {
+    const stale = !row.channel_id
+      ? nowMs - Number(row.created_at || 0) > STALE_NULL_CHANNEL_MS
+      : verified && !fetched.has(row.channel_id);
+    if (stale) { tickets.close(row.id, guild.client?.user?.id || null); closed.push(row.id); }
+    else stillOpen.push(row);
+  }
+  return { closed, stillOpen };
+}
+
+/** Close every open ticket of a member (records + lock the channels). */
+async function closeUserTickets(guild, userId, closedBy) {
+  const rows = tickets.openByUser(guild.id, userId);
+  for (const row of rows) {
+    tickets.close(row.id, closedBy);
+    const ch = row.channel_id ? guild.channels.cache.get(row.channel_id) : null;
+    await ch?.permissionOverwrites?.edit(userId, { SendMessages: false }).catch(() => {});
+  }
+  return rows.length;
+}
+
+/**
+ * Clear staff notification for a newly opened ticket, in the admin channel
+ * («مساعد-الإدارة» first, then mod-logs/logs, then a staff-chat-named
+ * channel), mentioning the admin/mod/support roles with the ticket type,
+ * member, subject and a link to the ticket channel. Previously staff only
+ * got a ping inside the ticket channel itself plus an optional log embed
+ * with no mention — easy to miss entirely.
+ */
+async function notifyStaff(guild, ticket, channel, user, category, subject) {
+  const g = guild.id;
+  const s = settings.get(g);
+  let target = null;
+  try { target = require('./aiadmin').findChannel(guild, s); } catch { target = null; }
+  if (!target) {
+    const fallbackId = s.channels?.modLogs || s.channels?.logs;
+    target = fallbackId ? guild.channels.cache.get(fallbackId) : null;
+  }
+  if (!target) {
+    target = [...guild.channels.cache.values()].find((c) => c.type === ChannelType.GuildText
+      && /staff[-_ ]?chat|قناة[-_ ]?الإدارة|الادارة|الإدارة/i.test(c.name || '')) || null;
+  }
+  if (!target?.isTextBased?.()) {
+    logger.warn('[tickets] no admin channel found guild=' + g + ' ticket=' + ticket.id + ' — staff notification skipped');
+    return null;
+  }
+  const roleIds = [...new Set([...(s.roles?.admin || []), ...(s.roles?.mod || []), ...(s.tickets?.supportRoles || [])])]
+    .filter((r) => guild.roles.cache.has(r));
+  const e = embeds.base(g).setTitle(t(g, 'tickets.staffNotifyTitle', { id: ticket.id }))
+    .addFields(
+      { name: t(g, 'tickets.category'), value: `${CATEGORY_EMOJI[category] || '📩'} ${t(g, `tickets.categories.${category}`)}`, inline: true },
+      { name: t(g, 'tickets.member'), value: `<@${user.id}>`, inline: true },
+      { name: t(g, 'tickets.subject'), value: subject || '—' },
+      { name: t(g, 'tickets.channel'), value: `<#${channel.id}>` },
+    );
+  await target.send({
+    content: roleIds.map((r) => `<@&${r}>`).join(' ') || undefined,
+    allowedMentions: { roles: roleIds },
+    embeds: [e],
+  }).catch((err) => logger.warn('[tickets] staff notification failed guild=' + g + ' ticket=' + ticket.id + ': ' + err.message));
+  return target;
+}
+
 async function openTicket(interaction, category, subject) {
   const g = interaction.guildId;
   const s = settings.get(g);
-  if (tickets.openByUser(g, interaction.user.id).length >= s.tickets.maxOpen) {
-    return interaction.editReply({ embeds: [embeds.error(g, t(g, 'tickets.limit'))] });
+  const { stillOpen } = await reconcileOpenTickets(interaction.guild, { userId: interaction.user.id });
+  if (stillOpen.length >= s.tickets.maxOpen) {
+    const existing = stillOpen.find((r) => r.channel_id);
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(cid('ticket', 'forceclose')).setLabel(t(g, 'tickets.closeMine')).setEmoji('🔒').setStyle(ButtonStyle.Danger),
+    );
+    return interaction.editReply({
+      embeds: [embeds.error(g, t(g, existing ? 'tickets.limitChannel' : 'tickets.limit', { channel: existing ? `<#${existing.channel_id}>` : '' }))],
+      components: [row],
+    });
   }
   const id = tickets.create(g, null, interaction.user.id, category, subject);
   const staffRoles = [...new Set([...s.tickets.supportRoles, ...s.roles.mod, ...s.roles.admin])];
-  const channel = await interaction.guild.channels.create({
+  let channel;
+  try {
+    channel = await interaction.guild.channels.create({
     name: `ticket-${String(id).padStart(4, '0')}-${interaction.user.username}`.slice(0, 90),
     type: ChannelType.GuildText,
     parent: s.categories.tickets || null,
@@ -52,13 +143,20 @@ async function openTicket(interaction, category, subject) {
       { id: interaction.client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ReadMessageHistory] },
       ...staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => ({ id: r, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })),
     ],
-  });
+    });
+  } catch (err) {
+    // Roll back the row: a failed channel creation must not leave a ghost
+    // "open" ticket that blocks the member and inflates the stats.
+    tickets.remove(id);
+    return interaction.editReply({ embeds: [embeds.error(g, t(g, 'tickets.createFailed'))] });
+  }
   tickets.setChannel(id, channel.id);
   const ticket = tickets.get(id);
   const e = embeds.base(g).setTitle(t(g, 'tickets.openedTitle', { id }))
     .setDescription(t(g, 'tickets.openedDesc', { user: `<@${interaction.user.id}>` }))
     .addFields({ name: t(g, 'tickets.category'), value: t(g, `tickets.categories.${category}`), inline: true }, { name: t(g, 'tickets.subject'), value: subject || '—' });
   await channel.send({ content: `<@${interaction.user.id}> ${staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => `<@&${r}>`).join(' ')}`, allowedMentions: { users: [interaction.user.id], roles: staffRoles.filter((r) => interaction.guild.roles.cache.has(r)) }, embeds: [e], components: [controls(g, ticket)] });
+  await notifyStaff(interaction.guild, ticket, channel, interaction.user, category, subject);
   await interaction.editReply({ embeds: [embeds.success(g, t(g, 'tickets.created', { channel: `<#${channel.id}>` }))] });
   await logging.send(interaction.guild, 'server', logging.make(interaction.guild, 'info', t(g, 'logs.ticketOpened')).setDescription(`#${id} • <@${interaction.user.id}> • ${category}`));
 }
@@ -91,7 +189,7 @@ async function sendTranscript(guild, channel, ticket) {
 }
 
 module.exports = {
-  customIdPrefix: 'ticket', panel, openTicket, buildTranscript, sendTranscript, isStaff,
+  customIdPrefix: 'ticket', panel, openTicket, buildTranscript, sendTranscript, isStaff, reconcileOpenTickets, closeUserTickets, notifyStaff,
   async handleComponent(interaction, { action, args }) {
     const g = interaction.guildId;
     const eph = (key, vars, type = 'error') => interaction.reply({ embeds: [embeds[type](g, t(g, key, vars))], flags: MessageFlags.Ephemeral });
@@ -105,6 +203,12 @@ module.exports = {
     if (action === 'modal') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       return openTicket(interaction, args[0], interaction.fields.getTextInputValue('subject'));
+    }
+
+    if (action === 'forceclose') {
+      await reconcileOpenTickets(interaction.guild, { userId: interaction.user.id });
+      const n = await closeUserTickets(interaction.guild, interaction.user.id, interaction.user.id);
+      return interaction.update({ embeds: [embeds.success(g, t(g, 'tickets.closedMine', { count: n }))], components: [] });
     }
 
     const ticket = tickets.get(Number(args[0]));
