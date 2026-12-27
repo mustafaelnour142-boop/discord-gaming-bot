@@ -47,7 +47,7 @@ test('verification: panel button, role grant, approval request lifecycle', async
 test('invite tracker: diff, join/leave stats', () => {
   const before = new Map([['abc', { uses: 2, inviterId: 'inv1' }], ['xyz', { uses: 0, inviterId: 'inv2' }]]);
   const after = new Map([['abc', { uses: 3, inviterId: 'inv1' }], ['xyz', { uses: 0, inviterId: 'inv2' }]]);
-  assert.deepStrictEqual(ori.diffInvites(before, after), { code: 'abc', inviterId: 'inv1' });
+  assert.deepStrictEqual(ori.diffInvites(before, after), { code: 'abc', inviterId: 'inv1', inviterBot: false, inviterName: null });
   repo.inviteJoin('g-inv', 'new1', 'inv1', 'abc');
   repo.inviteJoin('g-inv', 'new2', 'inv1', 'abc');
   repo.inviteLeave('g-inv', 'new2');

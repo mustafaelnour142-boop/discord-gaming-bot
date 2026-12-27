@@ -108,7 +108,10 @@
     "returningLine1": "أهلاً بعودتك إلى {server}!",
     "returningLine2": "نورتنا من جديد — أنت العضو رقم {count}",
     "btnRules": "📜 اقرأ القوانين",
-    "btnSayHi": "👋 قل مرحبًا"
+    "btnSayHi": "👋 قل مرحبًا",
+    "invitedByMember": "📨 دعاه {inviter} من داخل السيرفر",
+    "invitedExternalBot": "📨 دخل من موقع خارجي ({name})",
+    "invitedExternal": "📨 دخل من رابط عام / موقع خارجي (زي DISBOARD أو موقع البوت)"
   },
   "leave": {
     "message": "👋 **{username}** غادر السيرفر. أصبحنا **{count}** عضو."
