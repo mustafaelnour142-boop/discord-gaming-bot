@@ -179,28 +179,52 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
     if (!providers.tryUse(s, id, guildId)) throw new Error(id + ' provider unavailable (disabled/no key/cap)');
     return require('./ai/openaiCompat').classify(id, { ...args, model: pcfg[id].model });
   };
+  const team = require('./ai/team');
+  // Load balance classification among skilled teammates when Groq is heavily used today:
+  // Groq stays primary while fresh; a much-less-used classifier takes a turn after that.
+  const classifyChain = team.route('classify', order, (id) => providers.usedToday(guildId, id));
+  // An admin who explicitly moved a Gemini provider ahead of Groq in the dashboard
+  // fallback order wins over load balancing; otherwise balance among classifiers.
+  const geminiFirst = order.findIndex((id) => ['gemini', 'gemini2'].includes(id)) < order.indexOf('groq')
+    && order.indexOf('groq') !== 0;
+  const walk = geminiFirst ? order
+    : [...classifyChain.filter((id) => order.includes(id)), ...order.filter((id) => !classifyChain.includes(id))];
   let lastErr;
   let geminiTried = false;
-  for (const id of order) {
+  for (const id of walk) {
     try {
-      if (!['gemini', 'gemini2', 'groq'].includes(id)) return await viaCompat(id);
+      if (!['gemini', 'gemini2', 'groq'].includes(id)) { const v = await viaCompat(id); team.recordWork(guildId, id, 'classify', true); return v; }
       if (id === 'groq') {
         const v = await viaGroq();
+        team.recordWork(guildId, 'groq', 'classify', true);
         const th = thresholds(cfg);
         const borderline = v.violation && v.confidence >= th.log && v.confidence < th.auto;
-        if (borderline && geminiKeys().length) {
-          try { const confirmed = { ...(await viaGemini()), groqFirst: v }; require('./ai/team').share(guildId, 'gemini2', 'moderation-confirm', 'أكّد حكم Groq الحدودي في الرقابة'); return confirmed; }
-          catch (e) { logger.warn('[aimod] Gemini confirm failed, keeping Groq verdict: ' + String(e.message).slice(0, 100)); }
+        if (borderline) {
+          // Second opinion job: Hugging Face first (its primary role), then Cerebras, then Gemini confirm.
+          for (const secondId of team.route('second-opinion', order, (x) => providers.usedToday(guildId, x))) {
+            if (secondId === 'groq' || !providers.usable(s, secondId, guildId)) continue;
+            try {
+              const confirmed = ['gemini', 'gemini2'].includes(secondId)
+                ? { ...(await viaGemini()), groqFirst: v }
+                : { ...(await viaCompat(secondId)), groqFirst: v };
+              team.recordWork(guildId, secondId, 'second-opinion', true);
+              team.share(guildId, secondId, 'second-opinion', 'أعطى رأيًا ثانيًا في حكم رقابة حدّي');
+              return confirmed;
+            } catch (e) { team.recordWork(guildId, secondId, 'second-opinion', false); logger.warn('[aimod] second opinion ' + secondId + ' failed: ' + String(e.message).slice(0, 100)); }
+          }
         }
         return v;
       }
       // first Gemini provider in the order handles it (key fallback inside modclassify)
       if (geminiTried) continue;
       geminiTried = true;
-      return await viaGemini();
+      const gv = await viaGemini();
+      team.recordWork(guildId, id, 'classify', true);
+      return gv;
     } catch (e) {
       lastErr = e;
-      logger.warn('[aimod] ' + id + ' verdict failed, teammate taking over: ' + String(e.message).slice(0, 100)); require('./ai/team').share(guildId, id, 'classify', 'ما قدرش يصنّف رسالة، وزميله بيكمل التصنيف');
+      team.recordWork(guildId, id, 'classify', false);
+      logger.warn('[aimod] ' + id + ' verdict failed, teammate taking over: ' + String(e.message).slice(0, 100)); team.share(guildId, id, 'classify', 'ما قدرش يصنّف رسالة، وزميله بيكمل التصنيف');
       // keep walking the order: the next teammate (Groq / Gemini / extra provider) takes over
     }
   }

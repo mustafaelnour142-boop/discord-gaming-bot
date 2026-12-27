@@ -103,6 +103,8 @@ function ordered(settingsObj, only = null) {
 /** Dashboard status cards. NEVER includes key values — only whether each key is set on the host. */
 function status(settingsObj, guildId = null) {
   const cfg = cfgOf(settingsObj);
+  const team = require('./team');
+  const work = team.workToday(guildId);
   return {
     fallbackOrder: cfg.fallbackOrder,
     providers: IDS.map((id) => ({
@@ -115,6 +117,12 @@ function status(settingsObj, guildId = null) {
       dailyCap: cfg[id].dailyCap,
       usedToday: guildId ? usedToday(guildId, id) : 0,
       blocked: blockedReason(settingsObj, id, guildId),
+      name: team.MEMBERS[id]?.name || id,
+      role: team.MEMBERS[id]?.desc || '',
+      primaryTask: team.MEMBERS[id]?.primary || null,
+      primaryLabel: team.TASKS[team.MEMBERS[id]?.primary]?.label || '',
+      skills: team.MEMBERS[id]?.skills || [],
+      work: work[id],
     })),
   };
 }
