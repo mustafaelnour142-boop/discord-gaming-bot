@@ -82,6 +82,7 @@ function buildSchema(commandNames = []) {
     'aiAdmin.inactive.enabled': T.bool(),
     'aiAdmin.suspicion.enabled': T.bool(), 'aiAdmin.suspicion.sensitivity': T.enum(['low', 'normal', 'high']),
     'aiAdmin.smartWelcome': T.bool(), 'aiAdmin.goals': T.goals(),
+    'aiAdmin.tickets.enabled': T.bool(), 'aiAdmin.tickets.maxReplies': T.int(1, 20), 'aiAdmin.tickets.cooldownSeconds': T.int(0, 300),
     'raidGuard.joinThreshold': T.int(3, 100), 'raidGuard.newAccountThreshold': T.int(2, 100),
     'raidGuard.windowSeconds': T.int(10, 600), 'raidGuard.newAccountDays': T.int(1, 90), 'raidGuard.lockdownMinutes': T.int(1, 120),
     'roles.admin': T.roles(), 'roles.mod': T.roles(), 'roles.autoJoin': T.roles(10),

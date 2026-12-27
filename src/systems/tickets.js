@@ -9,6 +9,7 @@ const { cid } = require('../utils/helpers');
 const perms = require('../utils/permissions');
 const logging = require('./logging');
 const logger = require('../utils/logger');
+const ticketAssistant = require('./ticketAssistant');
 
 const CATEGORY_EMOJI = { support: '🛠️', report: '🚨', tournament: '🏆', partnership: '🤝', vip: '💎', other: '📩' };
 
@@ -75,36 +76,29 @@ async function closeUserTickets(guild, userId, closedBy) {
 /**
  * Clear staff notification for a newly opened ticket, in the admin channel
  * («مساعد-الإدارة» first, then mod-logs/logs, then a staff-chat-named
- * channel), mentioning the admin/mod/support roles with the ticket type,
- * member, subject and a link to the ticket channel. Previously staff only
- * got a ping inside the ticket channel itself plus an optional log embed
- * with no mention — easy to miss entirely.
+ * channel), with the ticket type, member, subject and a link to the ticket
+ * channel. When the ticket assistant is on, this opening notice is
+ * information-only (no role ping): «مساعد الإدارة» answers inside the ticket
+ * first and pings staff itself only on escalation — one ping, when it
+ * matters, instead of a ping on every ticket. When the assistant is off the
+ * notice keeps its PR #44 behaviour and mentions admin/mod/support roles.
  */
-async function notifyStaff(guild, ticket, channel, user, category, subject) {
+async function notifyStaff(guild, ticket, channel, user, category, subject, { mention = true } = {}) {
   const g = guild.id;
   const s = settings.get(g);
-  let target = null;
-  try { target = require('./aiadmin').findChannel(guild, s); } catch { target = null; }
+  const target = ticketAssistant.findStaffChannel(guild, s);
   if (!target) {
-    const fallbackId = s.channels?.modLogs || s.channels?.logs;
-    target = fallbackId ? guild.channels.cache.get(fallbackId) : null;
-  }
-  if (!target) {
-    target = [...guild.channels.cache.values()].find((c) => c.type === ChannelType.GuildText
-      && /staff[-_ ]?chat|قناة[-_ ]?الإدارة|الادارة|الإدارة/i.test(c.name || '')) || null;
-  }
-  if (!target?.isTextBased?.()) {
     logger.warn('[tickets] no admin channel found guild=' + g + ' ticket=' + ticket.id + ' — staff notification skipped');
     return null;
   }
-  const roleIds = [...new Set([...(s.roles?.admin || []), ...(s.roles?.mod || []), ...(s.tickets?.supportRoles || [])])]
-    .filter((r) => guild.roles.cache.has(r));
+  const roleIds = mention ? ticketAssistant.staffRoleIds(guild, s) : [];
   const e = embeds.base(g).setTitle(t(g, 'tickets.staffNotifyTitle', { id: ticket.id }))
     .addFields(
       { name: t(g, 'tickets.category'), value: `${CATEGORY_EMOJI[category] || '📩'} ${t(g, `tickets.categories.${category}`)}`, inline: true },
       { name: t(g, 'tickets.member'), value: `<@${user.id}>`, inline: true },
       { name: t(g, 'tickets.subject'), value: subject || '—' },
       { name: t(g, 'tickets.channel'), value: `<#${channel.id}>` },
+      ...(mention ? [] : [{ name: t(g, 'tickets.assistantHandling'), value: t(g, 'tickets.assistantHandlingDesc') }]),
     );
   await target.send({
     content: roleIds.map((r) => `<@&${r}>`).join(' ') || undefined,
@@ -152,13 +146,18 @@ async function openTicket(interaction, category, subject) {
   }
   tickets.setChannel(id, channel.id);
   const ticket = tickets.get(id);
+  // «مساعد الإدارة» answers inside the ticket first; staff are pinged only on
+  // escalation (or immediately, as before, when the assistant is switched off).
+  const assistantOn = ticketAssistant.isEnabled(s);
+  const pingRoles = assistantOn ? [] : staffRoles.filter((r) => interaction.guild.roles.cache.has(r));
   const e = embeds.base(g).setTitle(t(g, 'tickets.openedTitle', { id }))
-    .setDescription(t(g, 'tickets.openedDesc', { user: `<@${interaction.user.id}>` }))
+    .setDescription(t(g, assistantOn ? 'tickets.openedDescAssistant' : 'tickets.openedDesc', { user: `<@${interaction.user.id}>` }))
     .addFields({ name: t(g, 'tickets.category'), value: t(g, `tickets.categories.${category}`), inline: true }, { name: t(g, 'tickets.subject'), value: subject || '—' });
-  await channel.send({ content: `<@${interaction.user.id}> ${staffRoles.filter((r) => interaction.guild.roles.cache.has(r)).map((r) => `<@&${r}>`).join(' ')}`, allowedMentions: { users: [interaction.user.id], roles: staffRoles.filter((r) => interaction.guild.roles.cache.has(r)) }, embeds: [e], components: [controls(g, ticket)] });
-  await notifyStaff(interaction.guild, ticket, channel, interaction.user, category, subject);
+  await channel.send({ content: `<@${interaction.user.id}> ${pingRoles.map((r) => `<@&${r}>`).join(' ')}`.trim(), allowedMentions: { users: [interaction.user.id], roles: pingRoles }, embeds: [e], components: [controls(g, ticket)] });
+  await notifyStaff(interaction.guild, ticket, channel, interaction.user, category, subject, { mention: !assistantOn });
   await interaction.editReply({ embeds: [embeds.success(g, t(g, 'tickets.created', { channel: `<#${channel.id}>` }))] });
   await logging.send(interaction.guild, 'server', logging.make(interaction.guild, 'info', t(g, 'logs.ticketOpened')).setDescription(`#${id} • <@${interaction.user.id}> • ${category}`));
+  if (assistantOn) await ticketAssistant.onTicketOpened(interaction.guild, channel, ticket);
 }
 
 /** Build a plain-text + HTML transcript of a channel. */
@@ -218,6 +217,7 @@ module.exports = {
     if (action === 'claim') {
       if (!staff) return eph('tickets.staffOnly');
       tickets.claim(ticket.id, interaction.user.id);
+      tickets.markStaffJoined(ticket.id); // a human took over: the assistant stands down
       await interaction.update({ components: [controls(g, { ...ticket, claimed_by: interaction.user.id })] });
       return interaction.followUp({ embeds: [embeds.success(g, t(g, 'tickets.claimed', { user: `<@${interaction.user.id}>` }))] });
     }

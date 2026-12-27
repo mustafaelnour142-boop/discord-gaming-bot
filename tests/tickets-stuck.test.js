@@ -111,8 +111,9 @@ test('/ticket stats reconciles ghosts and /ticket close resets a member', async 
   assert.strictEqual(repo.tickets.get(real).status, 'closed');
 });
 
-test('opening a ticket notifies staff in «مساعد-الإدارة» with role mention, type, member, subject, link', async () => {
+test('opening a ticket notifies staff in «مساعد-الإدارة» with role mention, type, member, subject, link (assistant off = PR #44 behaviour)', async () => {
   const s = setup();
+  settings.set(s.guild.id, 'aiAdmin.tickets.enabled', false); // assistant on = info-only notice, ping only on escalation (ticket-assistant.test.js)
   const adminCh = M.makeChannel(s.guild, 'مساعد-الإدارة');
   const sent = [];
   adminCh.send = async (p) => { sent.push(p); return M.makeMessage(adminCh); };

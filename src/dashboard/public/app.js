@@ -321,7 +321,7 @@
 
   // ------------------------------------------------------------------ AI admin assistant page («مساعد الإدارة»)
   // Every field below maps to an aiAdmin.* setting the bot actually enforces
-  // (systems/aiadminServer.js, aiadmin.js, welcome.js, guildMemberAdd.js).
+  // (systems/aiadminServer.js, aiadmin.js, welcome.js, guildMemberAdd.js, ticketAssistant.js).
   // Saving aiAdmin.* is admin-only on the server (owner/Administrator).
   const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   P.aiadmin = () => {
@@ -344,6 +344,9 @@
       ${card('🤖 المساعد والقناة', F('toggle', 'aiAdmin.enabled', 'تفعيل مساعد الإدارة', { help: 'إيقافه يوقف الردود والتقارير والتنبيهات في قناة الإدارة' })
         + F('channel', 'aiAdmin.channelId', 'قناة مساعد الإدارة', { help: 'القناة الخاصة بالإدارة — تُنشأ تلقائيًا عند إضافة البوت أو /setup' })
         + F('toggle', 'aiAdmin.smartWelcome', '🎮 الترحيب الذكي', { help: 'رسالة الترحيب توجّه العضو المعروفة لعبته لقناة لعبته ورتبتها' }))}
+      ${card('🎫 مساعد الإدارة داخل التذاكر', F('toggle', 'aiAdmin.tickets.enabled', 'يرد داخل التذكرة أولًا', { help: 'يرحب بالعضو ويساعده أو يجمع المعلومات الناقصة، وينادي الإدارة بمنشن وملخص بس لو الموضوع كبير/حساس أو محتاج قرار إدارة. إيقافه يرجّع منشن الإدارة الفوري عند فتح كل تذكرة' })
+        + F('num', 'aiAdmin.tickets.maxReplies', 'أقصى ردود للمساعد في التذكرة', { min: 1, max: 20, help: 'بعدها لو ما اتحلتش المشكلة يصعّد للإدارة بملخص' })
+        + F('num', 'aiAdmin.tickets.cooldownSeconds', 'مهلة بين ردود المساعد (ثانية)', { min: 0, max: 300, help: 'تمنع الإزعاج والتكلفة مع الرسائل السريعة — التصعيد الحساس لا ينتظرها' }))}
       ${card('🌅 التقرير الصباحي', F('toggle', 'aiAdmin.report.enabled', 'تفعيل التقرير الصباحي')
         + F('num', 'aiAdmin.report.hour', 'الساعة', { min: 0, max: 23 })
         + F('num', 'aiAdmin.report.minute', 'الدقيقة', { min: 0, max: 59 })
@@ -497,7 +500,7 @@
   P.tickets = async () => {
     const t = await api(`/api/guilds/${S.gid}/tickets`);
     return `<div class="grid g3"><div class="card stat"><span class="ico">🎫</span><span class="v">${num(t.stats.total)}</span><span class="l">كل التذاكر</span></div><div class="card stat"><span class="ico">🟢</span><span class="v">${num(t.stats.open)}</span><span class="l">مفتوحة</span></div><div class="card stat"><span class="ico">✅</span><span class="v">${num((t.stats.total || 0) - (t.stats.open || 0))}</span><span class="l">مغلقة</span></div></div>
-      <div class="notice" style="margin-top:16px">لإرسال لوحة فتح التذاكر في قناة: <code>/setup tickets</code></div>
+      <div class="notice" style="margin-top:16px">لإرسال لوحة فتح التذاكر في قناة: <code>/setup tickets</code> — وردّ مساعد الإدارة داخل التذاكر والتصعيد يُضبط من صفحة «مساعد الإدارة» (للمالك/Administrator فقط).</div>
       ${card('⚙️ إعدادات التذاكر', F('toggle', 'tickets.enabled', 'تفعيل التذاكر') + F('channel', 'categories.tickets', 'تصنيف التذاكر', { kind: 'category' }) + F('channel', 'channels.transcripts', 'قناة نسخ المحادثات') + F('roles', 'tickets.supportRoles', 'رتب الدعم') + F('tags', 'tickets.categories', 'أقسام التذاكر', { max: 32 }) + F('num', 'tickets.maxOpen', 'أقصى تذاكر مفتوحة لكل عضو', { min: 1, max: 10 }))}`;
   };
 
@@ -834,6 +837,7 @@
       + amSw('moderation.checkRules', m.checkRules !== false, L('يقارن بقوانين السيرفر', 'Check against the server rules', 'Mit Serverregeln abgleichen'))
       + '<div class="field"><div><div class="lbl">' + esc(L('كلمات إضافية ممنوعة', 'Extra blocked words', 'Zusätzliche Wörter')) + '</div>' + aiHelp(L('كلمة بكل سطر', 'One per line', 'Eine pro Zeile')) + amText('moderation.extraWords', (m.extraWords || []).join('\n'), 3, '', true) + '</div></div>'
       + '<div class="field"><div><div class="lbl">' + esc(L('كلمات مسموحة (ما تنحسب)', 'Allowed words (never counted)', 'Erlaubte Wörter')) + '</div>' + amText('moderation.allowWords', (m.allowWords || []).join('\n'), 2, '', true) + '</div></div>'
+      + amSw('moderation.aiScanAll', m.aiScanAll !== false, L('الذكاء الاصطناعي يفحص كل رسائل الأعضاء بنفسه', 'AI checks every member message itself', 'KI prüft jede Mitgliedernachricht selbst'), L('مفعّل افتراضيًا — الذكاء يعرف الشتائم بكل اللهجات، وقائمة الكلمات المحلية مساعد سريع فقط. اقفله لو الكوتا المجانية بتخلص بسرعة', 'On by default — the AI knows insults in every dialect; the local wordlist is only a fast helper. Turn off if free quota runs out', 'Standard an — Wortliste ist nur Helfer'))
       + amSw('moderation.prefilterAuto', m.prefilterAuto !== false, L('بدون Gemini: تصرف تلقائي على الشتائم الواضحة جدًا', 'Without Gemini: auto-act on unambiguous strong insults', 'Ohne Gemini: Auto bei eindeutigen Beleidigungen'), L('مفعّل افتراضيًا — حذف وتحذير وتايم آوت مع بلاغ للإدارة', 'On by default — delete, warn, timeout, staff report', 'Standard an'))
       + aiRow(L('نموذج الرقابة', 'Moderation model', 'Moderationsmodell'), amSel('moderation.model', m.model || '', modelOpts(m.model, d.status.modChain)))
       + aiRow(L('حد فحوصات Gemini باليوم', 'Gemini checks per day', 'Gemini-Prüfungen / Tag'), amNum('moderation.dailyBudget', m.dailyBudget ?? 200, 0, 5000))

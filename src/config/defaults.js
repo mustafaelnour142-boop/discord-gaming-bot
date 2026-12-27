@@ -50,6 +50,7 @@ module.exports = {
     inactive: { enabled: true }, // inactive-member detection by voice; threshold days = inactive.days (shared, Channels page)
     suspicion: { enabled: true, sensitivity: 'normal' }, // suspicious/alt join detection: low | normal | high (alert only)
     smartWelcome: true, // welcome message points known-game members at their game channel/roles
+    tickets: { enabled: true, maxReplies: 8, cooldownSeconds: 10 }, // «مساعد الإدارة» answers inside tickets first and pings staff only on escalation (sensitive/big/needs a staff decision); maxReplies/cooldown bound cost+annoyance per ticket
     reminders: [], announcements: [], goals: [], // staff reminders / scheduled posts / goals board (voice or dashboard)
   },
   aiProviders: { // control panel for the AI team providers (dashboard "AI Intelligence" page, admin-only; keys stay in host env, never shown; extra providers run only when their key is set)
@@ -98,6 +99,7 @@ module.exports = {
     checkRules: true, // give Gemini the server rules text
     prefilterAuto: true, // without AI: act alone on unambiguous/directed insults (delete+warn+timeout, staff report with Undo)
     groq: true, // use Groq (GROQ_API_KEY) as the fast first insult classifier in any language; Gemini confirms borderline cases
+    aiScanAll: true, // AI-first: the AI team judges every member message itself; the local wordlist is only a fast helper, not the gate
     instantWarn: true, // confirmed insult below the auto threshold: immediate public warning in-channel (staff still decide)
     model: null, // null = light model chain (gemini-3.5-flash-lite → 3.1-flash-lite → flash-lite-latest → 3.6-flash)
     dailyBudget: 200, userPerHour: 8, channelPerMinute: 8, contextMessages: 4,
