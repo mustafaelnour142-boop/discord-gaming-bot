@@ -75,11 +75,49 @@ function guess(guildId, userId, n) {
   return { state: n < s.answer ? 'higher' : 'lower', tries: s.tries, left: s.maxTries - s.tries };
 }
 
-function startQuiz(guildId, userId) {
-  const item = QUIZ[Math.floor(Math.random() * QUIZ.length)];
-  const session = { kind: 'quiz', item, expires: Date.now() + 60_000 };
+function startQuiz(guildId, userId, item = null) {
+  const chosen = item || QUIZ[Math.floor(Math.random() * QUIZ.length)];
+  const session = { kind: 'quiz', item: chosen, expires: Date.now() + 60_000 };
   sessions.set(`${guildId}:${userId}:quiz`, session);
   return session;
+}
+
+/**
+ * AI quiz question — Hugging Face's primary job, teammates back it up, bank is last resort.
+ * Returns a session like startQuiz. Never throws.
+ */
+async function startQuizAI(guildId, userId, settingsObj = null) {
+  try {
+    const providers = require('./ai/providers');
+    const team = require('./ai/team');
+    const compat = require('./ai/openaiCompat');
+    const s = settingsObj || require('../db/repositories/settings').get(guildId);
+    const pcfg = providers.cfgOf(s);
+    const topics = ['Fortnite', 'Free Fire', 'GTA', 'Roblox', 'كرة قدم', 'علوم', 'جغرافيا', 'أنمي'];
+    const topic = topics[Math.floor(Math.random() * topics.length)];
+    const prompt = 'اكتب سؤال مسابقة واحدًا بالعربية عن ' + topic + ' مع 4 خيارات قصيرة وإجابة صحيحة واحدة. '
+      + 'أعد JSON فقط: {"q":"...","options":["...","...","...","..."],"answer":0} حيث answer رقم الخيار الصحيح 0-3.';
+    const attempts = {};
+    for (const id of providers.IDS) {
+      if (['gemini', 'gemini2', 'groq'].includes(id)) continue;
+      attempts[id] = async () => {
+        if (!providers.tryUse(s, id, guildId)) throw new Error(id + ' unavailable');
+        const { text } = await compat.chat(id, [{ role: 'user', content: prompt }],
+          { model: pcfg[id].model, timeout: 12_000, maxTokens: 300, jsonMode: true, temperature: 0.8 });
+        const item = JSON.parse(String(text).replace(/```json|```/g, '').trim());
+        if (!item?.q || !Array.isArray(item.options) || item.options.length !== 4
+          || !Number.isInteger(item.answer) || item.answer < 0 || item.answer > 3) throw new Error('bad quiz item');
+        return JSON.stringify({ q: String(item.q).slice(0, 300), options: item.options.map((o) => String(o).slice(0, 80)), answer: item.answer });
+      };
+    }
+    const { result } = await team.runAsTeam({
+      guildId, task: 'quiz', order: providers.ordered(s),
+      usage: (id) => providers.usedToday(guildId, id), attempts,
+      note: 'جهّز سؤال مسابقة جديد',
+    });
+    if (result) return startQuiz(guildId, userId, JSON.parse(result));
+  } catch { /* bank fallback below */ }
+  return startQuiz(guildId, userId);
 }
 
 /** Returns { state: 'none'|'win'|'lose', reward?, correct? }. */
@@ -96,4 +134,4 @@ function answerQuiz(guildId, userId, choice) {
   return { state: 'lose', correct: s.item.options[s.item.answer] };
 }
 
-module.exports = { QUIZ, WHEEL, WHEEL_COST, spinWheel, playWheel, startGuess, guess, startQuiz, answerQuiz, _sessions: sessions };
+module.exports = { QUIZ, WHEEL, WHEEL_COST, spinWheel, playWheel, startGuess, guess, startQuiz, startQuizAI, answerQuiz, _sessions: sessions };

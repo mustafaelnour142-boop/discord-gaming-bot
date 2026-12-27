@@ -14,37 +14,89 @@ const logger = require('../../utils/logger');
 
 const MEMBERS = {
   gemini: { id: 'gemini', name: 'Gemini الرئيسي', role: 'main-assistant',
-    skills: ['chat', 'knowledge', 'media', 'general', 'translate', 'summarize'],
-    desc: 'المساعد الرئيسي: محادثة ومعرفة عامة ووسائط وترجمة وتلخيص' },
+    primary: 'chat', skills: ['chat', 'knowledge', 'media', 'general'],
+    desc: 'المساعد الرئيسي: محادثة الأعضاء والمعرفة العامة والوسائط' },
   gemini2: { id: 'gemini2', name: 'مساعد الإدارة', role: 'admin-assistant',
-    skills: ['admin', 'moderation-confirm', 'server-edit', 'parse-command', 'report'],
-    desc: 'مساعد الإدارة: أوامر الإدارة وتعديلات السيرفر وتأكيد الرقابة والتقارير' },
+    primary: 'admin', skills: ['admin', 'moderation-confirm', 'server-edit', 'parse-command'],
+    desc: 'مساعد الإدارة: أوامر الإدارة وتعديلات السيرفر وتأكيد الرقابة' },
   groq: { id: 'groq', name: 'Groq السريع', role: 'insult-moderation',
-    skills: ['classify', 'moderation', 'quick-text', 'chat'],
-    desc: 'المصنّف السريع: كشف الشتائم والسبام فورًا بكل اللغات ونصوص سريعة' },
+    primary: 'classify', skills: ['classify', 'moderation', 'quick-text'],
+    desc: 'المصنّف السريع: كشف الشتائم والسبام فورًا بكل اللغات' },
   cerebras: { id: 'cerebras', name: 'Cerebras الخاطف', role: 'fast-chat-classify',
-    skills: ['classify', 'quick-text', 'chat', 'summarize'],
-    desc: 'الأسرع في الرد: محادثة وتصنيف وتلخيص فوري' },
+    primary: 'summarize', skills: ['summarize', 'classify', 'quick-text', 'chat'],
+    desc: 'الملخّص الخاطف: تلخيص القنوات والمحادثات فورًا + تصنيف احتياطي' },
   sambanova: { id: 'sambanova', name: 'SambaNova', role: 'fast-chat-classify',
-    skills: ['chat', 'classify', 'quick-text', 'knowledge'],
-    desc: 'محادثة وتصنيف سريع بنماذج Llama كبيرة' },
+    primary: 'analysis', skills: ['analysis', 'report', 'chat', 'classify', 'knowledge'],
+    desc: 'المحلّل: تحليل السيرفر والتقارير والاقتراحات بنماذج Llama كبيرة' },
   openrouter: { id: 'openrouter', name: 'OpenRouter', role: 'chat-knowledge',
-    skills: ['chat', 'knowledge', 'general', 'translate', 'summarize'],
-    desc: 'نماذج مجانية متنوعة: معرفة عامة ومحادثة وترجمة وتلخيص' },
+    primary: 'announce', skills: ['announce', 'knowledge', 'general', 'chat', 'summarize'],
+    desc: 'كاتب الإعلانات والمعرفة: صياغة إعلانات جذابة وأسئلة معرفة عامة بنماذج مجانية' },
   mistral: { id: 'mistral', name: 'Mistral', role: 'chat-translate',
-    skills: ['chat', 'translate', 'summarize', 'knowledge', 'general'],
-    desc: 'محادثة وترجمة وتلخيص بلغات كثيرة' },
+    primary: 'translate', skills: ['translate', 'chat', 'summarize', 'knowledge'],
+    desc: 'المترجم: ترجمة دقيقة بلغات كثيرة + محادثة وتلخيص احتياطي' },
   huggingface: { id: 'huggingface', name: 'Hugging Face', role: 'chat-translate-classify',
-    skills: ['chat', 'translate', 'classify', 'summarize'],
-    desc: 'نماذج مفتوحة: محادثة وترجمة وتصنيف' },
+    primary: 'quiz', skills: ['quiz', 'second-opinion', 'classify', 'translate', 'chat'],
+    desc: 'صانع الأسئلة والرأي الثاني: أسئلة مسابقات ورأي ثانٍ في حالات الرقابة الحدّية' },
 };
 const IDS = Object.keys(MEMBERS);
 
-/** Pure: who should take this task first (skill match), then the rest as backup. */
-function route(task, preferredOrder = IDS) {
+/** Every real job in the bot and who owns it first (nobody idle, everybody backed up). */
+const TASKS = {
+  chat: { primary: 'gemini', label: 'محادثة الأعضاء' },
+  knowledge: { primary: 'gemini', label: 'معرفة عامة' },
+  media: { primary: 'gemini', label: 'وسائط' },
+  admin: { primary: 'gemini2', label: 'أوامر الإدارة' },
+  'moderation-confirm': { primary: 'gemini2', label: 'تأكيد الرقابة' },
+  classify: { primary: 'groq', label: 'تصنيف الشتائم' },
+  summarize: { primary: 'cerebras', label: 'تلخيص' },
+  analysis: { primary: 'sambanova', label: 'تحليل وتقارير' },
+  report: { primary: 'sambanova', label: 'تقارير' },
+  announce: { primary: 'openrouter', label: 'صياغة إعلانات' },
+  translate: { primary: 'mistral', label: 'ترجمة' },
+  quiz: { primary: 'huggingface', label: 'أسئلة ومسابقات' },
+  'second-opinion': { primary: 'huggingface', label: 'رأي ثانٍ رقابة' },
+  'quick-text': { primary: 'cerebras', label: 'نصوص سريعة' },
+  general: { primary: 'openrouter', label: 'أسئلة عامة' },
+};
+
+/**
+ * Pure: who takes this task, load-balanced. The task's primary owner goes first
+ * while fresh; among skilled teammates the least-used today goes first (primary
+ * gets a small head-start bonus), so work spreads over the whole team instead of
+ * hammering one quota. usage: { providerId: callsToday } or (id) => count.
+ */
+function route(task, preferredOrder = IDS, usage = null) {
   const order = [...new Set([...(preferredOrder || []), ...IDS])].filter((id) => MEMBERS[id]);
+  const used = (id) => Math.max(0, Number(typeof usage === 'function' ? usage(id) : usage?.[id]) || 0);
   const skilled = order.filter((id) => MEMBERS[id].skills.includes(task));
-  return [...skilled, ...order.filter((id) => !skilled.includes(id))];
+  const score = (id) => used(id) - (TASKS[task]?.primary === id ? 3 : 0) - (MEMBERS[id].primary === task ? 1 : 0);
+  const balanced = [...skilled].sort((a, b) => score(a) - score(b) || order.indexOf(a) - order.indexOf(b));
+  return [...balanced, ...order.filter((id) => !skilled.includes(id))];
+}
+
+/* Work stats per guild/provider/day (in memory): what each teammate actually did. */
+const work = new Map(); // guildId -> { providerId: {day,total,ok,fail,handoffs,byTask:{},lastTask,lastAt} }
+const dayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function recordWork(guildId, id, task, ok, handedOff = false) {
+  if (!MEMBERS[id]) return;
+  const g = guildId || 'global';
+  const all = work.get(g) || {};
+  const today = dayKey();
+  if (!all[id] || all[id].day !== today) all[id] = { day: today, total: 0, ok: 0, fail: 0, handoffs: 0, byTask: {}, lastTask: null, lastAt: 0 };
+  const w = all[id];
+  w.total++; if (ok) w.ok++; else w.fail++;
+  if (handedOff) w.handoffs++;
+  w.byTask[task] = (w.byTask[task] || 0) + 1;
+  w.lastTask = task; w.lastAt = Date.now();
+  work.set(g, all);
+  if (work.size > 500) work.delete(work.keys().next().value);
+}
+function workToday(guildId) {
+  const all = work.get(guildId || 'global') || {};
+  const today = dayKey();
+  return Object.fromEntries(IDS.map((id) => [id, all[id]?.day === today
+    ? { ...all[id], byTask: { ...all[id].byTask } }
+    : { day: today, total: 0, ok: 0, fail: 0, handoffs: 0, byTask: {}, lastTask: null, lastAt: 0 }]));
 }
 
 /** Team brief injected into every member's prompt so each knows the others' jobs. */
@@ -79,20 +131,23 @@ function contextFor(guildId, limit = 6) {
  * teammate gets { from, reason } so it knows what already failed.
  * Returns { by, result, handoffs } or { by: null, result: null, handoffs }.
  */
-async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order = null, note = null }) {
-  const chain = route(task, order || IDS).filter((id) => typeof attempts[id] === 'function');
+async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order = null, note = null, usage = null }) {
+  const chain = route(task, order || IDS, usage).filter((id) => typeof attempts[id] === 'function');
   const handoffs = [];
   let handoff = null;
   for (const id of chain) {
     try {
       const result = await attempts[id](handoff);
       if (result != null && String(result).trim() !== '') {
+        recordWork(guildId, id, task, true, handoffs.length > 0);
         if (handoffs.length) logger.info(`[ai-team] task=${task} guild=${guildId} solved by ${id} after handoff from ${handoffs.map((h) => h.from).join('>')}`);
         if (note) share(guildId, id, task, typeof note === 'function' ? note(result, id) : note);
         return { by: id, result, handoffs };
       }
+      recordWork(guildId, id, task, false);
       handoff = { from: id, reason: 'empty' };
     } catch (e) {
+      recordWork(guildId, id, task, false);
       handoff = { from: id, reason: String(e.message || e).slice(0, 160) };
       logger.warn(`[ai-team] ${id} could not solve task=${task} guild=${guildId}: ${handoff.reason} — handing to teammate`);
     }
@@ -101,5 +156,5 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
   return { by: null, result: null, handoffs };
 }
 
-function _reset() { notes.clear(); }
-module.exports = { MEMBERS, IDS, route, teamBrief, share, contextFor, runAsTeam, _reset, _notes: notes };
+function _reset() { notes.clear(); work.clear(); }
+module.exports = { MEMBERS, IDS, TASKS, route, teamBrief, share, contextFor, runAsTeam, recordWork, workToday, _reset, _notes: notes };

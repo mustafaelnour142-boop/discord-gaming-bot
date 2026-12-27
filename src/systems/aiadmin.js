@@ -363,7 +363,7 @@ async function handle(input) {
   if (announce) {
     const draft = await providerText(
       'أنت كاتب إعلانات سيرفر Discord عربي. صِغ إعلانًا قصيرًا جذابًا وواضحًا بالعربية من طلب الإدارة، بدون ادعاءات غير موجودة في الطلب. أعد نص الإعلان فقط.',
-      [], announce.topic, g, input.settingsObj)
+      [], announce.topic, g, input.settingsObj, 'announce')
       || ('📣 **إعلان**\n' + announce.topic);
     const plan = { kind: 'edit', action: 'announce_publish', channelId: announce.channelId,
       text: draft, dangerous: true,
@@ -448,7 +448,7 @@ async function runExtraTool(plan, input) {
       + String(m.content).replace(/\s+/g, ' ').slice(0, 200)).join('\n').slice(0, 6000);
     const out = await providerText(
       'لخّص محادثة قناة Discord التالية للإدارة في نقاط عربية قصيرة: أهم المواضيع والقرارات والأسئلة المعلقة. اعتمد فقط على الرسائل المعطاة ولا تخترع.',
-      [], transcript, guild.id, input.settingsObj);
+      [], transcript, guild.id, input.settingsObj, 'summarize');
     if (out) return '📝 **ملخص #' + channel.name + '** (آخر ' + msgs.length + ' رسالة):\n' + out.slice(0, 1700);
     const byAuthor = {};
     for (const m of msgs) { const n = m.member?.displayName || m.author?.username; byAuthor[n] = (byAuthor[n] || 0) + 1; }
@@ -470,7 +470,7 @@ async function runExtraTool(plan, input) {
     if (!src) return '⚠️ ترجم إيش؟ اكتب النص بين «» أو بعد : أو اذكر قناة لترجمة آخر رسالة فيها.';
     const out = await providerText(
       'ترجم النص التالي إلى ' + plan.lang + ' ترجمة دقيقة وطبيعية. أعد الترجمة فقط بدون شرح.',
-      [], String(src).slice(0, 1500), guild.id, input.settingsObj);
+      [], String(src).slice(0, 1500), guild.id, input.settingsObj, 'translate');
     return out ? '🌐 **الترجمة إلى ' + plan.lang + ':**\n' + out.slice(0, 1700)
       : '⚠️ الترجمة غير متاحة حاليًا (لا مزود ذكاء متاح/الحصة).';
   }
@@ -709,7 +709,8 @@ async function chatReply(text, guildId, settingsObj, history = [], guild = null)
   const summary = guild ? server().serverSummary(guild, settingsObj) : '';
   const team = require('./ai/team');
   const system = [CHAT_SYSTEM, team.teamBrief('gemini2'), team.contextFor(guildId), summary].filter(Boolean).join('\n');
-  const out = await providerText(system, turns, text, guildId, settingsObj, 'admin');
+  const task = /(حلّل|حلل|تحليل|تقرير|احصائيات|إحصائيات|نشاط السيرفر|صحة السيرفر|اقتراحات)/.test(String(text)) ? 'analysis' : 'admin';
+  const out = await providerText(system, turns, text, guildId, settingsObj, task);
   return out || CHAT_FALLBACK;
 }
 
@@ -770,8 +771,9 @@ async function providerText(system, turns, text, guildId, settingsObj, task = 'c
   };
   const { result } = await team.runAsTeam({
     guildId, task, order: providers.ordered(settingsObj),
+    usage: (id) => providers.usedToday(guildId, id),
     attempts: Object.fromEntries(providers.IDS.map((id) => [id, attempt(id)])),
-    note: (out, by) => `رد على الإدارة (${task})`,
+    note: (out, by) => `اشتغل على مهمة ${team.TASKS[task]?.label || task}`,
   });
   return result;
 }

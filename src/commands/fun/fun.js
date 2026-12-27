@@ -43,7 +43,8 @@ module.exports = {
         return reply.info(interaction, r.state === 'higher' ? 'minigames.guessHigher' : 'minigames.guessLower', { left: r.left }, true);
       }
       case 'quiz': {
-        const session = minigames.startQuiz(g, interaction.user.id);
+        await interaction.deferReply({ ephemeral: true }).catch(() => {});
+        const session = await minigames.startQuizAI(g, interaction.user.id);
         const row = new ActionRowBuilder().addComponents(session.item.options.map((opt, i) =>
           new ButtonBuilder().setCustomId(cid('mg', 'quiz', interaction.user.id, i)).setLabel(opt.slice(0, 80)).setStyle(ButtonStyle.Primary)));
         return reply.embed(interaction, embeds.base(g).setTitle(t(g, 'minigames.quizTitle')).setDescription(`**${session.item.q}**`), true, { components: [row] });
