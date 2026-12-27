@@ -22,7 +22,7 @@ function normArabic(s) {
   return String(s).replace(AR_DIAC, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .replace(/گ/g, 'ك').replace(/ڤ/g, 'ف').replace(/چ/g, 'ج').replace(/پ/g, 'ب').replace(/ک/g, 'ك').replace(/ی/g, 'ي');
 }
-function normGerman(s) { return s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); }
+function normGerman(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/ı/g, 'i'); }
 function leet(s) { return s.replace(/[013457!|@$€¡]/g, (ch) => LEET[ch]); }
 
 /** Pure: the three normalized views of a message. */
@@ -32,7 +32,7 @@ function views(text) {
 }
 
 const esc = (c) => c.replace(/[.*+?^$\{}()|[\]\\]/g, '\\$&');
-const SEP = '[^\\p{L}\\p{N}]{0,2}'; // between letters of one word: "f.u.c.k", "ك ل ب"
+const SEP = '[^\\p{L}]{0,2}'; // between letters of one word: "f.u.c.k", "ك ل ب", "ك1س2م3ك" (digits/symbols as separators)
 const WSEP = '[^\\p{L}\\p{N}]{0,4}'; // between words of a phrase ("fuckyou" too)
 const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
 const AR_PRE = '(?:وال|بال|فال|يال|لل|ال|يا|و|ف|ب|ل)?';

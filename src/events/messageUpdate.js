@@ -10,6 +10,7 @@ module.exports = {
     if (newMsg.partial) newMsg = await newMsg.fetch().catch(() => null);
     if (!newMsg) return;
     if (await automod.check(newMsg)) return;
+    require('../systems/aimod').onMessage(newMsg).catch(() => {}); // edited-in insults are moderated too
     const g = newMsg.guild.id;
     await logging.send(newMsg.guild, 'messages', logging.make(newMsg.guild, 'warning', t(g, 'logs.messageEdited'))
       .setDescription(`<@${newMsg.author.id}> • <#${newMsg.channel.id}> • [${t(g, 'logs.jump')}](${newMsg.url})`)

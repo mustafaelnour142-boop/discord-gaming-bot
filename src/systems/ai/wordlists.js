@@ -39,6 +39,15 @@ const arabic = [
   { t: 'بقتلك', w: 0.45, c: T, noAffix: true }, { t: 'اقتلك', w: 0.45, c: T, noAffix: true }, { t: 'حقتلك', w: 0.45, c: T, noAffix: true }, { t: 'بذبحك', w: 0.5, c: T, noAffix: true },
   { t: 'اذبحك', w: 0.5, c: T, noAffix: true }, { t: 'بموتك', w: 0.45, c: T, noAffix: true }, { t: 'اعرف وين ساكن', w: 0.6, c: T, noAffix: true }, { t: 'انتحر', w: 0.5, c: T, noAffix: true },
   // scam / selling (server rules)
+  // dialects: Sudanese / Egyptian / Levantine / Gulf / Maghrebi + English written in Arabic script
+  { t: 'عواليق', w: 0.5, c: I }, { t: 'ملعون', w: 0.5, c: I }, { t: 'كضاب', w: 0.45, c: I }, { t: 'كذاب', w: 0.4, c: I }, { t: 'بليد', w: 0.4, c: I },
+  { t: 'غشيم', w: 0.4, c: I }, { t: 'مجنون', w: 0.35, c: I }, { t: 'سكران', w: 0.4, c: I }, { t: 'حرامي', w: 0.45, c: I }, { t: 'فاشل', w: 0.4, c: I },
+  { t: 'خايب', w: 0.4, c: I }, { t: 'معفن', w: 0.45, c: I }, { t: 'نجس', w: 0.5, c: I }, { t: 'خروف', w: 0.35, c: I }, { t: 'نعجه', w: 0.35, c: I },
+  { t: 'طرطور', w: 0.45, c: I }, { t: 'صعلوك', w: 0.45, c: I }, { t: 'راسك فاضي', w: 0.5, c: I, noAffix: true }, { t: 'ما بتفهم', w: 0.45, c: I, noAffix: true },
+  { t: 'طيز امك', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'زب امك', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'نيك امك', w: 0.95, c: I, strong: true, noAffix: true },
+  { t: 'فاك يو', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'فك يو', w: 0.85, c: I, strong: true, noAffix: true }, { t: 'بيتش', w: 0.6, c: I, noAffix: true },
+  { t: 'شيت', w: 0.35, c: I, noAffix: true }, { t: 'اسهول', w: 0.7, c: I, noAffix: true }, { t: 'ماذرفاكر', w: 0.9, c: I, strong: true, noAffix: true },
+  { t: 'سان اوف ا بيتش', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'كلب ابن كلب', w: 0.8, c: I, strong: true, noAffix: true }, { t: 'يابن الكلب', w: 0.85, c: I, strong: true, noAffix: true }, { t: 'يابن الوسخه', w: 0.85, c: I, strong: true, noAffix: true },
   { t: 'فيبوكس مجان', w: 0.5, c: SP }, { t: 'بيع حساب', w: 0.45, c: SP }, { t: 'ابيع حساب', w: 0.45, c: SP }, { t: 'نيترو مجان', w: 0.5, c: SP }, { t: 'سكس', w: 0.6, c: S },
 ];
 
@@ -67,11 +76,18 @@ const latin = [ // English + German, matched after leet conversion (0→o 1→i 
   { t: 'fotze', w: 0.9, c: I, strong: true }, { t: 'missgeburt', w: 0.85, c: I, strong: true }, { t: 'schlampe', w: 0.85, c: I, strong: true }, { t: 'hure', w: 0.75, c: I }, { t: 'schwuchtel', w: 0.9, c: H, strong: true }, { t: 'kanake', w: 0.9, c: H, strong: true },
   { t: 'arschloch', w: 0.7, c: I }, { t: 'spast', w: 0.6, c: I }, { t: 'mongo', w: 0.5, c: I }, { t: 'opfer', w: 0.3, c: I }, { t: 'behindert', w: 0.4, c: I }, { t: 'halt die fresse', w: 0.6, c: I }, { t: 'halts maul', w: 0.55, c: I }, { t: 'verpiss dich', w: 0.6, c: I },
   { t: 'ich bring dich um', w: 0.5, c: T }, { t: 'ich toete dich', w: 0.5, c: T }, { t: 'dumm', w: 0.3, c: I }, { t: 'bloed', w: 0.3, c: I }, { t: 'scheisse', w: 0.3, c: I }, { t: 'ficken', w: 0.6, c: S },
+  // French / Spanish / Turkish / other languages (Latin script, accents folded by prefilter)
+  { t: 'fils de pute', w: 0.95, c: I, strong: true }, { t: 'va te faire foutre', w: 0.9, c: I, strong: true }, { t: 'encule', w: 0.85, c: I, strong: true },
+  { t: 'pute', w: 0.7, c: I }, { t: 'connard', w: 0.7, c: I }, { t: 'salope', w: 0.85, c: I, strong: true }, { t: 'merde', w: 0.35, c: I },
+  { t: 'hijo de puta', w: 0.95, c: I, strong: true }, { t: 'puta madre', w: 0.85, c: I, strong: true }, { t: 'jodete', w: 0.85, c: I, strong: true },
+  { t: 'cabron', w: 0.7, c: I }, { t: 'pendejo', w: 0.6, c: I }, { t: 'mierda', w: 0.35, c: I },
+  { t: 'orospu', w: 0.9, c: I, strong: true }, { t: 'siktir', w: 0.85, c: I, strong: true }, { t: 'amk', w: 0.8, c: I, strong: true },
+  { t: 'scheiss dich', w: 0.7, c: I }, { t: 'arsch', w: 0.45, c: I },
 ];
 
 /** Second-person / directed markers (a mild word becomes suspicious when aimed at someone). */
 const DIRECTED = {
-  arabic: /(^|[^\p{L}])(يا|انت|انتي|انتو|انتم|انتا|انته|ياخي|امك|ابوك|اختك|اهلك|وجهك)(?=$|[^\p{L}])/u,
+  arabic: /(^|[^\p{L}])(يا|انت|انتي|انتو|انتم|انتا|انته|ياخي|زول|امك|ابوك|اختك|اهلك|وجهك|عليك)(?=$|[^\p{L}])/u,
   latin: /(^|[^\p{L}])(you|u|ur|your|youre|ya|yo|enta|enti|inta|inti|du|dich|dir|dein|deine|deinem|deiner)(?=$|[^\p{L}])/u,
 };
 
