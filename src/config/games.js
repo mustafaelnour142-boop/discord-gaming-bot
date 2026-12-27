@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Game registry (Fortnite, GTA, Free Fire).
+ * Game registry (Fortnite, GTA, Free Fire, Roblox).
  * Game registry. To add a new game, add one entry here — roles, LFG, ranks,
  * challenges, news, fun commands and stats all read from this registry.
  *
@@ -79,6 +79,29 @@ const games = {
     },
     stats: { provider: 'internal' },
     pois: ['Clock Tower', 'Peak', 'Bimasakti Strip', 'Pochinok', 'Mill', 'Factory', 'Mars Electric', 'Hangar', 'Rim Nam Village', 'Cape Town', 'Observatory', 'Katulistiwa', 'Shipyard', 'Plantation'],
+  },
+  roblox: {
+    id: 'roblox',
+    name: { ar: 'روبلوكس', en: 'Roblox' },
+    emoji: '🧱',
+    color: 0xe2231a,
+    roleName: 'Roblox',
+    modes: ['Blox Fruits', 'Brookhaven RP', 'Adopt Me!', 'DOORS', 'Arsenal', 'Tower of Hell', 'Pet Simulator 99', 'Dress to Impress', 'Blade Ball', 'Private Server'],
+    ranks: ['Level 1-99', 'Level 100-499', 'Level 500-999', 'Level 1000-1999', 'Level 2000+ (Max)'],
+    maxSquad: 6,
+    accountLabel: { ar: 'اسم حساب Roblox', en: 'Roblox username' },
+    info: {
+      publisher: 'Roblox Corporation',
+      platforms: 'PC • Mobile • Xbox • PlayStation • VR',
+      website: 'https://www.roblox.com',
+      about: { ar: 'منصة ألعاب روبلوكس: Blox Fruits وBrookhaven وAdopt Me وDOORS وآلاف التجارب، وسيرفرات خاصة للعب مع الأصحاب.', en: 'Roblox platform: Blox Fruits, Brookhaven, Adopt Me, DOORS and thousands of experiences, with private servers to play with friends.' },
+    },
+    news: {
+      type: 'rss',
+      rss: process.env.ROBLOX_RSS_URL || 'https://news.google.com/rss/search?q=Roblox+Blox+Fruits+update&hl=ar&gl=SA&ceid=SA:ar',
+    },
+    stats: { provider: 'internal' },
+    activities: ['Blox Fruits Raid', 'Blox Fruits Sea Event', 'Brookhaven RP Night', 'DOORS Run', 'Arsenal 1v1', 'Tower of Hell Race', 'Pet Simulator Trading', 'Dress to Impress Contest', 'Private Server Party', 'Obby Challenge'],
   },
 };
 

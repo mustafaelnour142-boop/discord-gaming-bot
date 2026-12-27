@@ -147,7 +147,7 @@ test('dialects + always-answer + server tools in setup; manual activity messages
   const txt = s.systemInstruction.parts[0].text;
   for (const w of ['Sudanese', 'Egyptian', 'Gulf', 'Levantine', 'Maghrebi', 'SAME dialect', 'ALWAYS respond', 'الأعضاء: 13']) assert.match(txt, new RegExp(w));
   const names = s.tools[0].functionDeclarations.map((f) => f.name);
-  assert.deepEqual(names, ['get_server_info', 'get_member_info', 'get_role_members', 'get_top_members', 'read_public_channel']);
+  assert.deepEqual(names, ['get_server_info', 'get_member_info', 'get_role_members', 'get_top_members', 'execute_admin_command', 'confirm_admin_command', 'read_public_channel']);
   assert.deepEqual(v.activityStartMessage(), { realtimeInput: { activityStart: {} } });
   assert.deepEqual(v.activityEndMessage(), { realtimeInput: { activityEnd: {} } });
   assert.ok(v.MODELS().includes('gemini-3.8-live'));

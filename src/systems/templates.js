@@ -9,7 +9,7 @@ const settings = require('../db/repositories/settings');
 
 const TEMPLATES = {
   gaming: {
-    emoji: '🎮', name: 'قيمنق', desc: 'Fortnite وFree Fire وGTA: قنوات ألعاب، بطولات، LFG، رومات صوتية ورتب ألعاب',
+    emoji: '🎮', name: 'قيمنق', desc: 'Fortnite وFree Fire وGTA وRoblox: قنوات ألعاب، بطولات، LFG، رومات صوتية ورتب ألعاب',
     roles: [
       { name: '👑│Owner', color: 0xf5c542, hoist: true },
       { name: '🛡️│Admin', color: 0xe74c3c, hoist: true },
@@ -17,6 +17,7 @@ const TEMPLATES = {
       { name: '🎮│Fortnite', color: 0x9b59b6 },
       { name: '🔫│Free Fire', color: 0xe67e22 },
       { name: '🚗│GTA', color: 0x2ecc71 },
+      { name: '🧱│Roblox', color: 0xe2231a },
       { name: '🏆│Tournaments', color: 0xf1c40f },
     ],
     categories: [
@@ -31,7 +32,7 @@ const TEMPLATES = {
         { name: '💬・main-chat' }, { name: '🖼️・media' }, { name: '🎬・clips' }, { name: '🤖・bot-commands' },
       ] },
       { name: '🎮 الألعاب', channels: [
-        { name: '🪂・fortnite' }, { name: '🔫・free-fire' }, { name: '🚗・gta' },
+        { name: '🪂・fortnite' }, { name: '🔫・free-fire' }, { name: '🚗・gta' }, { name: '🧱・roblox' }, { name: '🍎・blox-fruits' },
         { name: '🔎・lfg', setting: 'channels.lfg' },
         { name: '🏆・tournaments', readOnly: true, setting: 'channels.tournaments' },
       ] },

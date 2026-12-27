@@ -594,7 +594,8 @@ function parseEdit(text, guild, ctx = {}) {
   if (create && /بطوله|بطولة|tournament/.test(t)) {
     const game = /فورتنايت|fortnite/.test(t) ? 'fortnite'
       : /فري ?فاير|free ?fire/.test(t) ? 'freefire'
-      : /gta|جي تي اي/.test(t) ? 'gta' : 'fortnite';
+      : /gta|جي تي اي/.test(t) ? 'gta'
+      : /روبلوكس|roblox|blox/.test(t) ? 'roblox' : 'fortnite';
     const name = extractName(text, ['بطوله', 'بطولة', 'tournament']) || 'بطولة ' + game;
     const maxM = /(\d{1,3})\s*(لاعب|مشارك|player)/.exec(t);
     const timeM = /(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2})?|\d{1,2}:\d{2})/.exec(String(text));

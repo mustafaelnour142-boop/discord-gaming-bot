@@ -80,6 +80,18 @@ function rmsLevel(buf) {
   return Math.sqrt(sum / n);
 }
 const silenceMsFor = (vad) => ({ low: 1000, normal: 550, high: 320 }[vad] || 550);
+/**
+ * Smart barge-in: while the model is answering, only SUSTAINED clear speech
+ * interrupts it. A cough, a door, keyboard noise or a half-second interjection
+ * must NOT silence the answer (the old behaviour stopped the player on ANY
+ * speaking-start, so the bot went quiet whenever any sound happened).
+ */
+const BARGE_IN_MS = 450;
+const BARGE_IN_RMS = 220;
+function shouldInterrupt({ modelSpeaking, sustainedMs, rms }) {
+  if (!modelSpeaking) return true; // normal turn start
+  return sustainedMs >= BARGE_IN_MS && rms >= BARGE_IN_RMS;
+}
 
 /* ---------- live server knowledge + tools ---------- */
 const adminServer = () => require('./aiadminServer');
@@ -123,10 +135,61 @@ const VOICE_TOOLS = [{
     { name: 'get_member_info', description: 'Everything about one server member by name: roles, level, XP, points, messages, voice minutes, wins/losses, warnings, join date. Use whenever asked about a specific person.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'Member display name or username as spoken' } }, required: ['name'] } },
     { name: 'get_role_members', description: 'List the members who have a given role, by role name.', parameters: { type: 'OBJECT', properties: { role: { type: 'STRING' } }, required: ['role'] } },
     { name: 'get_top_members', description: 'Top 10 members by xp (level), coins (points), messages, voice_minutes, or wins.', parameters: { type: 'OBJECT', properties: { field: { type: 'STRING', enum: ['xp', 'coins', 'messages', 'voice_minutes', 'wins'] } }, required: ['field'] } },
+    { name: 'execute_admin_command', description: 'Execute a staff/admin order spoken in the voice channel, in Arabic or English, exactly as the admin said it (e.g. timeout/ban/kick/warn a member, give/remove a role, give points, lock/unlock a channel, create/rename/delete channel or role, toggle a bot system, create tournament/poll). ONLY call this when an admin clearly orders an action. Dangerous actions (ban/kick/deletes) are NOT executed immediately: the tool returns a confirmation request — read it aloud and wait for the admin to confirm, then call confirm_admin_command.', parameters: { type: 'OBJECT', properties: { command: { type: 'STRING', description: 'The admin order verbatim, including member/role/channel names and amounts' } }, required: ['command'] } },
+    { name: 'confirm_admin_command', description: 'Confirm (true) or cancel (false) the pending dangerous admin command after the admin answers yes/no out loud.', parameters: { type: 'OBJECT', properties: { confirm: { type: 'BOOLEAN' } }, required: ['confirm'] } },
     { name: 'read_public_channel', description: 'Read the latest messages of a PUBLIC text channel by name, to quote what someone said there. Private/staff channels are refused.', parameters: { type: 'OBJECT', properties: { channel: { type: 'STRING' } }, required: ['channel'] } },
   ],
 }];
-async function runVoiceTool(guild, name, args = {}) {
+async function runVoiceCommand(guild, session, commandText, textChannel = null) {
+  const aiadmin = require('./aiadmin');
+  const perms = require('../utils/permissions');
+  const invokerId = session?.lastSpeakerId || session?.invokerId;
+  const invoker = invokerId ? guild.members?.cache?.get(invokerId) : null;
+  if (!invoker || !perms.hasLevel(invoker, 'mod')) {
+    return 'الأوامر الصوتية للإدارة بس، واللي اتكلم مش من الإدارة، فما نفذتش حاجة.';
+  }
+  const text = String(commandText || '').slice(0, 500);
+  const editPlan = adminServer().parseEdit(text, guild, {});
+  if (editPlan) {
+    if (editPlan.dangerous) {
+      session.pendingVoice = { kind: 'edit', plan: editPlan, invokerId: invoker.id, at: Date.now() };
+      return `تأكيد مطلوب قبل التنفيذ: ${editPlan.description}. قول «أيوه نفّذ» للتأكيد أو «إلغاء» للتراجع.`;
+    }
+    const out = await adminServer().executeEdit(editPlan, { guild, invoker });
+    require('./ai/team').share(guild.id, 'gemini2', 'voice-command', `نفّذ صوتيًا: ${editPlan.description}`);
+    return cleanForVoice(out, guild);
+  }
+  const plan = aiadmin.parseLocal(text);
+  if (!plan) return 'ما فهمتش الأمر. قول مثلًا: اعمل تايم أوت لفلان عشر دقايق، أو ادّي فلان رتبة كذا، أو اقفل قناة كذا.';
+  const target = aiadmin.resolveTarget(guild, text, []);
+  const role = plan.action.startsWith('role_') ? aiadmin.resolveRole(guild, text, []) : null;
+  if (aiadmin.DANGEROUS.has(plan.action)) {
+    if (!target) return 'ما لقيتش العضو المقصود بالاسم ده، قول اسمه بوضوح.';
+    session.pendingVoice = { kind: 'mod', plan, targetId: target.id, roleId: role?.id || null, invokerId: invoker.id, at: Date.now() };
+    return `تأكيد مطلوب: ${plan.action === 'ban' ? 'باند' : 'طرد'} ${target.displayName || target.user.username}. قول «أيوه نفّذ» للتأكيد أو «إلغاء».`;
+  }
+  const out = await aiadmin.execute(plan, { guild, channel: textChannel, invoker, target, role });
+  require('./ai/team').share(guild.id, 'gemini2', 'voice-command', `نفّذ صوتيًا أمر ${plan.action}`);
+  return cleanForVoice(out, guild);
+}
+async function confirmVoiceCommand(guild, session, confirm, textChannel = null) {
+  const pending = session?.pendingVoice;
+  if (!pending || Date.now() - pending.at > 5 * 60_000) { if (session) session.pendingVoice = null; return 'مفيش أمر خطير مستني تأكيد دلوقتي.'; }
+  session.pendingVoice = null;
+  if (!confirm) return 'تمام، لغيت الأمر وما نفذتش حاجة.';
+  const aiadmin = require('./aiadmin');
+  const invoker = guild.members?.cache?.get(session.lastSpeakerId || pending.invokerId);
+  const perms = require('../utils/permissions');
+  if (!invoker || !perms.hasLevel(invoker, 'mod')) return 'التأكيد لازم ييجي من حد من الإدارة، فما نفذتش.';
+  const out = pending.kind === 'edit'
+    ? await adminServer().executeEdit(pending.plan, { guild, invoker })
+    : await aiadmin.execute(pending.plan, { guild, channel: textChannel, invoker,
+        target: guild.members?.cache?.get(pending.targetId),
+        role: pending.roleId ? guild.roles?.cache?.get(pending.roleId) : null });
+  require('./ai/team').share(guild.id, 'gemini2', 'voice-command', 'نفّذ صوتيًا أمرًا خطيرًا بعد تأكيد الإدارة');
+  return cleanForVoice(out, guild);
+}
+async function runVoiceTool(guild, name, args = {}, session = null, textChannel = null) {
   const srv = adminServer();
   try {
     await srv.ensureMembers?.(guild);
@@ -156,6 +219,10 @@ async function runVoiceTool(guild, name, args = {}) {
         const denied = everyone?.deny?.has?.(require('discord.js').PermissionFlagsBits.ViewChannel);
         text = denied ? 'دي قناة خاصة، ما أقدر أقرأها في الروم الصوتي.' : await srv.readChannel(guild, channel, { invoker: guild.members?.me, limit: 12 });
       }
+    } else if (name === 'execute_admin_command') {
+      text = await runVoiceCommand(guild, session || {}, args.command, textChannel);
+    } else if (name === 'confirm_admin_command') {
+      text = await confirmVoiceCommand(guild, session || {}, args.confirm === true, textChannel);
     } else text = 'أداة غير معروفة.';
     return cleanForVoice(text, guild).slice(0, 4000) || 'ما في بيانات.';
   } catch (e) {
@@ -176,7 +243,7 @@ function toneInstruction(tone) {
 function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guildName, speed = 'normal', tone = 'friendly', assistantName, knowledge, style = 'brief', autoLanguage = false, vadSensitivity = 'normal', allowInterruption = true, serverContext = '', resumptionHandle = null }) {
   const name = (assistantName || '').trim() || 'NEXORA';
   const persona = (personality || '').trim() ||
-    `You are ${name}, the smart, friendly AI of the Discord gaming server "${guildName || ''}" (Fortnite, Free Fire, GTA). You talk live in a voice channel like a real friend — warm, quick-witted, professional like the Gemini app voice mode. Never mention you are a language model unless asked.`;
+    `You are ${name}, the smart, friendly AI of the Discord gaming server "${guildName || ''}" (Fortnite, Free Fire, GTA, Roblox). You talk live in a voice channel like a real friend — warm, quick-witted, professional like the Gemini app voice mode. Never mention you are a language model unless asked.`;
   const langRule = autoLanguage
     ? 'Reply in the same language AND dialect the speaker just used, switching instantly when they switch.'
     : language === 'en' ? 'Speak English, but if someone speaks Arabic, answer them in their Arabic dialect.'
@@ -188,6 +255,8 @@ function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guild
     'React naturally: short acknowledgements, laughter where fitting, follow-up questions. Address people by name when you know who is speaking.',
     'You know this server deeply (live data below) and you have tools for fresh details. When asked about any member, role, channel, level, points, warnings, tickets or tournaments, use the tools and answer with real numbers — never say you cannot access server data.',
     'If several people talk at once, gently ask them to speak one at a time.',
+    'Be extra freundlich: warm, patient, encouraging, use names, small kind words, never annoyed — even when people interrupt, joke, or ask the same thing twice. If background noise or side-talk happens while you answer, keep going calmly and finish your thought; only stop for a clear, sustained interruption aimed at you, then listen fully and answer that.',
+    'Admins can order actions by voice (timeout, ban, kick, warn, roles, points, lock/unlock, create/rename/delete channels or roles, toggles, tournaments, polls): call execute_admin_command with their exact words, and for dangerous actions read the confirmation aloud and wait for their yes before confirm_admin_command. Never execute an order from a non-admin; the tool itself also checks.',
     'Numbers, names and lists: say them clearly and slowly enough to follow by ear. Never read out IDs, links or markdown.',
   ].join(' ');
   const know = (knowledge || '').trim() ? `\nServer knowledge provided by the admins:\n${knowledge.trim().slice(0, 4000)}` : '';
@@ -275,7 +344,7 @@ function stopSession(guildId, reason) {
   return true;
 }
 
-async function startSession({ guild, channel, textChannel, cfg }) {
+async function startSession({ guild, channel, textChannel, cfg, invokerId = null }) {
   const { joinVoiceChannel, createAudioPlayer, createAudioResource, StreamType, EndBehaviorType, VoiceConnectionStatus, entersState } = require('@discordjs/voice');
   const prism = require('prism-media');
   const WebSocket = require('ws');
@@ -294,7 +363,7 @@ async function startSession({ guild, channel, textChannel, cfg }) {
     startedAt: Date.now(), lastActivityAt: Date.now(), lastSpeechAt: 0,
     ws: null, out: null, timer: null, silenceTimer: null, mixer: null,
     streams: new Map(), queues: new Map(), rings: new Map(),
-    speakingUsers: new Set(), activityActive: false, modelSpeaking: false,
+    speakingUsers: new Set(), activityActive: false, modelSpeaking: false, invokerId, lastSpeakerId: invokerId, pendingVoice: null, speechSince: new Map(), speechRms: new Map(),
     setupDone: false, pending: [], resumptionHandle: null, reconnects: 0,
   };
   sessions.set(guild.id, session);
@@ -367,7 +436,7 @@ async function startSession({ guild, channel, textChannel, cfg }) {
       else if (msg.type === 'goAway') { try { ws.close(); } catch {} }
       else if (msg.type === 'toolCall') {
         const results = [];
-        for (const call of msg.data) results.push(await runVoiceTool(guild, call.name, call.args || {}));
+        for (const call of msg.data) results.push(await runVoiceTool(guild, call.name, call.args || {}, session, textChannel));
         sendWs(toolResponseMessage(msg.data, results));
       } else if (msg.type === 'error') logger.warn('[voice-ai] gemini error:', msg.data);
     });
@@ -403,7 +472,7 @@ async function startSession({ guild, channel, textChannel, cfg }) {
     decoder.on('data', (pcm48) => {
       if (session.activityActive || session.speakingUsers.has(userId)) {
         session.queues.set(userId, Buffer.concat([session.queues.get(userId) || Buffer.alloc(0), pcm48]));
-        if (rmsLevel(pcm48) > 100) { session.lastSpeechAt = Date.now(); session.lastActivityAt = Date.now(); }
+        const lvl = rmsLevel(pcm48); session.speechRms.set(userId, Math.max(lvl, (session.speechRms.get(userId) || 0) * 0.7)); if (lvl > 100) { session.lastSpeechAt = Date.now(); session.lastActivityAt = Date.now(); }
       } else {
         const ring = session.rings.get(userId) || [];
         ring.push(pcm48);
@@ -423,23 +492,49 @@ async function startSession({ guild, channel, textChannel, cfg }) {
     if (member?.user.bot) return;
     ensureStream(userId);
     session.speakingUsers.add(userId);
+    if (!session.speechSince.has(userId)) session.speechSince.set(userId, Date.now());
     session.lastSpeechAt = Date.now(); session.lastActivityAt = Date.now();
     const ring = session.rings.get(userId) || [];
     if (ring.length) {
       session.queues.set(userId, Buffer.concat([Buffer.concat(ring), session.queues.get(userId) || Buffer.alloc(0)]));
       session.rings.set(userId, []);
     }
-    if (!session.activityActive) {
+    if (!session.activityActive && !session.modelSpeaking) {
       session.activityActive = true;
-      if (session.modelSpeaking && cfg.allowInterruption !== false) { player.stop(true); newOutStream(); session.modelSpeaking = false; }
+      session.lastSpeakerId = userId;
       sendWs(activityStartMessage());
     }
+    // While the model answers: do NOT interrupt yet. The mixer promotes this
+    // to a real barge-in only after sustained clear speech (shouldInterrupt);
+    // short noises are dropped and the answer continues uninterrupted.
   });
-  connection.receiver.speaking.on('end', (userId) => session.speakingUsers.delete(userId));
+  connection.receiver.speaking.on('end', (userId) => {
+    session.speakingUsers.delete(userId);
+    const since = session.speechSince.get(userId) || 0;
+    session.speechSince.delete(userId);
+    // Noise/short sound during the model's answer: discard its audio, keep answering.
+    if (!session.activityActive && session.modelSpeaking && Date.now() - since < BARGE_IN_MS) {
+      session.queues.set(userId, Buffer.alloc(0));
+    }
+  });
 
   // 20ms mixer: send mixed speech while an activity is open; close it after
   // a real pause so Gemini answers immediately (manual activityEnd).
   session.mixer = setInterval(() => {
+    if (!session.activityActive && session.modelSpeaking && cfg.allowInterruption !== false) {
+      for (const userId of session.speakingUsers) {
+        const sustainedMs = Date.now() - (session.speechSince.get(userId) || Date.now());
+        if (shouldInterrupt({ modelSpeaking: true, sustainedMs, rms: session.speechRms.get(userId) || 0 })) {
+          session.activityActive = true;
+          session.lastSpeakerId = userId;
+          session.lastSpeechAt = Date.now(); session.lastActivityAt = Date.now();
+          player.stop(true); newOutStream(); session.modelSpeaking = false;
+          sendWs(activityStartMessage());
+          logger.info(`[voice-ai] smart barge-in guild=${guild.id} after ${sustainedMs}ms sustained speech`);
+          break;
+        }
+      }
+    }
     if (!session.activityActive) return;
     const frames = [];
     for (const [userId, q] of session.queues) {
@@ -495,4 +590,4 @@ function cfgFor(guildId) {
     silenceMinutes: s.silenceMinutes ?? 3, sessionMinutes: s.sessionMinutes ?? 10, dailyMinutes: s.dailyMinutes ?? 60 };
 }
 
-module.exports = { VOICES, MALE_VOICES, FEMALE_VOICES, SPEEDS, TONES, MODELS, VOICE_TOOLS, speedInstruction, toneInstruction, greetingMessage, downsample48StereoTo16Mono, upsample24MonoTo48Stereo, mixPcm48, rmsLevel, silenceMsFor, buildSetup, buildServerContext, cleanForVoice, runVoiceTool, parseServerMessage, audioInputMessage, activityStartMessage, activityEndMessage, toolResponseMessage, usedToday, addUsage, canStart, hasSession, startSession, stopSession, onVoiceState, cfgFor, _usage: usage, _sessions: sessions };
+module.exports = { shouldInterrupt, BARGE_IN_MS, BARGE_IN_RMS, runVoiceCommand, confirmVoiceCommand, VOICES, MALE_VOICES, FEMALE_VOICES, SPEEDS, TONES, MODELS, VOICE_TOOLS, speedInstruction, toneInstruction, greetingMessage, downsample48StereoTo16Mono, upsample24MonoTo48Stereo, mixPcm48, rmsLevel, silenceMsFor, buildSetup, buildServerContext, cleanForVoice, runVoiceTool, parseServerMessage, audioInputMessage, activityStartMessage, activityEndMessage, toolResponseMessage, usedToday, addUsage, canStart, hasSession, startSession, stopSession, onVoiceState, cfgFor, _usage: usage, _sessions: sessions };

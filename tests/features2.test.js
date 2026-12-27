@@ -12,7 +12,7 @@ const profile = require('../src/commands/general/profile');
 const { members } = require('../src/db/repositories');
 const settings = require('../src/db/repositories/settings');
 
-test('templates: five server types, gaming covers the three games', () => {
+test('templates: five server types, gaming covers the four games', () => {
   const ids = templates.list().map((x) => x.id);
   assert.deepStrictEqual(ids, ['gaming', 'community', 'study', 'anime', 'support']);
   const names = JSON.stringify(templates.get('gaming'));
