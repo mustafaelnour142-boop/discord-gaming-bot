@@ -114,8 +114,9 @@ test('parseVerdict clamps and normalizes model output; formatWarn fills the temp
 });
 
 // ---------------- flow ----------------
-test('clean messages and staff never reach Gemini; excluded channels are skipped', async () => {
+test('aiScanAll off: clean messages never reach Gemini; staff/excluded always skipped', async () => {
   reset(); const w = world(); process.env.GEMINI_API_KEY = 'k';
+  settings.set(w.guild.id, 'aimod.aiScanAll', false);
   const calls = stubGemini({ violation: true, category: 'insult', severity: 'high', confidence: 0.99, reason_ar: 'x' });
   assert.strictEqual(await aimod.onMessage(w.say('قتلته في اللعبة 😂 gg')), 'clean');
   assert.strictEqual(await aimod.onMessage(w.say('يا كلب', w.staff)), 'exempt');
