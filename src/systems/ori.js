@@ -119,7 +119,7 @@ const inviteCache = new Map(); // guildId -> Map(code -> {uses, inviterId})
 async function snapshotInvites(guild) {
   try {
     const invs = await guild.invites.fetch();
-    const map = new Map([...invs.values()].map((i) => [i.code, { uses: i.uses || 0, inviterId: i.inviter?.id || null }]));
+    const map = new Map([...invs.values()].map((i) => [i.code, { uses: i.uses || 0, inviterId: i.inviter?.id || null, inviterBot: Boolean(i.inviter?.bot), inviterName: i.inviter?.username || null }]));
     inviteCache.set(guild.id, map);
     return map;
   } catch (e) { logger.warn('[invites] snapshot', guild.id, e.message); return null; }
@@ -129,11 +129,11 @@ function diffInvites(before, after) {
   if (!before || !after) return null;
   for (const [code, cur] of after) {
     const prev = before.get(code);
-    if (cur.uses > (prev?.uses || 0)) return { code, inviterId: cur.inviterId };
+    if (cur.uses > (prev?.uses || 0)) return { code, inviterId: cur.inviterId, inviterBot: Boolean(cur.inviterBot), inviterName: cur.inviterName || null };
   }
   for (const [code, prev] of before) if (!after.has(code) && prev.uses >= 0) {
     // A one-use invite disappears after use; only trust it when it had uses left unknown — mark code, inviter known.
-    return { code, inviterId: prev.inviterId, vanished: true };
+    return { code, inviterId: prev.inviterId, inviterBot: Boolean(prev.inviterBot), inviterName: prev.inviterName || null, vanished: true };
   }
   return null;
 }
@@ -141,7 +141,7 @@ async function onJoinInvite(member) {
   const s = settings.get(member.guild.id);
   const before = inviteCache.get(member.guild.id) || null;
   const after = await snapshotInvites(member.guild);
-  if (s.inviteTracker?.enabled === false) return null;
+  if (s.inviteTracker?.enabled === false) return { tracked: false, code: null, inviterId: null };
   const hit = diffInvites(before, after);
   repo.inviteJoin(member.guild.id, member.id, hit?.inviterId || null, hit?.code || null);
   const chId = s.inviteTracker?.announceChannelId;
@@ -151,7 +151,10 @@ async function onJoinInvite(member) {
     await ch.send({ content: t(member.guild.id, 'ori.inviteJoin', { user: `<@${member.id}>`, inviter: `<@${hit.inviterId}>`, n: st?.total || 1 }),
       allowedMentions: { users: [member.id, hit.inviterId] } }).catch((e) => logger.warn('[invites] announce', e.message));
   }
-  return hit;
+  // tracked=false (no pre-join snapshot, e.g. right after a restart) means
+  // the source is genuinely unknown — callers must not claim "external".
+  return { tracked: Boolean(before && after), code: hit?.code || null, inviterId: hit?.inviterId || null,
+    inviterBot: Boolean(hit?.inviterBot), inviterName: hit?.inviterName || null };
 }
 function onLeaveInvite(member) {
   if (settings.get(member.guild.id).inviteTracker?.enabled === false) return;

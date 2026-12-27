@@ -112,6 +112,8 @@ const WELCOME_NAMES = new Set(['welcome', 'welcomes', 'welcomechannel', 'newcome
   'ترحيب', 'الترحيب', 'اهلا', 'اهلاوسهلا', 'مرحبا', 'استقبال', 'الاستقبال', 'الاعضاءالجدد', 'عضوجديد']);
 const WELCOME_CONTAINS = ['welcome', 'ترحيب', 'استقبال', 'willkommen', 'اهلا', 'مرحبا', 'greeting', 'newmember', 'newcomer'];
 const LEAVE_NAMES = new Set(['leave', 'goodbye', 'farewell', 'مغادره', 'المغادره', 'وداع', 'الوداع']);
+const NEWS_NAMES = new Set(['news', 'newschannel', 'announcements', 'اخبار', 'الاخبار', 'اخبارالسيرفر', 'اعلانات', 'الاعلانات']);
+const NEWS_CONTAINS = ['news', 'اخبار', 'اعلانات', 'announcement'];
 
 /** A channel the bot can actually post in (text-based + View/Send when permissions are known). */
 function canPost(channel, guild) {
@@ -299,7 +301,18 @@ function buttonsRow(member, s) {
 }
 
 /** Welcome message. Text, template, background and options via dashboard /config /messages. */
-async function onJoin(member) {
+/** Who invited them, for the welcome embed: a server member by name, an
+ * external site/bot (DISBOARD…), a public link, or '' when truly unknown
+ * (tracker off / no pre-join snapshot — never guess "external"). */
+function inviteLine(member, invite) {
+  const g = member.guild.id;
+  if (!invite || invite.tracked === false) return '';
+  if (invite.inviterId && !invite.inviterBot) return '\n' + t(g, 'welcome.invitedByMember', { inviter: `<@${invite.inviterId}>` });
+  if (invite.inviterId && invite.inviterBot) return '\n' + t(g, 'welcome.invitedExternalBot', { name: invite.inviterName || 'DISBOARD' });
+  return '\n' + t(g, 'welcome.invitedExternal');
+}
+
+async function onJoin(member, { invite = null } = {}) {
   const s = settings.get(member.guild.id);
   const g = member.guild.id;
   const w = s.welcome || {};
@@ -326,7 +339,7 @@ async function onJoin(member) {
   } catch { /* welcome must never break on the smart line */ }
   const e = embeds.base(g, 'primary')
     .setTitle(t(g, 'welcome.title', vars(member)))
-    .setDescription(t(g, 'welcome.message', vars(member)) + gameLine)
+    .setDescription(t(g, 'welcome.message', vars(member)) + inviteLine(member, invite) + gameLine)
     .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
     .setFooter({ text: t(g, 'welcome.footer', vars(member)) });
   if (/^#[0-9a-f]{6}$/i.test(w.color || '')) e.setColor(w.color);
@@ -363,21 +376,65 @@ async function onJoin(member) {
   if (w.dm) await member.send(require('./socials').welcomeDmPayload(g, t(g, 'welcome.dm', vars(member)))).catch(() => {});
 }
 
+/**
+ * Goodbye goes to the existing news channel (owner request 2026-12-27):
+ * configured channels.news → news-named channel (📰・news / أخبار, persisted)
+ * → configured channels.leave → leave-named channel. Fresh fetch + bot
+ * self-permission repair like welcome, since news is usually read-only;
+ * failure is reported to staff (once/day), never silent.
+ */
+async function resolveLeaveChannel(member, s) {
+  const guild = member.guild;
+  const pick = () => {
+    const news = s.channels?.news ? guild.channels.cache.get(s.channels.news) : null;
+    if (news?.isTextBased?.()) return { channel: news, via: 'news-configured' };
+    const named = findChannelByName(guild, NEWS_NAMES, NEWS_CONTAINS, { writableOnly: false, rawMarkers: ['📰'] });
+    if (named) return { channel: named, via: 'news-discovered' };
+    const leave = s.channels?.leave ? guild.channels.cache.get(s.channels.leave) : null;
+    if (leave?.isTextBased?.()) return { channel: leave, via: 'leave-configured' };
+    const leaveNamed = findChannelByName(guild, LEAVE_NAMES, ['goodbye', 'وداع', 'مغادره'], { writableOnly: false });
+    if (leaveNamed) return { channel: leaveNamed, via: 'leave-discovered' };
+    return { channel: null, via: null };
+  };
+  let found = pick();
+  if (!found.channel) {
+    try { await guild.channels.fetch?.(); } catch (e) { logger.warn('[welcome] leave channel fetch failed:', e.message); }
+    found = pick();
+  }
+  const { channel, via } = found;
+  if (!channel) return found;
+  if (via === 'news-discovered') { try { settings.set(guild.id, 'channels.news', channel.id); } catch { /* best effort */ } }
+  if (via === 'leave-discovered') { try { settings.set(guild.id, 'channels.leave', channel.id); } catch { /* best effort */ } }
+  if (!canPost(channel, guild)) {
+    try { if (!guild.members.me) await guild.members.fetchMe?.(); } catch { /* unknown */ }
+    const me = guild.members.me;
+    if (me && channel.permissionOverwrites?.edit) {
+      try {
+        await channel.permissionOverwrites.edit(me.id, {
+          ViewChannel: true, SendMessages: true, EmbedLinks: true, AttachFiles: true,
+        }, { reason: 'NEXORA leave: allow the bot to post the goodbye in the news channel' });
+      } catch (e) { logger.warn(`[welcome] leave: could not fix permissions on #${channel.name}:`, e.message); }
+    }
+  }
+  return found;
+}
+
 async function onLeave(member) {
   const s = settings.get(member.guild.id);
   const g = member.guild.id;
   if (!s.leave.enabled) return;
-  let channel = s.channels.leave ? member.guild.channels.cache.get(s.channels.leave) : null;
-  if (!channel || !canPost(channel, member.guild)) {
-    channel = findChannelByName(member.guild, LEAVE_NAMES, ['goodbye', 'وداع', 'مغادره']);
-    if (channel) { try { settings.set(g, 'channels.leave', channel.id); } catch { /* best effort */ } }
+  const { channel } = await resolveLeaveChannel(member, s);
+  if (!channel) {
+    await reportFailure(member.guild, 'عضو غادر وما لقيتش قناة news أكتب فيها الوداع (لا إعداد channels.news ولا قناة اسمها news/أخبار). عيّن قناة الأخبار من اللوحة أو سمّي قناة news.', 'leave-fail');
+    return;
   }
-  if (!channel) { logger.warn(`[welcome] leave: no leave channel in ${g}, skipped visibly`); return; }
   const e = embeds.base(g, 'warning').setDescription(t(g, 'leave.message', vars(member))).setThumbnail(member.user.displayAvatarURL({ size: 128 }));
-  await channel.send({ embeds: [e] }).catch((x) => logger.warn('[welcome] leave send failed:', x.message));
+  await channel.send({ embeds: [e] }).catch(async (x) => {
+    await reportFailure(member.guild, `فشل إرسال الوداع في #${channel.name}: ${x.message} (غالبًا صلاحية SendMessages للبوت في قناة الأخبار).`, 'leave-fail');
+  });
 }
 
 /** Preview used by /config welcome-test */
 function preview(member) { return { title: t(member.guild.id, 'welcome.title', vars(member)), message: t(member.guild.id, 'welcome.message', vars(member)) }; }
 
-module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, ensureWelcomeChannel, adoptExistingWelcomeChannel, reportFailure, canPost };
+module.exports = { onJoin, onLeave, inviteLine, resolveLeaveChannel, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, ensureWelcomeChannel, adoptExistingWelcomeChannel, reportFailure, canPost };

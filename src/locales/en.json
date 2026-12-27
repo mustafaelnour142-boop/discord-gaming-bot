@@ -69,7 +69,10 @@
     "returningLine1": "Welcome back to {server}!",
     "returningLine2": "Great to see you again — you're member #{count}",
     "btnRules": "📜 Read the rules",
-    "btnSayHi": "👋 Say hi"
+    "btnSayHi": "👋 Say hi",
+    "invitedByMember": "📨 Invited by {inviter} from inside the server",
+    "invitedExternalBot": "📨 Joined via an external site ({name})",
+    "invitedExternal": "📨 Joined via a public link / external site (e.g. DISBOARD or the bot website)"
   },
   "leave": {
     "message": "👋 **{username}** left the server. We are now **{count}** members."
