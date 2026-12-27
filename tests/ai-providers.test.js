@@ -119,3 +119,32 @@ test('aimod classifySmart respects provider toggles and fallback order', async (
     providers._reset();
   }
 });
+
+test('gemini key fallback: second key 429 (quota) → main key answers', async () => {
+  const modclassify = require('../src/systems/ai/modclassify');
+  const prevFetch = global.fetch;
+  const prev = { g: process.env.GEMINI_API_KEY, g2: process.env.GEMINI_API_KEY_2 };
+  process.env.GEMINI_API_KEY = 'main-key-value';
+  process.env.GEMINI_API_KEY_2 = 'second-key-value';
+  const seenKeys = [];
+  global.fetch = async (url, opts) => {
+    const key = opts.headers['x-goog-api-key'];
+    seenKeys.push(key);
+    if (key === 'second-key-value') {
+      return { ok: false, status: 429, json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED', message: 'quota' } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ violation: false, category: 'none', severity: 'low', confidence: 0.1, reason_ar: 'سليم' }) }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } }) };
+  };
+  try {
+    modclassify._reset();
+    const v = await modclassify.classify({ content: 'gg nice game' });
+    assert.equal(v.violation, false);
+    assert.deepEqual(seenKeys, ['second-key-value', 'main-key-value'], 'quota on key2 falls back to main key');
+  } finally {
+    global.fetch = prevFetch;
+    for (const [k, val] of [['GEMINI_API_KEY', prev.g], ['GEMINI_API_KEY_2', prev.g2]]) {
+      if (val === undefined) delete process.env[k]; else process.env[k] = val;
+    }
+    modclassify._reset();
+  }
+});

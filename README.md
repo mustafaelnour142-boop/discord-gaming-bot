@@ -2,6 +2,21 @@
 
 NEXORA — بوت ألعاب وإدارة عربي متكامل: Fortnite وFree Fire وGTA، اقتصاد ومستويات، بطولات، تذاكر دعم، إشراف تلقائي، ذكاء اصطناعي ولوحة تحكم. من تطوير Mustafa Elnour
 
+
+![NEXORA banner](src/dashboard/public/nexora-banner.png)
+
+## 🖼️ معاينة / Preview
+
+| بطاقة البروفايل | بطاقة LEVEL UP |
+|---|---|
+| ![Profile card preview](docs/screenshots/profile-card.svg) | ![Level up card preview](docs/screenshots/levelup-card.svg) |
+
+| بطاقة الترحيب | لوحة التحكم |
+|---|---|
+| ![Welcome card preview](docs/screenshots/welcome-card.svg) | ![Dashboard preview](docs/screenshots/dashboard.svg) |
+
+> المعاينات أعلاه تصاميم توضيحية بهوية NEXORA؛ البطاقات الفعلية تُرسم بصورة العضو الحقيقية وبياناته لحظة إصدارها.
+
 **الألعاب المدعومة:** 🪂 Fortnite · 🚗 GTA 6 / GTA Online · 🔥 Free Fire
 
 **👨‍💻 المصمم والمطوّر:** Mustafa Elnour — [GitHub](https://github.com/mustafaelnour142-boop) · [Instagram](https://www.instagram.com/eln0ur_) · [TikTok](https://www.tiktok.com/@eln0ur_1)
@@ -21,7 +36,7 @@ NEXORA — بوت ألعاب وإدارة عربي متكامل: Fortnite وFree
 
 بوت متكامل بالعربية (مع بنية جاهزة لإضافة الإنجليزية) لإدارة سيرفر ألعاب: إدارة ورقابة، تذاكر، مستويات واقتصاد، كلانات وبطولات، LFG، أخبار تلقائية، وأكثر من 45 ميزة — كلها **أوامر سلاش** (Slash Commands).
 
-- **التقنيات:** Node.js 24، discord.js v14، SQLite عبر better-sqlite3 (طبقة بيانات قابلة للاستبدال بـ MongoDB).
+- **التقنيات:** Node.js 22+ (24 recommended)، discord.js v14، SQLite عبر better-sqlite3 (طبقة بيانات قابلة للاستبدال بـ MongoDB).
 - **عدد الأوامر:** 49 أمراً رئيسياً تحتوي 182 أمراً فرعياً (أقل بكثير من حد ديسكورد 100 أمر).
 - **24/7:** ملفات جاهزة لـ PM2 و Docker / docker-compose.
 
