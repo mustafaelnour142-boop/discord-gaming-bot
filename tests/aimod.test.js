@@ -88,16 +88,17 @@ test('decide: thresholds (log / report / auto), severity floor, auto off, prefil
   const v = (confidence, severity = 'high', violation = true) => ({ violation, confidence, severity, category: 'insult' });
   assert.strictEqual(aimod.decide({ verdict: v(0.3), pre, cfg }).level, 'none');
   assert.strictEqual(aimod.decide({ verdict: v(0.5), pre, cfg }).level, 'log');
-  assert.strictEqual(aimod.decide({ verdict: v(0.7), pre, cfg }).level, 'report');
+  assert.strictEqual(aimod.decide({ verdict: v(0.7, 'medium'), pre, cfg }).level, 'report');
   assert.strictEqual(aimod.decide({ verdict: v(0.95), pre, cfg }).level, 'auto');
-  assert.strictEqual(aimod.decide({ verdict: v(0.95, 'low'), pre, cfg }).level, 'report', 'low severity never auto');
+  assert.strictEqual(aimod.decide({ verdict: v(0.95, 'low'), pre, cfg }).level, 'report', 'low severity below autoMinSeverity never auto');
   assert.strictEqual(aimod.decide({ verdict: v(0.95), pre, cfg: { ...cfg, autoAction: false } }).level, 'report');
   assert.strictEqual(aimod.decide({ verdict: v(0.99, 'high', false), pre, cfg }).level, 'none', 'not a violation → nothing');
-  // no Gemini: report at most, auto only when explicitly enabled for unambiguous matches
+  // no Gemini: unambiguous/directed insults act immediately by default; staff can opt out
   const strong = prefilter.scan('يلعن ابوك');
-  assert.strictEqual(aimod.decide({ verdict: null, pre: strong, cfg }).level, 'report');
-  assert.strictEqual(aimod.decide({ verdict: null, pre: strong, cfg: { ...cfg, prefilterAuto: true } }).level, 'auto');
-  assert.strictEqual(aimod.decide({ verdict: null, pre, cfg: { ...cfg, prefilterAuto: true } }).level, 'log', 'ambiguous never auto without Gemini');
+  assert.strictEqual(aimod.decide({ verdict: null, pre: strong, cfg }).level, 'auto');
+  assert.strictEqual(aimod.decide({ verdict: null, pre: strong, cfg: { ...cfg, prefilterAuto: false } }).level, 'report');
+  assert.strictEqual(aimod.decide({ verdict: v(0.8, 'medium'), pre, cfg }).level, 'auto', 'medium at 0.75+ acts immediately');
+  assert.strictEqual(aimod.decide({ verdict: v(0.65, 'high'), pre, cfg }).level, 'auto', 'high at report confidence acts immediately');
   assert.deepStrictEqual(aimod.thresholds({ thresholds: { log: 0.8, report: 0.5, auto: 0.3 } }), { log: 0.8, report: 0.8, auto: 0.8 });
 });
 
@@ -198,12 +199,12 @@ test('timeout button needs a member the clicker may moderate (hierarchy check)',
   reset();
 });
 
-test('fail-safe: Gemini down / no key / budget 0 → prefilter only, report at most, never auto by default', async () => {
+test('fail-safe: Gemini down / no key / budget 0 → prefilter acts on clear insults, mild stays log', async () => {
   reset(); const w = world(); process.env.GEMINI_API_KEY = 'k';
   global.fetch = async () => ({ ok: false, status: 429, json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED', message: 'quota' } }) });
   const m1 = w.say('يلعن ابوك');
-  assert.strictEqual(await aimod.onMessage(m1), 'report');
-  assert.ok(!m1.deleted);
+  assert.strictEqual(await aimod.onMessage(m1), 'auto', 'clear insult punished even when Gemini is down');
+  assert.ok(m1.deleted);
   assert.strictEqual(w.reports.length, 1);
   assert.ok(/فلتر محلي/.test(JSON.stringify(w.reports[0].payload.embeds[0].toJSON())));
   delete process.env.GEMINI_API_KEY; aimod._reset();

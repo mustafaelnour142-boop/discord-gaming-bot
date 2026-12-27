@@ -115,10 +115,11 @@ test('no Groq key: previous Gemini path unchanged; no keys at all: prefilter rep
   reset(); const w2 = world();
   const calls2 = stub({ groqVerdict: INSULT, geminiVerdict: INSULT });
   const msg = w2.say('يلعن ابوك يا كلب');
-  assert.strictEqual(await aimod.onMessage(msg), 'report', 'prefilter only, never auto by default');
+  assert.strictEqual(await aimod.onMessage(msg), 'auto', 'prefilter alone punishes a clear directed insult');
   assert.strictEqual(calls2.groq.length + calls2.gemini.length, 0);
-  assert.ok(!msg.deleted);
-  assert.strictEqual(w2.sent.length, 0, 'no instant warn without an AI-confirmed verdict');
+  assert.ok(msg.deleted);
+  assert.strictEqual(repos.moderation.countWarns(w2.guild.id, w2.member.id), 1, 'official warn from prefilter');
+  assert.ok(w2.reports.length >= 1, 'staff alerted');
   reset();
 });
 

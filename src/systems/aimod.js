@@ -50,14 +50,23 @@ function decide({ verdict, pre, cfg }) {
   const th = thresholds(cfg);
   if (verdict) {
     const conf = verdict.violation ? verdict.confidence : 0;
-    if (!verdict.violation || conf < th.log) return { level: 'none', source: 'ai', confidence: conf };
+    if (!verdict.violation || conf < th.log) {
+      if (pre.unambiguous && cfg.autoAction !== false && cfg.prefilterAuto !== false) return { level: 'auto', source: 'prefilter', confidence: pre.score };
+      return { level: 'none', source: 'ai', confidence: conf };
+    }
     const severeEnough = (SEV[verdict.severity] || 2) >= (SEV[cfg.autoMinSeverity] || 2);
-    if (conf >= th.auto && cfg.autoAction !== false && severeEnough) return { level: 'auto', source: 'ai', confidence: conf };
+    // graduated immediate punishment: high severity acts at report confidence, medium at 0.75,
+    // low only near-certain; autoMinSeverity still gates it and staff get the report either way
+    const sev = SEV[verdict.severity] || 2;
+    const actAt = sev >= 3 ? th.report : sev === 2 ? Math.max(th.report, 0.75) : th.auto;
+    if (conf >= Math.min(th.auto, actAt) && cfg.autoAction !== false && severeEnough) return { level: 'auto', source: 'ai', confidence: conf };
+    // AI said no / unsure but the local filter caught an unambiguous directed strong insult: trust the filter
+    if (pre.unambiguous && cfg.autoAction !== false && cfg.prefilterAuto !== false) return { level: 'auto', source: 'prefilter', confidence: pre.score };
     if (conf >= th.report) return { level: 'report', source: 'ai', confidence: conf };
     return { level: 'log', source: 'ai', confidence: conf };
   }
   // fail-safe: prefilter alone may only report to staff (auto only for unambiguous matches when explicitly enabled)
-  if (pre.unambiguous && cfg.prefilterAuto === true && cfg.autoAction !== false) return { level: 'auto', source: 'prefilter', confidence: pre.score };
+  if ((pre.unambiguous || (pre.directed && pre.score >= 0.65)) && cfg.prefilterAuto !== false && cfg.autoAction !== false) return { level: 'auto', source: 'prefilter', confidence: pre.score };
   if (pre.unambiguous || pre.score >= 0.75) return { level: 'report', source: 'prefilter', confidence: pre.score };
   if (pre.suspicious) return { level: 'log', source: 'prefilter', confidence: pre.score };
   return { level: 'none', source: 'prefilter', confidence: pre.score };
@@ -396,7 +405,7 @@ async function onMessage(message) {
     const kase = {
       guild_id: g, user_id: message.author.id, channel_id: message.channel.id, message_id: message.id, content, source: d.source,
       model: verdict && !fromCache ? verdict.model : null, prefilter_score: pre.score, terms: pre.hits.map((h) => h.term).join(', '),
-      violation: verdict ? verdict.violation : null, category: verdict ? verdict.category : (pre.categories[0] || 'other'), severity: verdict ? verdict.severity : null,
+      violation: verdict ? verdict.violation : null, category: verdict ? verdict.category : (pre.categories[0] || 'other'), severity: verdict ? verdict.severity : (pre.unambiguous ? 'high' : pre.score >= 0.65 ? 'medium' : 'low'),
       confidence: d.confidence, rule_ref: verdict?.rule_ref || null, reason: verdict?.reason_ar || (state !== 'ok' ? 'كلمات مشبوهة (' + pre.categories.map((c) => CAT_AR[c] || c).join('، ') + ')' : null), action: level,
       status: level === 'auto' ? 'auto' : level === 'report' ? 'open' : 'logged', created_at: Date.now(),
     };
