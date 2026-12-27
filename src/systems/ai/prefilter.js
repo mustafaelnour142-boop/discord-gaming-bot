@@ -47,7 +47,11 @@ function termRegex(term, kind, noAffix = false, keepDouble = false, prefix = nul
     const spaced = kind === 'arabic' ? letters.length >= 3 : letters.length >= 4;
     return letters.map((ch) => (kind === 'latin' && VOWELS.has(ch) ? '(?:' + esc(ch) + '+|[*#])' : esc(ch) + '+')).join(spaced ? SEP : '');
   };
-  const body = words.map(word).join(WSEP);
+  // Arabic compounds are written with and without the article: "ابن الحرام" = "ابن حرام", "ابن الكلب" = "ابن كلب".
+  // Make ال optional on every word after the first so one list entry covers both spellings.
+  const body = kind === 'arabic'
+    ? words.map((w, i) => (i === 0 ? word(w) : '(?:ا+ل+)?' + word(w.startsWith('ال') && w.length > 3 ? w.slice(2) : w))).join(WSEP)
+    : words.map(word).join(WSEP);
   if (kind === 'arabic') return new RegExp('(?<![\\p{L}\\p{N}])' + (prefix || (noAffix ? '' : AR_PRE)) + body + (noAffix ? '' : AR_SUF) + '(?![\\p{L}\\p{N}])', 'u');
   return new RegExp('(?<![\\p{L}\\p{N}])' + body + (noAffix ? '' : LAT_SUF) + '(?![\\p{L}\\p{N}])', 'u');
 }
@@ -84,7 +88,7 @@ function scan(text, opts = {}) {
     if (!e.re.test(view)) return;
     let w = e.w;
     if (!e.strong && (fa[e.t] || 0) >= 3) w = w / 2;
-    hits.push({ term: e.t, c: e.c, w, strong: Boolean(e.strong), ya: Boolean(e.reYa && e.reYa.test(view)) });
+    hits.push({ term: e.t, c: e.c, w, strong: Boolean(e.strong), clear: Boolean(e.clear), ya: Boolean(e.reYa && e.reYa.test(view)) });
   };
   for (const e of L.arabic) take(e, v.arabic);
   for (const e of L.arabizi) take(e, v.arabizi);
@@ -103,7 +107,8 @@ function scan(text, opts = {}) {
   let score = top ? top + (directed ? 0.3 : 0) + Math.min(0.2, (dedup.length - 1) * 0.1) : 0;
   score = Math.round(Math.min(1, score) * 100) / 100;
   const selfDirected = /امك|ابوك|اختك|دينك|كسك|زبك|طيزك|انيكك|بنيكك|omak|okhtak|teezak|you|dich|deine|yourself/;
-  const unambiguous = dedup.some((h) => h.strong && h.w >= 0.85 && (directed || selfDirected.test(h.term)));
+  // clear = a compound phrase that is an insult by itself ("ابن حرام" needs no يا/انت to be aimed at someone)
+  const unambiguous = dedup.some((h) => h.strong && h.w >= 0.85 && (directed || h.clear || selfDirected.test(h.term)));
   return { suspicious: score >= SUSPICIOUS, score, unambiguous, directed, hits: dedup, categories: [...new Set(dedup.map((h) => h.c))], key: key(text) };
 }
 

@@ -25,9 +25,12 @@ const arabic = [
   { t: 'نيك', w: 0.75, c: S, noAffix: true }, { t: 'انيكك', w: 0.95, c: S, strong: true, noAffix: true }, { t: 'بنيكك', w: 0.95, c: S, strong: true, noAffix: true }, { t: 'انيك', w: 0.85, c: S, strong: true, noAffix: true }, { t: 'تنتاك', w: 0.9, c: S, strong: true },
   { t: 'يلعن ابوك', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'يلعن امك', w: 0.95, c: I, strong: true, noAffix: true }, { t: 'يلعن دينك', w: 0.95, c: I, strong: true, noAffix: true },
   { t: 'يلعن ابو', w: 0.75, c: I, noAffix: true }, { t: 'الله يلعنك', w: 0.8, c: I, strong: true, noAffix: true }, { t: 'لعنه الله عليك', w: 0.8, c: I, strong: true, noAffix: true },
-  { t: 'ابن الكلب', w: 0.85, c: I, strong: true }, { t: 'ود الكلب', w: 0.85, c: I, strong: true }, { t: 'ولد الكلب', w: 0.85, c: I, strong: true }, { t: 'بنت الكلب', w: 0.85, c: I, strong: true },
-  { t: 'ابن القحبه', w: 0.95, c: I, strong: true }, { t: 'ولد القحبه', w: 0.95, c: I, strong: true }, { t: 'ابن الشرموطه', w: 0.95, c: I, strong: true }, { t: 'ابن المتناكه', w: 0.95, c: I, strong: true },
-  { t: 'ابن الحرام', w: 0.75, c: I }, { t: 'ابن الوسخه', w: 0.85, c: I, strong: true }, { t: 'ود الحرام', w: 0.75, c: I },
+  // clear compounds: an insult by themselves, no يا/انت needed ("ابن حرام" alone must delete + warn + timeout).
+  // The article is optional in matching (prefilter), so "ابن الحرام" also catches "ابن حرام"/"ابنحرام"/"يابن حرام".
+  { t: 'ابن الكلب', w: 0.85, c: I, strong: true, clear: true }, { t: 'ود الكلب', w: 0.85, c: I, strong: true, clear: true }, { t: 'ولد الكلب', w: 0.85, c: I, strong: true, clear: true }, { t: 'بنت الكلب', w: 0.85, c: I, strong: true, clear: true },
+  { t: 'ابن القحبه', w: 0.95, c: I, strong: true, clear: true }, { t: 'ولد القحبه', w: 0.95, c: I, strong: true, clear: true }, { t: 'بنت القحبه', w: 0.95, c: I, strong: true, clear: true }, { t: 'ابن الشرموطه', w: 0.95, c: I, strong: true, clear: true }, { t: 'ابن المتناكه', w: 0.95, c: I, strong: true, clear: true },
+  { t: 'ابن الحرام', w: 0.85, c: I, strong: true, clear: true }, { t: 'ود الحرام', w: 0.85, c: I, strong: true, clear: true }, { t: 'ولد الحرام', w: 0.85, c: I, strong: true, clear: true }, { t: 'بنت الحرام', w: 0.85, c: I, strong: true, clear: true },
+  { t: 'ابن الوسخه', w: 0.85, c: I, strong: true, clear: true }, { t: 'بنت الوسخه', w: 0.85, c: I, strong: true, clear: true }, { t: 'ابن الوسخ', w: 0.85, c: I, strong: true, clear: true }, { t: 'ابن الزنا', w: 0.85, c: I, strong: true, clear: true }, { t: 'بنت الزنا', w: 0.85, c: I, strong: true, clear: true },
   // medium
   { t: 'حقير', w: 0.45, c: I }, { t: 'سافل', w: 0.5, c: I }, { t: 'خنزير', w: 0.5, c: I }, { t: 'قذر', w: 0.45, c: I }, { t: 'وسخ', w: 0.45, c: I },
   { t: 'متخلف', w: 0.45, c: I }, { t: 'زباله', w: 0.45, c: I }, { t: 'خرا', w: 0.45, c: I, noAffix: true }, { t: 'خره', w: 0.45, c: I, noAffix: true }, { t: 'زق', w: 0.45, c: I, noAffix: true },
@@ -47,7 +50,7 @@ const arabic = [
   { t: 'طيز امك', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'زب امك', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'نيك امك', w: 0.95, c: I, strong: true, noAffix: true },
   { t: 'فاك يو', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'فك يو', w: 0.85, c: I, strong: true, noAffix: true }, { t: 'بيتش', w: 0.6, c: I, noAffix: true },
   { t: 'شيت', w: 0.35, c: I, noAffix: true }, { t: 'اسهول', w: 0.7, c: I, noAffix: true }, { t: 'ماذرفاكر', w: 0.9, c: I, strong: true, noAffix: true },
-  { t: 'سان اوف ا بيتش', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'كلب ابن كلب', w: 0.8, c: I, strong: true, noAffix: true }, { t: 'يابن الكلب', w: 0.85, c: I, strong: true, noAffix: true }, { t: 'يابن الوسخه', w: 0.85, c: I, strong: true, noAffix: true },
+  { t: 'سان اوف ا بيتش', w: 0.9, c: I, strong: true, noAffix: true }, { t: 'كلب ابن كلب', w: 0.85, c: I, strong: true, clear: true, noAffix: true }, { t: 'يابن الكلب', w: 0.85, c: I, strong: true, clear: true, noAffix: true }, { t: 'يابن الوسخه', w: 0.85, c: I, strong: true, clear: true, noAffix: true }, { t: 'يابن الحرام', w: 0.85, c: I, strong: true, clear: true, noAffix: true },
   { t: 'فيبوكس مجان', w: 0.5, c: SP }, { t: 'بيع حساب', w: 0.45, c: SP }, { t: 'ابيع حساب', w: 0.45, c: SP }, { t: 'نيترو مجان', w: 0.5, c: SP }, { t: 'سكس', w: 0.6, c: S },
 ];
 

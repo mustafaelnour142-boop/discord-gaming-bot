@@ -2,8 +2,12 @@
 /**
  * AI moderation ("الرقابة الذكية"): watches member messages in every monitored text channel.
  *
- * 1. Local prefilter (./ai/prefilter): normalized wordlists + heuristics in Arabic (dialects, Arabizi), English, German, obfuscation-proof.
- *    Clean messages stop here (no network) — that is >99% of messages, so the free Gemini quota is only spent on suspicious ones.
+ * 1. AI-first (cfg.aiScanAll, default on): every member message with real text goes to the AI classifier team —
+ *    the AI itself knows insults in every dialect, so a phrase missing from any list is still caught
+ *    (2026-12-28: "ابن حرام" scored 0 in the wordlist gate and never reached the AI at all).
+ *    The local prefilter (./ai/prefilter) is only a fast helper: clear compound insults act instantly
+ *    even if every AI provider is down, and its score is stored with the case. With aiScanAll off,
+ *    only prefilter-suspicious messages reach the AI (old quota-saving behaviour).
  * 2. AI verdict as strict JSON, with the last few channel messages as context and the server rules:
  *    Groq first when GROQ_API_KEY is set (fast, insults in any language), Gemini confirms borderline
  *    Groq verdicts and takes over when Groq is missing/down/out of quota (./ai/groq + ./ai/modclassify).
@@ -124,11 +128,13 @@ function dayStart(now = Date.now()) {
 }
 
 // ---------- rate limits / budget (in memory, budget persisted through ai_mod_cases) ----------
-const userHits = new Map(); const chanHits = new Map(); const verdictCache = new Map();
+const userHits = new Map(); const chanHits = new Map(); const scanUserHits = new Map(); const scanChanHits = new Map(); const verdictCache = new Map();
 let inflight = 0;
 function hit(map, key, windowMs, now) { const arr = (map.get(key) || []).filter((x) => now - x < windowMs); map.set(key, arr); return arr; }
-/** 'ok' or why no AI classifier may be used now: nokey | budget | user | channel | busy */
-function gate(g, cfg, userId, channelId, now = Date.now(), settingsObj = null) {
+/** 'ok' or why no AI classifier may be used now: nokey | budget | user | channel | busy.
+ *  light = aiScanAll check of a message the prefilter did not flag: much higher limits on separate
+ *  counters, so normal chat never eats the suspicious-message budget. */
+function gate(g, cfg, userId, channelId, now = Date.now(), settingsObj = null, light = false) {
   const providers = require('./ai/providers');
   const s = settingsObj || safe(() => settings.get(g), {});
   const groqReady = cfg.groq !== false && providers.usable(s, 'groq', g);
@@ -136,13 +142,18 @@ function gate(g, cfg, userId, channelId, now = Date.now(), settingsObj = null) {
   const compatReady = providers.IDS.some((id) => !['gemini', 'gemini2', 'groq'].includes(id) && providers.usable(s, id, g));
   if (!geminiReady && !groqReady && !compatReady) return 'nokey';
   if (inflight >= MAX_INFLIGHT) return 'busy';
-  const used = safe(() => repo().cases.aiCallsSince(g, dayStart(now)), 0);
-  if (used >= Math.max(0, Number(cfg.dailyBudget ?? 200))) return 'budget';
-  const u = hit(userHits, g + ':' + userId, 3600_000, now); if (u.length >= Math.max(1, Number(cfg.userPerHour ?? 8))) return 'user';
-  const c = hit(chanHits, g + ':' + channelId, 60_000, now); if (c.length >= Math.max(1, Number(cfg.channelPerMinute ?? 8))) return 'channel';
+  if (!light) {
+    const used = safe(() => repo().cases.aiCallsSince(g, dayStart(now)), 0);
+    if (used >= Math.max(0, Number(cfg.dailyBudget ?? 200))) return 'budget';
+  }
+  const uMap = light ? scanUserHits : userHits; const cMap = light ? scanChanHits : chanHits;
+  const uMax = light ? Math.max(60, Number(cfg.userPerHour ?? 8) * 15) : Math.max(1, Number(cfg.userPerHour ?? 8));
+  const cMax = light ? Math.max(30, Number(cfg.channelPerMinute ?? 8) * 8) : Math.max(1, Number(cfg.channelPerMinute ?? 8));
+  const u = hit(uMap, g + ':' + userId, 3600_000, now); if (u.length >= uMax) return 'user';
+  const c = hit(cMap, g + ':' + channelId, 60_000, now); if (c.length >= cMax) return 'channel';
   u.push(now); c.push(now);
-  if (userHits.size > 5000) userHits.clear();
-  if (chanHits.size > 2000) chanHits.clear();
+  if (uMap.size > 5000) uMap.clear();
+  if (cMap.size > 2000) cMap.clear();
   return 'ok';
 }
 
@@ -376,7 +387,10 @@ async function onMessage(message) {
     if (exempt(cfg, message.member)) return 'exempt';
     const r = repo();
     const pre = prefilter.scan(content, { extraWords: cfg.extraWords, allowWords: cfg.allowWords, falseAlarms: safe(() => r.exceptions.termCounts(g), {}) });
-    if (!pre.suspicious) return 'clean';
+    // AI-first: the wordlist is a helper, not the gate. Unless staff turned aiScanAll off, every
+    // message with real text is judged by the AI team itself (it knows insults no list contains).
+    const scanAll = cfg.aiScanAll !== false && (content.match(/\p{L}/gu) || []).length >= 3;
+    if (!pre.suspicious && !scanAll) return 'clean';
     maybePrune();
     if (safe(() => r.exceptions.hasMessage(g, pre.key), false)) return 'exception';
     // the same member repeating the same text within 2 minutes: one case is enough
@@ -385,7 +399,7 @@ async function onMessage(message) {
     let verdict = null; let state = 'ok'; let fromCache = false;
     const ck = g + ':' + pre.key; const cached = verdictCache.get(ck);
     if (cached && Date.now() - cached.at < CACHE_TTL) { verdict = cached.v; fromCache = true; } else {
-      state = gate(g, cfg, message.author.id, message.channel.id);
+      state = gate(g, cfg, message.author.id, message.channel.id, Date.now(), s, !pre.suspicious);
       if (state === 'ok') {
         inflight++;
         try {
@@ -400,6 +414,8 @@ async function onMessage(message) {
         } finally { inflight--; }
       }
     }
+    // aiScanAll check that the AI cleared (or could not run): no case, no noise in the dashboard.
+    if (!pre.suspicious && !verdict?.violation) return 'clean';
     const d = decide({ verdict, pre, cfg });
     const level = dup && d.level !== 'none' ? 'log' : d.level;
     const kase = {
@@ -525,6 +541,6 @@ function stats(g) {
 let lastPrune = 0;
 function maybePrune() { if (Date.now() - lastPrune < 12 * 3600_000) return; lastPrune = Date.now(); safe(() => repo().prune()); }
 
-function _reset() { userHits.clear(); chanHits.clear(); verdictCache.clear(); inflight = 0; }
+function _reset() { userHits.clear(); chanHits.clear(); scanUserHits.clear(); scanChanHits.clear(); verdictCache.clear(); inflight = 0; }
 
 module.exports = { customIdPrefix: 'aimod', onMessage, handleComponent, decide, planPunishment, thresholds, monitored, exempt, formatWarn, gate, dayStart, reportEmbed, buttons, testText, stats, maybePrune, warnMember, classifySmart, instantWarn, CAT_AR, SEV_AR, _reset };
