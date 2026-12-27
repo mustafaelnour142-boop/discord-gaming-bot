@@ -16,6 +16,36 @@
     "cancel": "Cancel",
     "cancelled": "Cancelled."
   },
+  "tickets": {
+    "openedDescAssistant": "Hi {user}! I'm the admin assistant 🤖 I'll help you here first, and if this needs a staff decision I'll call staff right away with a summary.",
+    "assistantHandling": "🤖 Admin assistant",
+    "assistantHandlingDesc": "Answering inside the ticket first — staff are pinged only if the topic is big/sensitive or needs a staff decision.",
+    "assistantEscalationTitle": "🚨 Ticket #{id} escalated — {severity} severity",
+    "severity": { "low": "low", "medium": "medium", "high": "high", "critical": "critical" },
+    "assistantSummary": "Problem summary",
+    "assistantTried": "What the assistant tried",
+    "assistantTriedNone": "Nothing yet — immediate escalation",
+    "assistantTriedReplies": "Replied {count} times inside the ticket and the problem is still unsolved",
+    "assistantTriedAiDown": "AI is currently unavailable, so the assistant could not reply",
+    "assistantReason": "Why a staff decision is needed",
+    "assistantReasonUnresolved": "The problem stayed unsolved after the assistant's attempts and needs a human",
+    "assistantReasonUnsure": "The assistant is not confident about the right solution",
+    "assistantReasonAiDown": "AI is unavailable/off or failed, and the member needs a human reply",
+    "assistantReasons": {
+      "selfHarm": "The member mentioned self-harm — needs immediate, sensitive staff action",
+      "staffComplaint": "Complaint against staff — staff must decide it themselves",
+      "harassment": "Harassment/threats/blackmail — sensitive, needs a staff decision",
+      "personalData": "Personal data was exposed — needs immediate staff action",
+      "accountTheft": "Account theft/dispute — needs staff verification and decision",
+      "banAppeal": "Ban/unban request — staff decision only",
+      "payment": "Payment/money problem — needs staff review",
+      "staffRequested": "The member explicitly asked for staff"
+    },
+    "assistantStaffNotified": "📣 I've called staff now with a summary, and they'll follow up with you here.",
+    "assistantStaffComing": "📣 This needs a human follow-up, so I've called staff with a summary and they'll continue with you here.",
+    "assistantAiDown": "🤖 Your ticket is in, but the admin assistant is unavailable right now. I've called staff and they'll follow up with you here as soon as possible 🙏",
+    "assistantAttachmentOnly": "(the member sent an attachment with no text)"
+  },
   "permissions": {
     "levels": {
       "everyone": "Everyone",
