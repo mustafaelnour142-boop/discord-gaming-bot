@@ -585,6 +585,11 @@
       gemini: { icon: '🧠', name: 'Gemini', task: L('المساعد الرئيسي: الردود والمعرفة والوسائط', 'Main assistant: answers, knowledge, media', 'Hauptassistent: Antworten, Wissen, Medien'), models: d.status.chain || [] },
       gemini2: { icon: '🤖', name: L('Gemini الثاني', 'Gemini 2', 'Gemini 2'), task: L('مساعد الإدارة + تأكيد حالات الرقابة الحدّية', 'Admin assistant + borderline moderation confirmation', 'Admin-Assistent + Grenzfall-Bestätigung'), models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.6-flash'] },
       groq: { icon: '⚡', name: 'Groq', task: L('مراقبة الشتائم بكل اللغات: تصنيف سريع وتحذير فوري', 'Insult moderation in every language: fast classification + instant warning', 'Beleidigungs-Moderation in allen Sprachen'), models: ['llama-3.3-70b-versatile', 'qwen/qwen3-32b', 'llama-3.1-8b-instant'] },
+      cerebras: { icon: '🚀', name: 'Cerebras', task: L('زميل خاطف: محادثة وتصنيف وتلخيص فوري', 'Lightning teammate: instant chat, classification, summaries', 'Blitz-Teammitglied: Chat, Klassifizierung, Zusammenfassung'), models: ['llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'] },
+      sambanova: { icon: '🐆', name: 'SambaNova', task: L('زميل سريع: محادثة وتصنيف بنماذج Llama', 'Fast teammate: Llama chat and classification', 'Schnelles Teammitglied: Llama-Chat und Klassifizierung'), models: ['Meta-Llama-3.3-70B-Instruct', 'Meta-Llama-3.1-8B-Instruct', 'DeepSeek-V3-0324'] },
+      openrouter: { icon: '🧭', name: 'OpenRouter', task: L('زميل النماذج المجانية: معرفة ومحادثة وترجمة', 'Free-model teammate: knowledge, chat, translation', 'Free-Model-Teammitglied: Wissen, Chat, Übersetzung'), models: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-chat-v3-0324:free', 'qwen/qwen3-235b-a22b:free'] },
+      mistral: { icon: '🌬️', name: 'Mistral', task: L('زميل الترجمة والتلخيص والمحادثة', 'Translation, summary and chat teammate', 'Übersetzung, Zusammenfassung und Chat'), models: ['mistral-small-latest', 'open-mistral-nemo', 'mistral-medium-latest'] },
+      huggingface: { icon: '🤗', name: 'Hugging Face', task: L('زميل النماذج المفتوحة: محادثة وترجمة وتصنيف', 'Open-model teammate: chat, translation, classification', 'Open-Model-Teammitglied: Chat, Übersetzung, Klassifizierung'), models: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'mistralai/Mistral-Small-24B-Instruct-2501'] },
     };
     const provData = (d.providers && d.providers.providers) || [];
     const provOrder = (d.providers && d.providers.fallbackOrder) || ['groq', 'gemini2', 'gemini'];
@@ -602,12 +607,12 @@
         ${aiRow(L('النموذج', 'Model', 'Modell'), aiSel('providers.' + x.id + '.model', x.model || '', modelOpts))}
         ${aiRow(L('الحد اليومي المحلي (0 = بدون حد)', 'Local daily cap (0 = none)', 'Lokales Tageslimit (0 = keins)'), aiNum('providers.' + x.id + '.dailyCap', x.dailyCap, 0, 100000), L('عند بلوغه ينتقل البوت للمزود التالي في ترتيب الاحتياطي', 'When reached, the bot moves to the next provider in the fallback order', 'Bei Erreichen wechselt der Bot zum nächsten Anbieter'))}`);
     };
-    const orderOpts = ['gemini', 'gemini2', 'groq'].map((id) => [id, provInfo[id].icon + ' ' + provInfo[id].name]);
+    const orderOpts = provData.map((x) => [x.id, (provInfo[x.id]?.icon || '🤖') + ' ' + (provInfo[x.id]?.name || x.id)]);
     const providersCard = card('🎛️ ' + L('التحكم بأنواع الذكاء الاصطناعي', 'AI providers control', 'KI-Anbieter steuern'), `
-      <p class="small muted" style="margin:0 0 10px">${esc(L('ثلاثة مزودين بمفاتيح منفصلة في الاستضافة (لا تظهر قيم المفاتيح هنا أبداً). أوقف أي مزود أو غيّر نموذجه أو حده اليومي، ورتّب من يُجرَّب أولاً عند حد الحصة أو التعطل.', 'Three providers with separate host keys (key values are never shown here). Disable any provider, change its model or daily cap, and order who is tried first on quota/outage.', 'Drei Anbieter mit getrennten Schlüsseln (Werte werden nie gezeigt). Deaktivieren, Modell/Limit ändern, Reihenfolge festlegen.'))}</p>
+      <p class="small muted" style="margin:0 0 10px">${esc(L('فريق ذكاء اصطناعي واحد: كل مزود بمفتاح منفصل في الاستضافة (لا تظهر قيم المفاتيح هنا أبداً)، ويعرفوا وظائف بعض ويسلّموا المهمة لبعض عند الفشل أو حد الحصة. المزود الإضافي يشتغل فقط عند وجود مفتاحه. أوقف أي مزود أو غيّر نموذجه أو حده اليومي، ورتّب من يُجرَّب أولاً.', 'One AI team: separate host keys per provider (values are never shown here); they know each other\'s jobs and hand tasks over on failure or quota. Extra providers run only when their key is set. Disable any provider, change its model or daily cap, and order who is tried first.', 'Ein KI-Team: getrennte Schlüssel (Werte nie gezeigt); sie kennen ihre Aufgaben und übergeben bei Fehler/Limit. Extra-Anbieter nur mit Schlüssel.'))}</p>
       <div class="grid g3" style="align-items:start">${provData.map(provCard).join('')}</div>
       <h4 style="margin:14px 0 8px">${esc(L('ترتيب الاحتياطي عند حد الحصة', 'Fallback order on quota limit', 'Fallback-Reihenfolge bei Limit'))}</h4>
-      ${[0, 1, 2].map((i) => aiRow(L(['الأول', 'الثاني', 'الثالث'][i], ['First', 'Second', 'Third'][i], ['Erster', 'Zweiter', 'Dritter'][i]), aiSel('providers.fallbackOrder.' + i, provOrder[i], orderOpts))).join('')}`);
+      ${provOrder.map((id, i) => aiRow(L('الترتيب', 'Position', 'Position') + ' ' + (i + 1), aiSel('providers.fallbackOrder.' + i, id, orderOpts))).join('')}`);
 
     const general = card('🧠 ' + L('Gemini والإعدادات العامة', 'Gemini & general settings', 'Gemini & allgemeine Einstellungen'), `
       <div class="row" style="margin-bottom:10px">${keyBadge} <button class="btn btn-sm" type="button" id="aiTest">🔌 ${esc(L('اختبار الاتصال', 'Test connection', 'Verbindung testen'))}</button> <span id="aiTestOut" class="small muted"></span></div>
@@ -710,9 +715,9 @@
     });
     if (out.model === '') out.model = null; if (out.channelId === '') out.channelId = null;
     if (out.providers) {
-      for (const id of ['gemini', 'gemini2', 'groq']) if (out.providers[id] && out.providers[id].model === '') out.providers[id].model = null;
+      for (const id of Object.keys(out.providers)) if (id !== 'fallbackOrder' && out.providers[id] && out.providers[id].model === '') out.providers[id].model = null;
       const fo = out.providers.fallbackOrder || {};
-      out.providers.fallbackOrder = [fo[0], fo[1], fo[2]].filter(Boolean);
+      out.providers.fallbackOrder = Object.keys(fo).sort((a, b) => Number(a) - Number(b)).map((k) => fo[k]).filter(Boolean);
     }
     return out;
   }

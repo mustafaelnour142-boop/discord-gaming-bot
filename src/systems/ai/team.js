@@ -1,6 +1,6 @@
 'use strict';
 /**
- * AI team: the three providers know each other's jobs and work as one team.
+ * AI team: every provider knows the others' jobs and they work as one team.
  *  gemini  (main assistant)  — chat, knowledge, media, general questions
  *  gemini2 (admin assistant) — staff orders, server edits, moderation confirm
  *  groq    (fast classifier) — instant insult/spam classification, quick text
@@ -22,6 +22,21 @@ const MEMBERS = {
   groq: { id: 'groq', name: 'Groq السريع', role: 'insult-moderation',
     skills: ['classify', 'moderation', 'quick-text', 'chat'],
     desc: 'المصنّف السريع: كشف الشتائم والسبام فورًا بكل اللغات ونصوص سريعة' },
+  cerebras: { id: 'cerebras', name: 'Cerebras الخاطف', role: 'fast-chat-classify',
+    skills: ['classify', 'quick-text', 'chat', 'summarize'],
+    desc: 'الأسرع في الرد: محادثة وتصنيف وتلخيص فوري' },
+  sambanova: { id: 'sambanova', name: 'SambaNova', role: 'fast-chat-classify',
+    skills: ['chat', 'classify', 'quick-text', 'knowledge'],
+    desc: 'محادثة وتصنيف سريع بنماذج Llama كبيرة' },
+  openrouter: { id: 'openrouter', name: 'OpenRouter', role: 'chat-knowledge',
+    skills: ['chat', 'knowledge', 'general', 'translate', 'summarize'],
+    desc: 'نماذج مجانية متنوعة: معرفة عامة ومحادثة وترجمة وتلخيص' },
+  mistral: { id: 'mistral', name: 'Mistral', role: 'chat-translate',
+    skills: ['chat', 'translate', 'summarize', 'knowledge', 'general'],
+    desc: 'محادثة وترجمة وتلخيص بلغات كثيرة' },
+  huggingface: { id: 'huggingface', name: 'Hugging Face', role: 'chat-translate-classify',
+    skills: ['chat', 'translate', 'classify', 'summarize'],
+    desc: 'نماذج مفتوحة: محادثة وترجمة وتصنيف' },
 };
 const IDS = Object.keys(MEMBERS);
 

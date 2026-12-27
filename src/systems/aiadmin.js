@@ -722,6 +722,19 @@ async function providerText(system, turns, text, guildId, settingsObj, task = 'c
     if (!providers.tryUse(settingsObj, id, guildId)) throw new Error(id + ' unavailable (disabled/no key/cap)');
     const sys = system + '\n' + team.teamBrief(id)
       + (handoff ? `\nزميلك ${handoff.from} ما قدرش يكمل المهمة دي (${handoff.reason})، فإنت بتكملها بداله بنفس السياق.` : '');
+    if (!['gemini', 'gemini2', 'groq'].includes(id)) {
+      const compat = require('./ai/openaiCompat');
+      const { text: out } = await compat.chat(id,
+        [{ role: 'system', content: sys },
+          ...turns.flatMap((turn) => [
+            { role: 'user', content: String(turn.q || '').slice(0, 700) },
+            { role: 'assistant', content: String(turn.a || '').slice(0, 1000) },
+          ]),
+          { role: 'user', content: String(text).slice(0, 1500) }],
+        { model: pcfg[id].model, timeout: 15_000, maxTokens: 600, jsonMode: false, temperature: 0.4 },
+      );
+      return out.trim() ? out.trim().slice(0, 1900) : null;
+    }
     if (id === 'groq') {
       const groq = require('./ai/groq');
       const model = pcfg.groq.model || process.env.GROQ_MODEL || groq.CHAIN[0];
@@ -757,7 +770,7 @@ async function providerText(system, turns, text, guildId, settingsObj, task = 'c
   };
   const { result } = await team.runAsTeam({
     guildId, task, order: providers.ordered(settingsObj),
-    attempts: { gemini: attempt('gemini'), gemini2: attempt('gemini2'), groq: attempt('groq') },
+    attempts: Object.fromEntries(providers.IDS.map((id) => [id, attempt(id)])),
     note: (out, by) => `رد على الإدارة (${task})`,
   });
   return result;

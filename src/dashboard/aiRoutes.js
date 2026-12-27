@@ -3,7 +3,7 @@
  * Dashboard API for the "AI Intelligence" page: /api/guilds/:guildId/ai/...
  * Mounted on the per-guild router, so every route already passed login + "Manage Server" + bot-in-guild checks, and CSRF (non-GET).
  * Settings are saved to the guild settings (fnai.*) → the bot picks them up live (PRAGMA data_version), no restart.
- * Never returns secrets: only whether each provider key (GEMINI_API_KEY / GEMINI_API_KEY_2 / GROQ_API_KEY) is set.
+ * Never returns secrets: only whether each AI team provider key is set on the host.
  */
 const repo = require('../db/repositories');
 const settings = require('../db/repositories/settings');
@@ -324,7 +324,7 @@ function sanitizeModConfig(b, s) {
   return out;
 }
 
-/** Pure: validated aiProviders patch { gemini|gemini2|groq: {enabled, model, dailyCap}, fallbackOrder }. Throws Error(Arabic message). Never accepts key values. */
+/** Pure: validated aiProviders patch { <providerId>: {enabled, model, dailyCap}, fallbackOrder } for every AI team provider. Throws Error(Arabic message). Never accepts key values. */
 function sanitizeProviders(b) {
   if (!b || typeof b !== 'object') throw new Error('إعدادات مزودي الذكاء غير صالحة');
   const out = {};
@@ -336,7 +336,7 @@ function sanitizeProviders(b) {
     if (src.enabled !== undefined) o.enabled = Boolean(src.enabled);
     if (src.model !== undefined) {
       const m = src.model ? String(src.model).trim() : null;
-      if (m && !/^[a-z0-9.\-\/]{3,80}$/i.test(m)) throw new Error('اسم نموذج غير صالح: ' + id);
+      if (m && !/^[a-z0-9.\-\/_:]{3,100}$/i.test(m)) throw new Error('اسم نموذج غير صالح: ' + id);
       o.model = m || null;
     }
     if (src.dailyCap !== undefined) o.dailyCap = Math.round(clamp(src.dailyCap, 0, 100000, 0));
