@@ -152,9 +152,70 @@ test('Arabic welcome channel name discovered; unwritable configured channel fall
   assert.strictEqual(settings.get('g-welcome-ar').channels.welcome, 'ch-ar');
 });
 
-test('no welcome channel anywhere: resolves null (loud failure path, no throw)', async () => {
-  const guild = M.makeGuild(); guild.id = 'g-welcome-none'; guild.memberCount = 2;
+test('no welcome channel anywhere: auto-created, persisted, card sent (2026-12-27 UCHIHA bug)', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-none'; guild.name = 'UCHIHA CLAN'; guild.memberCount = 17;
+  settings.set('g-welcome-none', 'welcome.background', 'none');
   const member = M.makeMember(guild, M.makeUser('999999999999999999', 'Lost'), 1);
-  assert.strictEqual(welcome.resolveWelcomeChannel(member, settings.get('g-welcome-none')).channel, null);
-  await welcome.onJoin(member); // must not throw
+  assert.strictEqual(welcome.resolveWelcomeChannel(member, settings.get('g-welcome-none')).channel, null, 'cache-only resolve finds nothing');
+  await welcome.onJoin(member); // must create 👋・welcome instead of alerting staff
+  const createdId = settings.get('g-welcome-none').channels.welcome;
+  assert.ok(createdId, 'auto-created channel persisted');
+  assert.match(guild.channels.cache.get(createdId).name, /welcome/);
+});
+
+test('decorated names discovered: fancy unicode, Arabic diacritics, 👋 marker', async () => {
+  for (const [gid, name] of [['g-welcome-fancy', '👋│𝐰𝐞𝐥𝐜𝐨𝐦𝐞'], ['g-welcome-diac', '🌟・التَّرحيب'], ['g-welcome-wave', '👋・الاستقبال-الجدد']]) {
+    const guild = M.makeGuild(); guild.id = gid; guild.memberCount = 5;
+    const sent = [];
+    const ch = { id: 'ch-' + gid, name, type: ChannelType.GuildText, isTextBased: () => true,
+      send: async (m) => { sent.push(m); return { id: 'm', react: async () => {} }; } };
+    guild.channels.cache.set(ch.id, ch);
+    settings.set(gid, 'welcome.background', 'none');
+    await welcome.onJoin(M.makeMember(guild, M.makeUser('111111111111111111', 'Deco'), 1));
+    assert.strictEqual(sent.length, 1, name + ' receives the welcome');
+    assert.strictEqual(settings.get(gid).channels.welcome, ch.id);
+  }
+  assert.strictEqual(welcome.normalizeChannelName('𝐖𝐄𝐋𝐂𝐎𝐌𝐄'), 'welcome');
+});
+
+test('stale cache: fresh fetch finds the welcome channel', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-fetch'; guild.memberCount = 5;
+  const sent = [];
+  const ch = { id: 'ch-fetch', name: 'welcome', type: ChannelType.GuildText, isTextBased: () => true,
+    send: async (m) => { sent.push(m); return { id: 'm', react: async () => {} }; } };
+  guild.channels.fetch = async () => { guild.channels.cache.set(ch.id, ch); return guild.channels.cache; };
+  settings.set('g-welcome-fetch', 'welcome.background', 'none');
+  await welcome.onJoin(M.makeMember(guild, M.makeUser('222222222222222222', 'Fresh'), 1));
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(settings.get('g-welcome-fetch').channels.welcome, 'ch-fetch');
+});
+
+test('existing but unwritable welcome channel: bot grants itself send, no duplicate', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-perm'; guild.memberCount = 5;
+  const sent = []; let writable = false; let edited = null;
+  const ch = { id: 'ch-perm', name: '👋・welcome', type: ChannelType.GuildText, isTextBased: () => true,
+    permissionsFor: () => ({ has: () => writable }),
+    permissionOverwrites: { edit: async (id, perms) => { edited = { id, perms }; writable = true; } },
+    send: async (m) => { sent.push(m); return { id: 'm', react: async () => {} }; } };
+  guild.channels.cache.set(ch.id, ch);
+  guild.members.me = { id: 'bot-1', permissions: { has: () => true } };
+  settings.set('g-welcome-perm', 'welcome.background', 'none');
+  await welcome.onJoin(M.makeMember(guild, M.makeUser('333333333333333333', 'Perm'), 1));
+  assert.strictEqual(edited.id, 'bot-1');
+  assert.strictEqual(edited.perms.SendMessages, true);
+  assert.strictEqual(sent.length, 1, 'welcome sent to the existing channel');
+  assert.strictEqual(settings.get('g-welcome-perm').channels.welcome, 'ch-perm');
+});
+
+test('no create permission: system channel fallback; failure alert deduped for a day', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-sys'; guild.memberCount = 5;
+  const sent = [];
+  guild.systemChannel = { id: 'ch-sys', name: 'general', type: ChannelType.GuildText, isTextBased: () => true,
+    send: async (m) => { sent.push(m); return { id: 'm', react: async () => {} }; } };
+  guild.members.me = { id: 'bot-1', permissions: { has: () => false } };
+  settings.set('g-welcome-sys', 'welcome.background', 'none');
+  await welcome.onJoin(M.makeMember(guild, M.makeUser('444444444444444444', 'Sys'), 1));
+  assert.strictEqual(sent.length, 1, 'system channel receives the welcome');
+  assert.strictEqual(await welcome.reportFailure(guild, 'x'), true);
+  assert.strictEqual(await welcome.reportFailure(guild, 'x'), false, 'second alert same day suppressed');
 });

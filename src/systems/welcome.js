@@ -7,7 +7,7 @@
  * 🎉 on the member's first message, returning-member wording, optional
  * auto-delete, optional welcome DM. Every option is dashboard-controlled.
  */
-const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
+const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, ChannelType } = require('discord.js');
 const settings = require('../db/repositories/settings');
 const { t, format } = require('../utils/i18n');
 const embeds = require('../utils/embeds');
@@ -98,19 +98,25 @@ async function onFirstMessage(message) {
   } catch (err) { logger.debug('[welcome] first-message check failed:', err.message); return false; }
 }
 
-/** Normalize a channel name for welcome discovery (strip decoration/emoji/separators, unify Arabic). */
+/** Normalize a channel name for welcome discovery: fancy unicode letters
+ * (𝐰𝐞𝐥𝐜𝐨𝐦𝐞, 𝕨𝕖𝕝𝕔𝕠𝕞𝕖), Arabic diacritics/tatweel and decoration all fold
+ * to the plain word, so decorated channel names still match. */
 function normalizeChannelName(name) {
-  return String(name || '').toLowerCase()
+  return String(name || '').normalize('NFKD').toLowerCase()
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
     .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .replace(/[^a-z0-9\u0590-\u08ff]+/g, '');
 }
 const WELCOME_NAMES = new Set(['welcome', 'welcomes', 'welcomechannel', 'newcomers', 'newmembers', 'arrivals', 'greetings', 'willkommen',
   'ترحيب', 'الترحيب', 'اهلا', 'اهلاوسهلا', 'مرحبا', 'استقبال', 'الاستقبال', 'الاعضاءالجدد', 'عضوجديد']);
+const WELCOME_CONTAINS = ['welcome', 'ترحيب', 'استقبال', 'willkommen', 'اهلا', 'مرحبا', 'greeting', 'newmember', 'newcomer'];
 const LEAVE_NAMES = new Set(['leave', 'goodbye', 'farewell', 'مغادره', 'المغادره', 'وداع', 'الوداع']);
 
 /** A channel the bot can actually post in (text-based + View/Send when permissions are known). */
 function canPost(channel, guild) {
   if (!channel?.isTextBased?.() || typeof channel.send !== 'function') return false;
+  if (channel.type === ChannelType.GuildCategory || channel.type === ChannelType.GuildVoice) return false;
   try {
     const me = guild?.members?.me;
     const perms = me && channel.permissionsFor?.(me);
@@ -120,40 +126,133 @@ function canPost(channel, guild) {
   return true;
 }
 
-/** Find an existing welcome/leave channel by name (👋・welcome, الترحيب…), exact first, then containing. */
-function findChannelByName(guild, names, contains) {
-  const all = [...(guild?.channels?.cache?.values?.() || [])].filter((c) => canPost(c, guild));
+function nameMatches(channel, names, contains, rawMarkers = []) {
+  const raw = String(channel?.name || '');
+  if (rawMarkers.some((m) => raw.includes(m))) return true;
+  const n = normalizeChannelName(raw);
+  if (!n) return false;
+  return names.has(n) || contains.some((k) => n.includes(k));
+}
+
+/** Find an existing welcome/leave channel by name (👋・welcome, 𝐰𝐞𝐥𝐜𝐨𝐦𝐞, التَّرحيب…), exact first, then containing/👋. */
+function findChannelByName(guild, names, contains, { writableOnly = true, rawMarkers = [] } = {}) {
+  const all = [...(guild?.channels?.cache?.values?.() || [])]
+    .filter((c) => c?.isTextBased?.() && typeof c.send === 'function')
+    .filter((c) => !writableOnly || canPost(c, guild));
   return all.find((c) => names.has(normalizeChannelName(c.name)))
-    || all.find((c) => contains.some((k) => normalizeChannelName(c.name).includes(k)))
+    || all.find((c) => nameMatches(c, names, contains, rawMarkers))
     || null;
 }
 
+function persistWelcome(guild, channel, via) {
+  try { settings.set(guild.id, 'channels.welcome', channel.id); } catch (e) { logger.warn('[welcome] persist channel failed:', e.message); }
+  logger.info?.(`[welcome] ${via} #${channel.name} in ${guild.id}, saved as channels.welcome`);
+  return { channel, via };
+}
+
 /**
- * Resolve where the welcome goes — NEVER silently nowhere:
- * configured channels.welcome → a welcome channel found by name (persisted to
- * settings so the dashboard shows it) → the guild system channel → null
- * (caller logs + alerts staff). A configured-but-unwritable channel falls
- * through to discovery instead of swallowing the card.
+ * Resolve where the welcome goes from the cache — NEVER silently nowhere:
+ * configured channels.welcome → a welcome channel found by name (persisted) →
+ * the guild system channel → null (ensureWelcomeChannel then fetches fresh,
+ * fixes permissions, or creates the channel before alerting staff).
  */
 function resolveWelcomeChannel(member, s) {
   const guild = member.guild;
   const configured = s.channels?.welcome ? guild.channels.cache.get(s.channels.welcome) : null;
   if (configured && canPost(configured, guild)) return { channel: configured, via: 'configured' };
   if (s.channels?.welcome) logger.warn(`[welcome] configured channel ${s.channels.welcome} missing/unwritable in ${guild.id}, discovering by name`);
-  const discovered = findChannelByName(guild, WELCOME_NAMES, ['welcome', 'ترحيب', 'استقبال', 'willkommen']);
-  if (discovered) {
-    try { settings.set(guild.id, 'channels.welcome', discovered.id); } catch (e) { logger.warn('[welcome] persist discovered channel failed:', e.message); }
-    logger.info?.(`[welcome] discovered #${discovered.name} in ${guild.id}, saved as channels.welcome`);
-    return { channel: discovered, via: 'discovered' };
-  }
+  const discovered = findChannelByName(guild, WELCOME_NAMES, WELCOME_CONTAINS, { rawMarkers: ['👋'] });
+  if (discovered) return persistWelcome(guild, discovered, 'discovered');
   if (guild.systemChannel && canPost(guild.systemChannel, guild)) return { channel: guild.systemChannel, via: 'system' };
   return { channel: null, via: null };
 }
 
-/** Loud failure: log + staff alert (deduped by alertStaff), never silence. */
-async function reportFailure(guild, text) {
+const creatingWelcome = new Map(); // guildId -> Promise (one auto-create per guild at a time)
+
+/**
+ * Full resolution used on join. The 2026-12-27 UCHIHA failure: cache-only
+ * discovery with plain-name matching found nothing writable, so every join
+ * alerted staff and no card was sent. Now: refresh the channel cache from
+ * Discord, match decorated names, repair bot send permission on an existing
+ * welcome channel when allowed, auto-create 👋・welcome when none exists and
+ * the bot may manage channels, and only then fall back to the system channel.
+ */
+async function ensureWelcomeChannel(member, s) {
+  const guild = member.guild;
+  const first = resolveWelcomeChannel(member, s);
+  if (first.channel && first.via !== 'system') return first;
+  // Cache may be stale/incomplete (or the configured id uncached): fetch fresh.
+  try { await guild.channels.fetch?.(); } catch (e) { logger.warn('[welcome] channel fetch failed:', e.message); }
+  try { if (!guild.members.me) await guild.members.fetchMe?.(); } catch { /* permissions stay unknown */ }
+  if (s.channels?.welcome && !guild.channels.cache.get(s.channels.welcome)) {
+    try { await guild.channels.fetch?.(s.channels.welcome); } catch { /* deleted channel */ }
+  }
+  const second = resolveWelcomeChannel(member, settings.get(guild.id));
+  if (second.channel && second.via !== 'system') return second;
+
+  // A welcome-named channel exists but the bot cannot post in it (read-only
+  // overwrites): grant itself View/Send instead of creating a duplicate.
+  const existing = findChannelByName(guild, WELCOME_NAMES, WELCOME_CONTAINS, { writableOnly: false, rawMarkers: ['👋'] });
+  const me = guild.members.me;
+  if (existing && me && existing.permissionOverwrites?.edit) {
+    try {
+      await existing.permissionOverwrites.edit(me.id, {
+        ViewChannel: true, SendMessages: true, EmbedLinks: true, AttachFiles: true,
+      }, { reason: 'NEXORA welcome: allow the bot to post the welcome card' });
+      if (canPost(existing, guild)) return persistWelcome(guild, existing, 'permission-fixed');
+    } catch (e) { logger.warn(`[welcome] could not fix permissions on #${existing.name}:`, e.message); }
+  }
+  if (existing && canPost(existing, guild)) return persistWelcome(guild, existing, 'discovered');
+
+  // No welcome channel at all: create one (once per guild) if allowed.
+  if (!existing && typeof guild.channels.create === 'function') {
+    const mayManage = !me?.permissions?.has
+      || me.permissions.has(PermissionFlagsBits.ManageChannels)
+      || me.permissions.has(PermissionFlagsBits.Administrator);
+    if (mayManage) {
+      if (!creatingWelcome.has(guild.id)) {
+        creatingWelcome.set(guild.id, (async () => {
+          const overwrites = [];
+          if (guild.roles?.everyone?.id) overwrites.push({
+            id: guild.roles.everyone.id,
+            allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
+            deny: [PermissionFlagsBits.SendMessages],
+          });
+          if (me?.id) overwrites.push({
+            id: me.id,
+            allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.AddReactions],
+          });
+          const created = await guild.channels.create({
+            name: '👋・welcome', type: ChannelType.GuildText,
+            topic: '👋 Welcome — الترحيب بالأعضاء الجدد',
+            permissionOverwrites: overwrites,
+            reason: 'NEXORA welcome: no welcome channel existed, created automatically',
+          });
+          return persistWelcome(guild, created, 'auto-created');
+        })().finally(() => creatingWelcome.delete(guild.id)));
+      }
+      try { return await creatingWelcome.get(guild.id); }
+      catch (e) { logger.warn('[welcome] auto-create welcome channel failed:', e.message); }
+    } else {
+      logger.warn(`[welcome] no welcome channel in ${guild.id} and bot lacks ManageChannels`);
+    }
+  }
+  if (second.channel) return second; // system channel fallback
+  if (guild.systemChannel && canPost(guild.systemChannel, guild)) return { channel: guild.systemChannel, via: 'system' };
+  return { channel: null, via: null };
+}
+
+const failureAlerted = new Map(); // guildId:kind -> ts
+/** Loud failure: log + staff alert, but at most once a day per guild so a
+ * broken setup does not spam staff on every join. Never silent in logs. */
+async function reportFailure(guild, text, kind = 'welcome-fail') {
   logger.warn(`[welcome] ${text} (guild ${guild.id})`);
-  try { await require('./aiadminServer').alertStaff(guild, '⚠️ الترحيب: ' + text, 'welcome-fail'); } catch { /* logged above */ }
+  const key = guild.id + ':' + kind;
+  if (Date.now() - (failureAlerted.get(key) || 0) < 24 * 3600_000) return false;
+  failureAlerted.set(key, Date.now());
+  try { await require('./aiadminServer').alertStaff(guild, '⚠️ الترحيب: ' + text, kind); } catch { /* logged above */ }
+  return true;
 }
 
 function buttonsRow(member, s) {
@@ -202,7 +301,7 @@ async function onJoin(member) {
     .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
     .setFooter({ text: t(g, 'welcome.footer', vars(member)) });
   if (/^#[0-9a-f]{6}$/i.test(w.color || '')) e.setColor(w.color);
-  const { channel } = resolveWelcomeChannel(member, s);
+  const { channel } = await ensureWelcomeChannel(member, s);
   if (!channel) {
     await reportFailure(member.guild, 'عضو جديد دخل وما لقيتش قناة ترحيب أكتب فيها (لا إعداد channels.welcome ولا قناة اسمها welcome/ترحيب ولا قناة نظام). عيّن قناة الترحيب من اللوحة أو سمّي قناة welcome.');
   } else {
@@ -252,4 +351,4 @@ async function onLeave(member) {
 /** Preview used by /config welcome-test */
 function preview(member) { return { title: t(member.guild.id, 'welcome.title', vars(member)), message: t(member.guild.id, 'welcome.message', vars(member)) }; }
 
-module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, canPost };
+module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, ensureWelcomeChannel, reportFailure, canPost };
