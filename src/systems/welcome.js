@@ -167,6 +167,35 @@ function resolveWelcomeChannel(member, s) {
   return { channel: null, via: null };
 }
 
+/**
+ * Adopt an already-existing welcome channel (e.g. UCHIHA CLAN's
+ * 〔📊〕welcome) and persist it as channels.welcome. Called on startup and
+ * guild join so the setting is correct before the next member arrives —
+ * never creates a duplicate, and repairs the bot's send permission on the
+ * existing read-only channel when allowed.
+ */
+async function adoptExistingWelcomeChannel(guild) {
+  if (!guild) return { channel: null, via: null };
+  try { await guild.channels.fetch?.(); } catch (e) { logger.warn('[welcome] adopt: channel fetch failed:', e.message); }
+  try { if (!guild.members.me) await guild.members.fetchMe?.(); } catch { /* permissions stay unknown */ }
+  const s = settings.get(guild.id);
+  const configured = s.channels?.welcome ? guild.channels.cache.get(s.channels.welcome) : null;
+  if (configured && canPost(configured, guild)) return { channel: configured, via: 'configured' };
+  const existing = findChannelByName(guild, WELCOME_NAMES, WELCOME_CONTAINS, { writableOnly: false, rawMarkers: ['👋'] });
+  if (!existing) return { channel: null, via: null };
+  if (!canPost(existing, guild)) {
+    const me = guild.members.me;
+    if (me && existing.permissionOverwrites?.edit) {
+      try {
+        await existing.permissionOverwrites.edit(me.id, {
+          ViewChannel: true, SendMessages: true, EmbedLinks: true, AttachFiles: true,
+        }, { reason: 'NEXORA welcome: allow the bot to post in the existing welcome channel' });
+      } catch (e) { logger.warn(`[welcome] adopt: could not fix permissions on #${existing.name}:`, e.message); }
+    }
+  }
+  return persistWelcome(guild, existing, canPost(existing, guild) ? 'adopted' : 'adopted-unwritable');
+}
+
 const creatingWelcome = new Map(); // guildId -> Promise (one auto-create per guild at a time)
 
 /**
@@ -351,4 +380,4 @@ async function onLeave(member) {
 /** Preview used by /config welcome-test */
 function preview(member) { return { title: t(member.guild.id, 'welcome.title', vars(member)), message: t(member.guild.id, 'welcome.message', vars(member)) }; }
 
-module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, ensureWelcomeChannel, reportFailure, canPost };
+module.exports = { onJoin, onLeave, onFirstMessage, preview, vars, format, renderCard, backgroundUrl, fetchBackground, buttonsRow, AttachmentBuilder, normalizeChannelName, findChannelByName, resolveWelcomeChannel, ensureWelcomeChannel, adoptExistingWelcomeChannel, reportFailure, canPost };
