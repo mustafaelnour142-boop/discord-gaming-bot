@@ -5,7 +5,7 @@ const providers = require('../src/systems/ai/providers');
 const { sanitizeProviders } = require('../src/dashboard/aiRoutes');
 
 test('providers: order normalization keeps a valid permutation', () => {
-  assert.deepEqual(providers.normalizeOrder(['gemini', 'gemini', 'nope']), ['gemini', 'groq', 'gemini2']);
+  assert.deepEqual(providers.normalizeOrder(['gemini', 'gemini', 'nope']), ['gemini', 'groq', 'gemini2', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface']);
   assert.deepEqual(providers.normalizeOrder(null), providers.DEFAULT_ORDER);
   assert.deepEqual(providers.ordered({ aiProviders: { fallbackOrder: ['gemini2', 'gemini', 'groq'] } }, ['gemini', 'gemini2']), ['gemini2', 'gemini']);
 });
@@ -19,10 +19,11 @@ test('providers: status shows keySet booleans only, never key values', () => {
     const st = providers.status({}, '111111111111111111');
     const json = JSON.stringify(st);
     assert.ok(!json.includes('secret-'), 'no key value leaks into dashboard status');
-    assert.deepEqual(st.providers.map((p) => [p.id, p.keySet, p.enabled]), [
+    assert.deepEqual(st.providers.map((p) => [p.id, p.keySet, p.enabled]).slice(0, 3), [
       ['gemini', true, true], ['gemini2', true, true], ['groq', true, true],
     ]);
-    assert.deepEqual(st.providers.map((p) => p.task), ['main-assistant', 'admin-assistant', 'insult-moderation']);
+    assert.equal(st.providers.length, 8, 'three originals + five extra teammates');
+    assert.deepEqual(st.providers.map((p) => p.task).slice(0, 3), ['main-assistant', 'admin-assistant', 'insult-moderation']);
   } finally {
     for (const k of ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GROQ_API_KEY']) {
       if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k];
@@ -60,7 +61,7 @@ test('dashboard sanitizeProviders: validates, clamps, rejects key values and bad
   assert.deepEqual(out.gemini, { enabled: false, model: 'gemini-3.6-flash', dailyCap: 500 });
   assert.equal(out.groq.dailyCap, 0);
   assert.equal(out.gemini2.model, null);
-  assert.deepEqual(out.fallbackOrder, ['gemini', 'groq', 'gemini2']);
+  assert.deepEqual(out.fallbackOrder, ['gemini', 'groq', 'gemini2', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface']);
   assert.throws(() => sanitizeProviders({ fallbackOrder: ['openai'] }), /ترتيب/);
   assert.throws(() => sanitizeProviders({ gemini: { model: 'bad model!' } }), /نموذج/);
   const withKey = sanitizeProviders({ gemini: { apiKey: 'should-be-ignored' } });

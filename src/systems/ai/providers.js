@@ -1,10 +1,16 @@
 'use strict';
 /**
- * The three AI providers the bot can use, and the per-guild control panel settings for them
+ * The AI team providers the bot can use, and the per-guild control panel settings for them
  * (settings.aiProviders, edited from the dashboard "AI Intelligence" page, admin-only):
- *   gemini  = GEMINI_API_KEY   → main assistant (chat, knowledge, media)
- *   gemini2 = GEMINI_API_KEY_2 → admin assistant + moderation confirmation (separate quota)
- *   groq    = GROQ_API_KEY     → fast first insult classifier, any language
+ *   gemini      = GEMINI_API_KEY     → main assistant (chat, knowledge, media)
+ *   gemini2     = GEMINI_API_KEY_2   → admin assistant + moderation confirmation (separate quota)
+ *   groq        = GROQ_API_KEY       → fast first insult classifier, any language
+ *   cerebras    = CEREBRAS_API_KEY   → very fast chat/classification teammate
+ *   sambanova   = SAMBANOVA_API_KEY  → fast Llama chat/classification teammate
+ *   openrouter  = OPENROUTER_API_KEY → free-model chat/knowledge teammate
+ *   mistral     = MISTRAL_API_KEY    → chat/translate/summarize teammate
+ *   huggingface = HF_API_KEY         → chat/translate/classify teammate
+ * Extra providers only run when their key is set on the host.
  * Each provider: { enabled, model (null = built-in chain), dailyCap (0 = no local cap) }.
  * fallbackOrder decides who is tried first when a task can use several providers and the
  * first one is disabled / keyless / over its local daily cap / out of quota.
@@ -12,19 +18,28 @@
  */
 const gemini = require('./gemini');
 const groq = require('./groq');
+const compat = require('./openaiCompat');
 
-const IDS = ['gemini', 'gemini2', 'groq'];
+const IDS = ['gemini', 'gemini2', 'groq', ...compat.IDS];
 const TASKS = {
   gemini: 'main-assistant',
   gemini2: 'admin-assistant',
   groq: 'insult-moderation',
+  openrouter: 'chat-knowledge',
+  mistral: 'chat-translate',
+  cerebras: 'fast-chat-classify',
+  sambanova: 'fast-chat-classify',
+  huggingface: 'chat-translate-classify',
 };
-const KEY_ENV = { gemini: 'GEMINI_API_KEY', gemini2: 'GEMINI_API_KEY_2', groq: 'GROQ_API_KEY' };
-const DEFAULT_ORDER = ['groq', 'gemini2', 'gemini']; // matches today's behaviour: Groq judges insults first, Gemini-2 confirms/administers, main Gemini is the last fallback
+const KEY_ENV = { gemini: 'GEMINI_API_KEY', gemini2: 'GEMINI_API_KEY_2', groq: 'GROQ_API_KEY',
+  ...Object.fromEntries(compat.IDS.map((id) => [id, compat.PROVIDERS[id].env])) };
+// Existing behaviour first (Groq judges insults, Gemini-2 confirms/administers, main Gemini),
+// then the extra teammates fastest-first when a key exists for them.
+const DEFAULT_ORDER = ['groq', 'gemini2', 'gemini', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface'];
 // Moderation historically runs Groq first; that stays the default task order unless the
 // admin reorders fallbackOrder (classifySmart follows fallbackOrder as given).
 
-const keySet = (id) => (id === 'gemini' ? gemini.hasKey() : id === 'gemini2' ? gemini.hasKey2() : groq.hasKey());
+const keySet = (id) => (id === 'gemini' ? gemini.hasKey() : id === 'gemini2' ? gemini.hasKey2() : id === 'groq' ? groq.hasKey() : compat.hasKey(id));
 
 /** Pure: a valid permutation of IDS from any input (unknown/duplicates dropped, missing appended). */
 function normalizeOrder(order) {

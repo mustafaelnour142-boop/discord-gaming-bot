@@ -9,7 +9,7 @@ test('ai team: routing puts the skilled member first, others back up', () => {
   assert.equal(team.route('classify')[0], 'groq');
   assert.equal(team.route('admin')[0], 'gemini2');
   assert.equal(team.route('knowledge')[0], 'gemini');
-  assert.deepEqual([...team.route('chat')].sort(), ['gemini', 'gemini2', 'groq']);
+  assert.deepEqual([...team.route('chat')].sort(), ['cerebras', 'gemini', 'gemini2', 'groq', 'huggingface', 'mistral', 'openrouter', 'sambanova']);
   assert.match(team.teamBrief('groq'), /مساعد الإدارة/);
   assert.match(team.teamBrief('gemini'), /Groq/);
 });

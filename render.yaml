@@ -27,6 +27,22 @@ services:
       # AI Fortnite helper (mention the bot). Free key from https://aistudio.google.com/apikey - without it the feature stays off.
       - key: GEMINI_API_KEY
         sync: false
+      # Optional extra AI team providers (free keys; each runs only when its key is set,
+      # handing tasks to teammates on failure/quota; controlled from the dashboard AI page).
+      - key: GEMINI_API_KEY_2
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: MISTRAL_API_KEY
+        sync: false
+      - key: CEREBRAS_API_KEY
+        sync: false
+      - key: SAMBANOVA_API_KEY
+        sync: false
+      - key: HF_API_KEY
+        sync: false
       # optional: Twitch live alerts (/streams). Without them only YouTube alerts run.
       - key: TWITCH_CLIENT_ID
         sync: false

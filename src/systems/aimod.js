@@ -124,7 +124,8 @@ function gate(g, cfg, userId, channelId, now = Date.now(), settingsObj = null) {
   const s = settingsObj || safe(() => settings.get(g), {});
   const groqReady = cfg.groq !== false && providers.usable(s, 'groq', g);
   const geminiReady = providers.usable(s, 'gemini', g) || providers.usable(s, 'gemini2', g);
-  if (!geminiReady && !groqReady) return 'nokey';
+  const compatReady = providers.IDS.some((id) => !['gemini', 'gemini2', 'groq'].includes(id) && providers.usable(s, id, g));
+  if (!geminiReady && !groqReady && !compatReady) return 'nokey';
   if (inflight >= MAX_INFLIGHT) return 'busy';
   const used = safe(() => repo().cases.aiCallsSince(g, dayStart(now)), 0);
   if (used >= Math.max(0, Number(cfg.dailyBudget ?? 200))) return 'budget';
@@ -159,14 +160,14 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
   // Task order: the admin's fallbackOrder, except Groq keeps its historical first place for
   // moderation unless the admin explicitly moved a Gemini provider ahead of it.
   const order = providers.ordered(s);
-  const geminiKeys = () => order.filter((id) => id !== 'groq' && providers.usable(s, id, guildId))
+  const geminiKeys = () => order.filter((id) => ['gemini', 'gemini2'].includes(id) && providers.usable(s, id, guildId))
     .map((id) => (id === 'gemini2' ? 'key2' : 'key1'));
   const geminiModel = () => cfg.model || pcfg.gemini2.model || pcfg.gemini.model || null;
   const viaGemini = async () => {
     const keys = geminiKeys();
     if (!keys.length) throw new Error('no Gemini provider available');
     // count the call on the first usable Gemini provider in fallback order
-    const first = order.find((id) => id !== 'groq' && providers.usable(s, id, guildId));
+    const first = order.find((id) => ['gemini', 'gemini2'].includes(id) && providers.usable(s, id, guildId));
     if (first) providers.tryUse(s, first, guildId);
     return { ...(await require('./ai/modclassify').classify({ ...args, model: geminiModel(), keyOrder: keys })), provider: 'gemini' };
   };
@@ -174,9 +175,15 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
     if (cfg.groq === false || !providers.tryUse(s, 'groq', guildId)) throw new Error('Groq provider unavailable');
     return require('./ai/groq').classify({ ...args, model: pcfg.groq.model });
   };
+  const viaCompat = async (id) => {
+    if (!providers.tryUse(s, id, guildId)) throw new Error(id + ' provider unavailable (disabled/no key/cap)');
+    return require('./ai/openaiCompat').classify(id, { ...args, model: pcfg[id].model });
+  };
   let lastErr;
+  let geminiTried = false;
   for (const id of order) {
     try {
+      if (!['gemini', 'gemini2', 'groq'].includes(id)) return await viaCompat(id);
       if (id === 'groq') {
         const v = await viaGroq();
         const th = thresholds(cfg);
@@ -188,16 +195,14 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
         return v;
       }
       // first Gemini provider in the order handles it (key fallback inside modclassify)
+      if (geminiTried) continue;
+      geminiTried = true;
       return await viaGemini();
     } catch (e) {
       lastErr = e;
       logger.warn('[aimod] ' + id + ' verdict failed, teammate taking over: ' + String(e.message).slice(0, 100)); require('./ai/team').share(guildId, id, 'classify', 'ما قدرش يصنّف رسالة، وزميله بيكمل التصنيف');
-      if (id !== 'groq') break; // both Gemini keys already tried inside viaGemini; Groq may still follow in the order
+      // keep walking the order: the next teammate (Groq / Gemini / extra provider) takes over
     }
-  }
-  // Groq may sit after Gemini in the order and not have been reached if Gemini threw above.
-  if (order.indexOf('groq') > order.findIndex((id) => id !== 'groq')) {
-    try { return await viaGroq(); } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('no AI provider available');
 }
