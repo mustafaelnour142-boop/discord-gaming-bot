@@ -219,3 +219,24 @@ test('no create permission: system channel fallback; failure alert deduped for a
   assert.strictEqual(await welcome.reportFailure(guild, 'x'), true);
   assert.strictEqual(await welcome.reportFailure(guild, 'x'), false, 'second alert same day suppressed');
 });
+
+test('UCHIHA existing 〔📊〕welcome adopted at startup, persisted, no duplicate created', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-welcome-uchiha'; guild.name = 'UCHIHA CLAN'; guild.memberCount = 17;
+  const sent = []; let writable = false; let creates = 0;
+  const ch = { id: 'ch-uchiha-welcome', name: '〔📊〕welcome', type: ChannelType.GuildAnnouncement, isTextBased: () => true,
+    permissionsFor: () => ({ has: () => writable }),
+    permissionOverwrites: { edit: async () => { writable = true; } },
+    send: async (m) => { sent.push(m); return { id: 'm', react: async () => {} }; } };
+  guild.channels.cache.set(ch.id, ch);
+  guild.channels.create = async () => { creates++; throw new Error('must not create a duplicate'); };
+  guild.members.me = { id: 'bot-1', permissions: { has: () => true } };
+  settings.set('g-welcome-uchiha', 'welcome.background', 'none');
+  assert.strictEqual(settings.get('g-welcome-uchiha').channels.welcome, null, 'starts unconfigured');
+  const adopted = await welcome.adoptExistingWelcomeChannel(guild);
+  assert.strictEqual(adopted.channel.id, 'ch-uchiha-welcome');
+  assert.strictEqual(settings.get('g-welcome-uchiha').channels.welcome, 'ch-uchiha-welcome', 'existing channel persisted');
+  assert.strictEqual(creates, 0, 'no duplicate channel created');
+  await welcome.onJoin(M.makeMember(guild, M.makeUser('555555555555555555', 'UchihaNew'), 1));
+  assert.strictEqual(sent.length, 1, 'welcome card sent to the existing channel');
+  assert.strictEqual(creates, 0);
+});
