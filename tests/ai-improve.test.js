@@ -36,10 +36,10 @@ test('answer cache: only impersonal, non-current, safe-tool answers are cacheabl
   assert.strictEqual(fnai.answerCacheKey('g', 'ar', 'normal', 'كيف  أفتح تذكرة؟'), fnai.answerCacheKey('g', 'ar', 'normal', 'كيف افتح تذكره؟'), 'normalized key');
 });
 
-test('prompt: NEXORA identity, three games, dialect mirroring, answer-first quality rule', () => {
+test('prompt: NEXORA identity, four games, dialect mirroring, answer-first quality rule', () => {
   const p = fnai.systemPrompt('', '', { serverName: 'UCHIHA CLAN' });
   assert.match(p, /You are NEXORA/);
-  assert.match(p, /Fortnite, Free Fire and GTA/);
+  assert.match(p, /Fortnite, Free Fire, GTA and Roblox/);
   assert.match(p, /SAME dialect/);
   assert.match(p, /answer the actual question first/);
   assert.match(p, /SECURITY: you are READ-ONLY/, 'security rules kept');

@@ -182,7 +182,7 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
         const th = thresholds(cfg);
         const borderline = v.violation && v.confidence >= th.log && v.confidence < th.auto;
         if (borderline && geminiKeys().length) {
-          try { return { ...(await viaGemini()), groqFirst: v }; }
+          try { const confirmed = { ...(await viaGemini()), groqFirst: v }; require('./ai/team').share(guildId, 'gemini2', 'moderation-confirm', 'أكّد حكم Groq الحدودي في الرقابة'); return confirmed; }
           catch (e) { logger.warn('[aimod] Gemini confirm failed, keeping Groq verdict: ' + String(e.message).slice(0, 100)); }
         }
         return v;
@@ -191,7 +191,7 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
       return await viaGemini();
     } catch (e) {
       lastErr = e;
-      logger.warn('[aimod] ' + id + ' verdict failed, trying next provider: ' + String(e.message).slice(0, 100));
+      logger.warn('[aimod] ' + id + ' verdict failed, teammate taking over: ' + String(e.message).slice(0, 100)); require('./ai/team').share(guildId, id, 'classify', 'ما قدرش يصنّف رسالة، وزميله بيكمل التصنيف');
       if (id !== 'groq') break; // both Gemini keys already tried inside viaGemini; Groq may still follow in the order
     }
   }

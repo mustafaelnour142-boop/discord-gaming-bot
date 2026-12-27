@@ -158,8 +158,8 @@ test('backup export/import round-trip is guild-scoped', () => {
 });
 
 test('game registry exposes all games and choices', () => {
-  assert.deepStrictEqual(games.list().map((g) => g.id), ['fortnite', 'gta', 'freefire']);
-  assert.strictEqual(games.choices().length, 3);
+  assert.deepStrictEqual(games.list().map((g) => g.id), ['fortnite', 'gta', 'freefire', 'roblox']);
+  assert.strictEqual(games.choices().length, 4);
   assert.ok(games.choices().length <= 25);
   for (const g of games.list()) {
     assert.ok(g.modes.length && g.ranks.length <= 25 && g.ranks.length && g.news && g.info?.about?.ar && g.accountLabel.ar, g.id);

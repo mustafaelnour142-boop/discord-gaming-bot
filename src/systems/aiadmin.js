@@ -707,56 +707,60 @@ const CHAT_FALLBACK = '🤖 أنا مساعد الإدارة، موجود هنا
 async function chatReply(text, guildId, settingsObj, history = [], guild = null) {
   const turns = history.slice(-MEMORY_CONTEXT_EXCHANGES);
   const summary = guild ? server().serverSummary(guild, settingsObj) : '';
-  const system = summary ? CHAT_SYSTEM + '\n' + summary : CHAT_SYSTEM;
-  const out = await providerText(system, turns, text, guildId, settingsObj);
+  const team = require('./ai/team');
+  const system = [CHAT_SYSTEM, team.teamBrief('gemini2'), team.contextFor(guildId), summary].filter(Boolean).join('\n');
+  const out = await providerText(system, turns, text, guildId, settingsObj, 'admin');
   return out || CHAT_FALLBACK;
 }
 
-/** One provider call in dashboard fallback order (quota/caps respected). Null when none answer. */
-async function providerText(system, turns, text, guildId, settingsObj) {
+/** Team call: best-suited provider first (dashboard order respected), teammates take over on failure/empty. */
+async function providerText(system, turns, text, guildId, settingsObj, task = 'chat') {
   const providers = require('./ai/providers');
+  const team = require('./ai/team');
   const pcfg = providers.cfgOf(settingsObj);
-  for (const id of providers.ordered(settingsObj)) {
-    if (!providers.tryUse(settingsObj, id, guildId)) continue;
-    try {
-      if (id === 'groq') {
-        const groq = require('./ai/groq');
-        const model = pcfg.groq.model || process.env.GROQ_MODEL || groq.CHAIN[0];
-        const { text: out } = await groq.chat(
-          [{ role: 'system', content: system },
-            ...turns.flatMap((turn) => [
-              { role: 'user', content: String(turn.q || '').slice(0, 700) },
-              { role: 'assistant', content: String(turn.a || '').slice(0, 1000) },
-            ]),
-            { role: 'user', content: String(text).slice(0, 1500) }],
-          { model, timeout: 12_000, maxTokens: 600, jsonMode: false, temperature: 0.4 },
-        );
-        if (out.trim()) return out.trim().slice(0, 1900);
-      } else {
-        const key = id === 'gemini2' ? 'key2' : 'key1';
-        const model = pcfg[id].model || 'gemini-3.5-flash-lite';
-        const json = await gemini.request(encodeURIComponent(model) + ':generateContent', {
-          timeout: 15_000, key,
-          body: {
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [
-              ...turns.flatMap((turn) => [
-                { role: 'user', parts: [{ text: String(turn.q || '').slice(0, 700) }] },
-                { role: 'model', parts: [{ text: String(turn.a || '').slice(0, 1000) }] },
-              ]),
-              { role: 'user', parts: [{ text: String(text).slice(0, 1500) }] },
-            ],
-            generationConfig: { temperature: 0.4, maxOutputTokens: 600 },
-          },
-        });
-        const out = (json?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
-        if (out) return out.slice(0, 1900);
-      }
-    } catch (e) {
-      logger.warn('[aiadmin] chat via ' + id + ' failed: ' + e.message);
+  const attempt = (id) => async (handoff) => {
+    if (!providers.tryUse(settingsObj, id, guildId)) throw new Error(id + ' unavailable (disabled/no key/cap)');
+    const sys = system + '\n' + team.teamBrief(id)
+      + (handoff ? `\nزميلك ${handoff.from} ما قدرش يكمل المهمة دي (${handoff.reason})، فإنت بتكملها بداله بنفس السياق.` : '');
+    if (id === 'groq') {
+      const groq = require('./ai/groq');
+      const model = pcfg.groq.model || process.env.GROQ_MODEL || groq.CHAIN[0];
+      const { text: out } = await groq.chat(
+        [{ role: 'system', content: sys },
+          ...turns.flatMap((turn) => [
+            { role: 'user', content: String(turn.q || '').slice(0, 700) },
+            { role: 'assistant', content: String(turn.a || '').slice(0, 1000) },
+          ]),
+          { role: 'user', content: String(text).slice(0, 1500) }],
+        { model, timeout: 12_000, maxTokens: 600, jsonMode: false, temperature: 0.4 },
+      );
+      return out.trim() ? out.trim().slice(0, 1900) : null;
     }
-  }
-  return null;
+    const key = id === 'gemini2' ? 'key2' : 'key1';
+    const model = pcfg[id].model || 'gemini-3.5-flash-lite';
+    const json = await gemini.request(encodeURIComponent(model) + ':generateContent', {
+      timeout: 15_000, key,
+      body: {
+        systemInstruction: { parts: [{ text: sys }] },
+        contents: [
+          ...turns.flatMap((turn) => [
+            { role: 'user', parts: [{ text: String(turn.q || '').slice(0, 700) }] },
+            { role: 'model', parts: [{ text: String(turn.a || '').slice(0, 1000) }] },
+          ]),
+          { role: 'user', parts: [{ text: String(text).slice(0, 1500) }] },
+        ],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 600 },
+      },
+    });
+    const out = (json?.candidates?.[0]?.content?.parts || []).filter((pp) => !pp.thought).map((pp) => pp.text || '').join('').trim();
+    return out ? out.slice(0, 1900) : null;
+  };
+  const { result } = await team.runAsTeam({
+    guildId, task, order: providers.ordered(settingsObj),
+    attempts: { gemini: attempt('gemini'), gemini2: attempt('gemini2'), groq: attempt('groq') },
+    note: (out, by) => `رد على الإدارة (${task})`,
+  });
+  return result;
 }
 
 /** Pure: a question about an action («إزاي أعمل تايم أوت؟») is chat, not an order to execute. */

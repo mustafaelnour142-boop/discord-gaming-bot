@@ -44,7 +44,7 @@ module.exports = {
     if (!voiceAi.canStart(interaction.guildId, cfg.dailyMinutes)) throw new UserError('voiceai.dailyLimit', { limit: cfg.dailyMinutes });
     await interaction.deferReply();
     try {
-      await voiceAi.startSession({ guild: interaction.guild, channel, textChannel: interaction.channel, cfg });
+      await voiceAi.startSession({ guild: interaction.guild, channel, textChannel: interaction.channel, cfg, invokerId: interaction.user.id });
     } catch (e) {
       if (e.code === 'noKey') throw new UserError('voiceai.noKey');
       if (e.code === 'already') throw new UserError('voiceai.already');

@@ -538,7 +538,7 @@ async function levelUpCard(o) {
     roundRect(ctx, left, 454, Math.max(26, maxW * ratio), 26, 13); ctx.fill(); ctx.restore();
   }
   centerText(ctx, '🎉 مبروك! واصل التقدم • Keep going!', left + maxW / 2, 552, maxW, 32, '#ffffff', 'bold', 20);
-  centerText(ctx, 'NEXORA • Fortnite • Free Fire • GTA', W / 2, 628, W - 160, 22, 'rgba(255,255,255,0.45)', '600');
+  centerText(ctx, 'NEXORA • Fortnite • Free Fire • GTA • Roblox', W / 2, 628, W - 160, 22, 'rgba(255,255,255,0.45)', '600');
   return c.toBuffer('image/png');
 }
 
