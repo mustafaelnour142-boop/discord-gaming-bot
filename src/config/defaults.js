@@ -50,7 +50,8 @@ module.exports = {
     inactive: { enabled: true }, // inactive-member detection by voice; threshold days = inactive.days (shared, Channels page)
     suspicion: { enabled: true, sensitivity: 'normal' }, // suspicious/alt join detection: low | normal | high (alert only)
     smartWelcome: true, // welcome message points known-game members at their game channel/roles
-    tickets: { enabled: true, maxReplies: 8, cooldownSeconds: 10 }, // «مساعد الإدارة» answers inside tickets first and pings staff only on escalation (sensitive/big/needs a staff decision); maxReplies/cooldown bound cost+annoyance per ticket
+    tickets: { enabled: true, maxReplies: 8, cooldownSeconds: 10 },
+    teamRoom: { enabled: true, channelId: null, verbosity: 'handoffs', maxPerHour: 20, staffCanChat: false }, // «غرفة-الفريق»: private staff-only room where the AI team asks/hands off to each other in the open; verbosity handoffs = asks+solved+failed only, all = + every done/note; coalesced + capped, no mentions // «مساعد الإدارة» answers inside tickets first and pings staff only on escalation (sensitive/big/needs a staff decision); maxReplies/cooldown bound cost+annoyance per ticket
     reminders: [], announcements: [], goals: [], // staff reminders / scheduled posts / goals board (voice or dashboard)
   },
   aiProviders: { // control panel for the AI team providers (dashboard "AI Intelligence" page, admin-only; keys stay in host env, never shown; extra providers run only when their key is set)

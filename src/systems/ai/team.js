@@ -116,6 +116,7 @@ function share(guildId, by, task, text) {
   list.push({ at: Date.now(), by: MEMBERS[by] ? by : 'system', task: String(task || ''), text: String(text).slice(0, 300) });
   while (list.length > MAX_NOTES) list.shift();
   notes.set(guildId, list);
+  try { require('./teamRoom').report(guildId, { kind: 'note', by, task, text }); } catch { /* room is optional */ }
   if (notes.size > 500) notes.delete(notes.keys().next().value);
 }
 function contextFor(guildId, limit = 6) {
@@ -133,6 +134,7 @@ function contextFor(guildId, limit = 6) {
  */
 async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order = null, note = null, usage = null }) {
   const chain = route(task, order || IDS, usage).filter((id) => typeof attempts[id] === 'function');
+  const room = (event) => { try { require('./teamRoom').report(guildId, event); } catch { /* room is optional */ } };
   const handoffs = [];
   let handoff = null;
   for (const id of chain) {
@@ -142,6 +144,8 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
         recordWork(guildId, id, task, true, handoffs.length > 0);
         if (handoffs.length) logger.info(`[ai-team] task=${task} guild=${guildId} solved by ${id} after handoff from ${handoffs.map((h) => h.from).join('>')}`);
         if (note) share(guildId, id, task, typeof note === 'function' ? note(result, id) : note);
+        room(handoffs.length ? { kind: 'solved', by: id, task, from: handoffs[handoffs.length - 1].from }
+          : { kind: 'done', by: id, task });
         return { by: id, result, handoffs };
       }
       recordWork(guildId, id, task, false);
@@ -152,7 +156,10 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
       logger.warn(`[ai-team] ${id} could not solve task=${task} guild=${guildId}: ${handoff.reason} — handing to teammate`);
     }
     handoffs.push(handoff);
+    const next = chain[chain.indexOf(id) + 1];
+    if (next) room({ kind: 'ask', from: id, to: next, task, reason: handoff.reason });
   }
+  if (chain.length) room({ kind: 'failed', task, chain });
   return { by: null, result: null, handoffs };
 }
 

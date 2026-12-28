@@ -1,0 +1,132 @@
+'use strict';
+/** «غرفة-الفريق»: private staff-only AI team room, per-member identity, handoffs, anti-spam. Offline. */
+process.env.DATABASE_PATH = ':memory:';
+process.env.LOG_LEVEL = 'error';
+const test = require('node:test');
+const assert = require('node:assert');
+const { ChannelType, PermissionFlagsBits } = require('discord.js');
+require('../src/db').init(':memory:');
+const teamRoom = require('../src/systems/ai/teamRoom');
+const team = require('../src/systems/ai/team');
+const settings = require('../src/db/repositories/settings');
+const M = require('./_mocks');
+
+function world(gid) {
+  const guild = M.makeGuild(); guild.id = gid; guild.ownerId = '1';
+  const bot = M.makeMember(guild, M.makeUser('555', 'NEXORA'), 50); guild.members.me = bot;
+  const sent = []; const hookSent = [];
+  guild.channels = {
+    cache: new Map(),
+    create: async (opts) => {
+      const c = { id: 'ch-' + guild.channels.cache.size, ...opts,
+        send: async (m) => { sent.push(m); return { pin: async () => {} }; },
+        fetchWebhooks: async () => new Map(),
+        createWebhook: async (o) => ({ name: o.name, send: async (m) => { hookSent.push(m); } }) };
+      guild.channels.cache.set(c.id, c); return c;
+    },
+  };
+  guild.roles.everyone = { id: gid, name: '@everyone', managed: false, permissions: { any: () => false, has: () => false } };
+  guild.roles.cache.set(gid, guild.roles.everyone);
+  guild.roles.cache.set('role-mod', { id: 'role-mod', name: 'Mod', managed: false,
+    permissions: { any: (flags) => flags.includes(PermissionFlagsBits.ManageMessages), has: () => false } });
+  guild.roles.cache.set('role-plain', { id: 'role-plain', name: 'Member', managed: false,
+    permissions: { any: () => false, has: () => false } });
+  return { guild, sent, hookSent };
+}
+
+test('ensureChannel creates private staff-only room once, saves setting, intro names the team', async () => {
+  teamRoom._reset();
+  const w = world('g-team-1');
+  const first = await teamRoom.ensureChannel(w.guild, '555');
+  assert.strictEqual(first.created, true);
+  assert.strictEqual(first.channel.name, 'غرفة-الفريق');
+  assert.strictEqual(settings.get('g-team-1').aiAdmin.teamRoom.channelId, first.channel.id);
+  const ow = first.channel.permissionOverwrites;
+  assert.ok(ow.find((o) => o.id === 'g-team-1').deny.includes(PermissionFlagsBits.ViewChannel), '@everyone blind');
+  const mod = ow.find((o) => o.id === 'role-mod');
+  assert.ok(mod.allow.includes(PermissionFlagsBits.ViewChannel), 'staff can watch');
+  assert.ok(mod.deny.includes(PermissionFlagsBits.SendMessages), 'staff read-only by default');
+  assert.ok(!ow.some((o) => o.id === 'role-plain'), 'plain members get nothing');
+  assert.match(w.sent[0].content, /غرفة فريق الذكاء/);
+  assert.match(w.sent[0].content, /Groq/);
+  const second = await teamRoom.ensureChannel(w.guild, '555');
+  assert.strictEqual(second.created, false, 'no duplicate');
+  assert.strictEqual(w.sent.length, 1, 'intro not reposted');
+});
+
+test('ensureChannel adopts a hand-made room by name and respects toggle off', async () => {
+  teamRoom._reset();
+  const w = world('g-team-2');
+  const hand = { id: 'hand-1', name: '🤖・غرفة-الفريق', type: ChannelType.GuildText, send: async () => ({ pin: async () => {} }) };
+  w.guild.channels.cache.set(hand.id, hand);
+  const out = await teamRoom.ensureChannel(w.guild, '555');
+  assert.strictEqual(out.created, false);
+  assert.strictEqual(out.channel.id, 'hand-1');
+  assert.strictEqual(settings.get('g-team-2').aiAdmin.teamRoom.channelId, 'hand-1');
+
+  const w2 = world('g-team-3');
+  settings.set('g-team-3', 'aiAdmin.teamRoom.enabled', false);
+  assert.strictEqual(await teamRoom.ensureChannel(w2.guild, '555'), null);
+  assert.strictEqual(w2.guild.channels.cache.size, 0);
+});
+
+test('every teammate has a distinct identity: name + role + emoji + colour + avatar', () => {
+  const names = team.IDS.map((id) => teamRoom.displayName(id));
+  assert.strictEqual(new Set(names).size, team.IDS.length, 'all display names distinct');
+  for (const id of team.IDS) {
+    assert.match(teamRoom.displayName(id), new RegExp(team.MEMBERS[id].name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.ok(teamRoom.IDENTITY[id].emoji && teamRoom.IDENTITY[id].color, id + ' has emoji+colour');
+    assert.match(teamRoom.avatarOf(id), /dicebear\.com.*seed=/);
+  }
+  assert.match(teamRoom.displayName('groq'), /Groq.*تصنيف/);
+  assert.strictEqual(new Set(team.IDS.map((id) => teamRoom.avatarOf(id))).size, team.IDS.length);
+});
+
+test('handoff conversation: who asked whom, who solved, sanitized reasons, verbosity', () => {
+  const ask = teamRoom.messageFor({ kind: 'ask', from: 'groq', to: 'gemini', task: 'classify', reason: '429 quota key=sk-secret' });
+  assert.strictEqual(ask.speaker, 'groq');
+  assert.match(ask.text, /Gemini الرئيسي/);
+  assert.doesNotMatch(ask.text, /sk-secret|429/, 'raw provider error never shown');
+  const solved = teamRoom.messageFor({ kind: 'solved', by: 'gemini', task: 'classify', from: 'groq' });
+  assert.strictEqual(solved.speaker, 'gemini');
+  assert.match(solved.text, /Groq/);
+  assert.strictEqual(teamRoom.messageFor({ kind: 'done', by: 'groq', task: 'classify' }), null, 'handoffs verbosity hides routine done');
+  assert.ok(teamRoom.messageFor({ kind: 'done', by: 'groq', task: 'classify' }, 'all'));
+});
+
+test('runAsTeam posts the conversation under each speaker identity, deduped and capped', async () => {
+  teamRoom._reset(); team._reset();
+  const w = world('g-team-4');
+  await teamRoom.ensureChannel(w.guild, '555');
+  const out = await team.runAsTeam({ guildId: 'g-team-4', task: 'classify', attempts: {
+    groq: async () => { throw new Error('429 rate limit'); },
+    gemini: async () => 'clean',
+  } });
+  assert.strictEqual(out.by, 'gemini');
+  await teamRoom.flush('g-team-4');
+  assert.strictEqual(w.hookSent.length, 2, 'ask + solved, one message each');
+  assert.match(w.hookSent[0].username, /Groq/, 'asker speaks as himself, not NEXORA');
+  assert.match(w.hookSent[1].username, /Gemini/, 'solver speaks as himself');
+  assert.notStrictEqual(w.hookSent[0].avatarURL, w.hookSent[1].avatarURL);
+  assert.notStrictEqual(w.hookSent[0].embeds[0].color, w.hookSent[1].embeds[0].color);
+  assert.deepStrictEqual(w.hookSent[0].allowedMentions, { parse: [] });
+  // identical repeat within dedupe window posts nothing new
+  teamRoom.report('g-team-4', { kind: 'ask', from: 'groq', to: 'gemini', task: 'classify', reason: '429' });
+  await teamRoom.flush('g-team-4');
+  assert.strictEqual(w.hookSent.length, 2, 'deduped');
+});
+
+test('dashboard settings exist and validate', () => {
+  const { buildSchema, validatePatch } = require('../src/dashboard/schema');
+  const schema = buildSchema([]);
+  for (const p of ['aiAdmin.teamRoom.enabled', 'aiAdmin.teamRoom.channelId', 'aiAdmin.teamRoom.verbosity',
+    'aiAdmin.teamRoom.maxPerHour', 'aiAdmin.teamRoom.staffCanChat']) {
+    assert.ok(schema[p], p + ' in schema');
+  }
+  const entries = validatePatch({ 'aiAdmin.teamRoom.verbosity': 'all', 'aiAdmin.teamRoom.maxPerHour': 30 }, schema, {});
+  assert.strictEqual(entries.length, 2);
+  assert.throws(() => validatePatch({ 'aiAdmin.teamRoom.verbosity': 'loud' }, schema, {}));
+  const d = require('../src/config/defaults');
+  assert.strictEqual(d.aiAdmin.teamRoom.enabled, true);
+  assert.strictEqual(d.aiAdmin.teamRoom.verbosity, 'handoffs');
+});
