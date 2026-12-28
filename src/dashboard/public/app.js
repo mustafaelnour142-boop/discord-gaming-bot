@@ -17,7 +17,7 @@
   const t = (k, v) => I18N.t(k, v);
   const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
-  const PAGE_IDS = ['overview', 'ai', 'aimod', 'aiadmin', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
+  const PAGE_IDS = ['overview', 'ai', 'aimod', 'aiadmin', 'voice', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups'];
   const DEF_PREFS = { theme: 'dark', accent: '#8b5cf6', lang: 'ar', toasts: true, alerts: true, saveGuard: true, defaultPage: 'overview', rememberServer: true, compact: false, reduceMotion: false, hideIds: false, sync: true, sidebarCollapsed: false, navClosed: [], updatedAt: 0 };
   const PREF_KEYS = Object.keys(DEF_PREFS);
   let prefs = { ...DEF_PREFS, ...readJSON('nx.prefs', {}) };
@@ -250,12 +250,12 @@
 
   // ------------------------------------------------------------------ navigation model (all original pages, regrouped)
   const NAV = [
-    ['stats', [['overview', 'grid'], ['general', 'sliders'], ['backups', 'database']]],
-    ['protection', [['systems', 'power'], ['moderation', 'shield'], ['tickets', 'ticket']]],
-    ['community', [['welcome', 'userPlus'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['activities', 'trophy'], ['messages', 'message']]],
-    ['games', [['leveling', 'star'], ['economy', 'coins'], ['vip', 'gem']]],
-    ['ai', [['ai', 'sparkle'], ['aimod', 'shield'], ['aiadmin', 'activity']]],
-    ['alerts', [['news', 'radio'], ['channels', 'hash'], ['logs', 'scroll']]],
+    ['overview', [['overview', 'grid']]],
+    ['server', [['general', 'sliders'], ['systems', 'power'], ['moderation', 'shield'], ['tickets', 'ticket'], ['channels', 'hash'], ['logs', 'scroll']]],
+    ['community', [['welcome', 'userPlus'], ['leveling', 'star'], ['economy', 'coins'], ['activities', 'trophy'], ['gameroles', 'gamepad'], ['tempvoice', 'headphones'], ['messages', 'message'], ['vip', 'gem']]],
+    ['notifications', [['news', 'radio']]],
+    ['ai', [['ai', 'sparkle'], ['aiadmin', 'activity'], ['aimod', 'shield'], ['voice', 'headphones']]],
+    ['tools', [['backups', 'database']]],
   ];
   const PAGE_GROUP = {}; const PAGE_ICON = {};
   NAV.forEach(([g, items]) => items.forEach(([id, ic]) => { PAGE_GROUP[id] = g; PAGE_ICON[id] = ic; }));
@@ -265,7 +265,7 @@
     const o = await api(`/api/guilds/${S.gid}/overview`);
     const stat = (ico, v, l) => `<div class="card stat"><span class="ico">${ico}</span><span class="v">${v}</span><span class="l">${l}</span></div>`;
     const maxG = Math.max(1, ...o.topGames.map((g) => g.total));
-    return `<div class="grid g4">${stat(icon('users'), num(o.guild.members), 'الأعضاء')}${stat(icon('eye'), num(o.guild.online), 'متصل الآن')}${stat(icon('gamepad'), num(o.activity.activePlayers7d), 'لاعب نشط (7 أيام)')}${stat(icon('message'), num(o.activity.messages7d), 'رسالة (7 أيام)')}</div>
+    return `<section class="hero-strip"><div><span class="live-dot"></span><b>NEXORA Online</b><small>${S.me?.botGuilds != null ? num(S.me.botGuilds) + ' ' + esc(t('p.servers')) : ''} · ${num(o.modules.filter((m) => m.enabled).length)}/${num(o.modules.length)} ${esc(t('ov.enabled'))}</small></div><div class="hero-actions"><a class="btn btn-primary btn-sm" href="#/g/${S.gid}/systems">${icon('power')}${esc(t('p.systems'))}</a><a class="btn btn-sm" href="#/g/${S.gid}/ai">${icon('sparkle')}AI</a><a class="btn btn-sm" href="#/">${icon('server')}${esc(t('p.servers'))}</a></div></section><div class="grid g4">${stat(icon('users'), num(o.guild.members), 'الأعضاء')}${stat(icon('eye'), num(o.guild.online), 'متصل الآن')}${stat(icon('gamepad'), num(o.activity.activePlayers7d), 'لاعب نشط (7 أيام)')}${stat(icon('message'), num(o.activity.messages7d), 'رسالة (7 أيام)')}</div>
     <div class="grid g4" style="margin-top:16px">${stat(icon('volume'), num(o.activity.voiceMinutes7d), 'دقيقة صوتية (7 أيام)')}${stat(icon('ticket'), `${num(o.tickets.open || 0)} / ${num(o.tickets.total || 0)}`, 'تذاكر مفتوحة / الكل')}${stat(icon('trophy'), num(o.counts.tournaments), 'بطولات')}${stat(icon('alert'), num(o.counts.openReports), 'بلاغات معلقة')}</div>
     <div class="grid g2" style="margin-top:16px">
       ${card('🏅 لوحة الصدارة (XP)', o.leaderboard.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>العضو</th><th>المستوى</th><th>XP</th></tr></thead><tbody>${o.leaderboard.map((r, i) => `<tr><td><span class="rank-n rank-${i + 1}">${i + 1}</span></td><td>${who(r)}</td><td>${r.level}</td><td>${num(r.xp)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد نشاط بعد</div>')}
@@ -482,17 +482,7 @@
       ${card('💬 الردود التلقائية والإنجازات', F('toggle', 'autoresponders.enabled', 'الردود التلقائية', { help: 'القواعد تُدار بـ /autoresponder add' }) + F('toggle', 'achievements.enabled', 'الإنجازات') + F('channel', 'achievements.announceChannelId', 'قناة إعلان الإنجازات'))}
       ${card('📨 الدعوات والإحصائيات واللاصقة', F('toggle', 'inviteTracker.enabled', 'تتبع الدعوات') + F('channel', 'inviteTracker.announceChannelId', 'قناة إعلان الدعوات') + F('toggle', 'counters.enabled', 'قنوات الإحصائيات') + F('channel', 'counters.membersChannelId', 'قناة الأعضاء', { kind: 'voice' }) + F('channel', 'counters.botsChannelId', 'قناة البوتات', { kind: 'voice' }) + F('channel', 'counters.onlineChannelId', 'قناة الأونلاين', { kind: 'voice' }) + F('toggle', 'sticky.enabled', 'الرسالة اللاصقة') + F('channel', 'sticky.channelId', 'قناة الرسالة اللاصقة') + F('text', 'sticky.text', 'نص الرسالة اللاصقة', { max: 1900 }))}
       ${card('⭐ Starboard والتفاعلات', F('toggle', 'starboard.enabled', 'Starboard') + F('channel', 'starboard.channelId', 'قناة Starboard') + F('num', 'starboard.threshold', 'عدد النجوم المطلوب', { min: 1, max: 100 }) + F('text', 'starboard.emoji', 'إيموجي النجمة', { max: 16 }) + F('toggle', 'autoReactions.enabled', 'التفاعلات التلقائية', { help: 'القواعد تُدار بـ /autoreact add' }))}
-      ${card('🎙️ الصوت المباشر (Voice AI)', F('toggle', 'voiceAi.enabled', 'تفعيل الصوت المباشر', { help: 'الأمر /voice-ai join للإدارة فقط — البوت يدخل الروم ويتكلم عربي' }) + F('select', 'voiceAi.voice', 'الصوت (رجل / امرأة)', { help: 'أصوات Gemini مصنفة: 👨 رجل و👩 امرأة', options: [["Puck", "👨 رجل — Puck (مرح)"], ["Charon", "👨 رجل — Charon (واضح)"], ["Fenrir", "👨 رجل — Fenrir (حماسي)"], ["Orus", "👨 رجل — Orus (حازم)"], ["Enceladus", "👨 رجل — Enceladus (هادئ النفس)"], ["Iapetus", "👨 رجل — Iapetus (صافي)"], ["Umbriel", "👨 رجل — Umbriel (مسترخي)"], ["Algieba", "👨 رجل — Algieba (ناعم)"], ["Algenib", "👨 رجل — Algenib (أجش)"], ["Rasalgethi", "👨 رجل — Rasalgethi (معلوماتي)"], ["Alnilam", "👨 رجل — Alnilam (قوي)"], ["Schedar", "👨 رجل — Schedar (متزن)"], ["Achird", "👨 رجل — Achird (ودود)"], ["Zubenelgenubi", "👨 رجل — Zubenelgenubi (عفوي)"], ["Sadachbia", "👨 رجل — Sadachbia (حيوي)"], ["Sadaltager", "👨 رجل — Sadaltager (عالم)"], ["Kore", "👩 امرأة — Kore (حازمة)"], ["Aoede", "👩 امرأة — Aoede (خفيفة)"], ["Leda", "👩 امرأة — Leda (شابة)"], ["Zephyr", "👩 امرأة — Zephyr (مشرقة)"], ["Callirrhoe", "👩 امرأة — Callirrhoe (سهلة)"], ["Autonoe", "👩 امرأة — Autonoe (مشرقة)"], ["Despina", "👩 امرأة — Despina (ناعمة)"], ["Erinome", "👩 امرأة — Erinome (صافية)"], ["Laomedeia", "👩 امرأة — Laomedeia (مرحة)"], ["Achernar", "👩 امرأة — Achernar (رقيقة)"], ["Gacrux", "👩 امرأة — Gacrux (ناضجة)"], ["Pulcherrima", "👩 امرأة — Pulcherrima (واثقة)"], ["Vindemiatrix", "👩 امرأة — Vindemiatrix (لطيفة)"], ["Sulafat", "👩 امرأة — Sulafat (دافئة)"]] }) + F('select', 'voiceAi.speed', 'سرعة الكلام', { options: [['slow', '🐢 بطيئة وواضحة'], ['normal', '🚶 طبيعية'], ['fast', '⚡ سريعة وحماسية']] }) + F('select', 'voiceAi.tone', 'النبرة', { options: [['friendly', '😊 ودودة'], ['calm', '😌 هادئة'], ['energetic', '🔥 حماسية'], ['serious', '🎩 جادة'], ['funny', '😂 مرحة']] }) + F('select', 'voiceAi.language', 'لغة الكلام', { options: [['ar', 'العربية'], ['en', 'English'], ['de', 'Deutsch']] }) + F('num', 'voiceAi.sessionMinutes', 'حد الجلسة (دقائق)', { min: 1, max: 120 }) + F('num', 'voiceAi.dailyMinutes', 'الحد اليومي (دقائق، 0 = بلا حد)', { min: 0, max: 1440 }) + F('text', 'voiceAi.personality', 'الشخصية (اختياري)', { max: 1000 })
-        + F('text', 'voiceAi.assistantName', 'اسم المساعد الصوتي', { max: 40, placeholder: 'NEXORA' })
-        + F('text', 'voiceAi.greeting', 'رسالة الترحيب الصوتية عند الدخول', { max: 300, placeholder: 'أهلًا بيكم! أنا معاكم، اتكلموا عادي' })
-        + F('toggle', 'voiceAi.autoLanguage', 'لغة الرد التلقائية (يرد بلغة المتكلم)')
-        + F('select', 'voiceAi.style', 'أسلوب الرد', { options: [['brief', '✂️ مختصر'], ['detailed', '📖 مفصل'], ['funny', '😂 مرح'], ['formal', '🎩 رسمي']] })
-        + F('select', 'voiceAi.vadSensitivity', 'حساسية سماع الكلام (VAD)', { help: 'عالية = يلتقط الكلام بسرعة، منخفضة = يتجاهل الضوضاء أكثر', options: [['low', 'منخفضة'], ['normal', 'طبيعية'], ['high', 'عالية']] })
-        + F('toggle', 'voiceAi.allowInterruption', 'السماح بالمقاطعة أثناء كلامه') + F('toggle', 'voiceAi.smartInterruption', '🧠 مقاطعة ذكية (الضوضاء ما تسكّته)', { help: 'مفعّل: الكحة وأصوات الخلفية ما توقف الرد، بس الكلام الواضح المستمر يقاطع. مقفول: أي صوت يقاطع فورًا' }) + F('toggle', 'voiceAi.adminCommands', '🎙️ تنفيذ أوامر الإدارة بالصوت', { help: 'الإدارة تأمر بالكلام في الروم (تايم آوت/حظر/رتب/نقاط/قنوات…) مع تأكيد صوتي قبل الخطر. مقفول: الصوت يرد على الأسئلة بس وما ينفذ أوامر' })
-        + F('channels', 'voiceAi.allowedChannels', 'الرومات الصوتية المسموحة', { kind: 'voice', help: 'فارغ = كل الرومات' })
-        + F('roles', 'voiceAi.allowedRoles', 'رتب مسموحة بجانب الإدارة', { help: 'أصحاب الرتب دي يقدروا يستخدموا /voice-ai' })
-        + F('num', 'voiceAi.silenceMinutes', 'إيقاف تلقائي عند الصمت (دقائق، 0 = إيقاف)', { min: 0, max: 60 })
-        + F('textarea', 'voiceAi.knowledge', 'معرفة خاصة بالسيرفر', { max: 4000, rows: 4, placeholder: 'معلومات عن سيرفرك يرد بيها المساعد الصوتي…' }))}
+      ${card('🎙️ Voice AI', `<p class="muted">إعدادات الصوت المباشر انتقلت لصفحة مستقلة في قسم الذكاء الاصطناعي.</p><a class="btn btn-primary btn-sm" href="#/g/${S.gid}/voice">فتح Voice AI ←</a>`)}
       ${card('⚠️ آخر التحذيرات', warns)}
       <div class="grid g2">${card('📈 الأكثر تحذيراً', m.topWarned.length ? m.topWarned.map((r) => `<div class="row" style="justify-content:space-between;margin-bottom:6px">${who(r)}<span class="badge bad">${r.c}</span></div>`).join('') : '<div class="empty">—</div>')}
       ${card('🚨 بلاغات معلقة', m.reports.length ? m.reports.map((r) => `<div style="margin-bottom:8px">${who(r)}<div class="muted small">${esc(r.reason || '')} • ${fmtDate(r.created_at)}</div></div>`).join('') : '<div class="empty">لا توجد بلاغات</div>')}</div>
@@ -503,6 +493,18 @@
     if (!await confirmDlg('حذف هذا التحذير؟')) return;
     try { await api(`/api/guilds/${S.gid}/warns/${b.dataset.delWarn}`, { method: 'DELETE' }); toast('🗑️ تم حذف التحذير'); renderPage(true); } catch (err) { toast(`❌ ${err.message}`, 'bad'); }
   });
+
+  P.voice = () => `<div class="notice">🎙️ صوت مباشر بالعربية وكل اللهجات — الأمر <code>/voice-ai join</code> للإدارة، ونداء أعضاء الفريق بأسمائهم العربية من غرفة-الفريق. مفاتيح API لا تظهر هنا أبدًا.</div>` + card('🎙️ الصوت المباشر (Voice AI)', F('toggle', 'voiceAi.enabled', 'تفعيل الصوت المباشر', { help: 'الأمر /voice-ai join للإدارة فقط — البوت يدخل الروم ويتكلم عربي' }) + F('select', 'voiceAi.voice', 'الصوت (رجل / امرأة)', { help: 'أصوات Gemini مصنفة: 👨 رجل و👩 امرأة', options: [["Puck", "👨 رجل — Puck (مرح)"], ["Charon", "👨 رجل — Charon (واضح)"], ["Fenrir", "👨 رجل — Fenrir (حماسي)"], ["Orus", "👨 رجل — Orus (حازم)"], ["Enceladus", "👨 رجل — Enceladus (هادئ النفس)"], ["Iapetus", "👨 رجل — Iapetus (صافي)"], ["Umbriel", "👨 رجل — Umbriel (مسترخي)"], ["Algieba", "👨 رجل — Algieba (ناعم)"], ["Algenib", "👨 رجل — Algenib (أجش)"], ["Rasalgethi", "👨 رجل — Rasalgethi (معلوماتي)"], ["Alnilam", "👨 رجل — Alnilam (قوي)"], ["Schedar", "👨 رجل — Schedar (متزن)"], ["Achird", "👨 رجل — Achird (ودود)"], ["Zubenelgenubi", "👨 رجل — Zubenelgenubi (عفوي)"], ["Sadachbia", "👨 رجل — Sadachbia (حيوي)"], ["Sadaltager", "👨 رجل — Sadaltager (عالم)"], ["Kore", "👩 امرأة — Kore (حازمة)"], ["Aoede", "👩 امرأة — Aoede (خفيفة)"], ["Leda", "👩 امرأة — Leda (شابة)"], ["Zephyr", "👩 امرأة — Zephyr (مشرقة)"], ["Callirrhoe", "👩 امرأة — Callirrhoe (سهلة)"], ["Autonoe", "👩 امرأة — Autonoe (مشرقة)"], ["Despina", "👩 امرأة — Despina (ناعمة)"], ["Erinome", "👩 امرأة — Erinome (صافية)"], ["Laomedeia", "👩 امرأة — Laomedeia (مرحة)"], ["Achernar", "👩 امرأة — Achernar (رقيقة)"], ["Gacrux", "👩 امرأة — Gacrux (ناضجة)"], ["Pulcherrima", "👩 امرأة — Pulcherrima (واثقة)"], ["Vindemiatrix", "👩 امرأة — Vindemiatrix (لطيفة)"], ["Sulafat", "👩 امرأة — Sulafat (دافئة)"]] }) + F('select', 'voiceAi.speed', 'سرعة الكلام', { options: [['slow', '🐢 بطيئة وواضحة'], ['normal', '🚶 طبيعية'], ['fast', '⚡ سريعة وحماسية']] }) + F('select', 'voiceAi.tone', 'النبرة', { options: [['friendly', '😊 ودودة'], ['calm', '😌 هادئة'], ['energetic', '🔥 حماسية'], ['serious', '🎩 جادة'], ['funny', '😂 مرحة']] }) + F('select', 'voiceAi.language', 'لغة الكلام', { options: [['ar', 'العربية'], ['en', 'English'], ['de', 'Deutsch']] }) + F('num', 'voiceAi.sessionMinutes', 'حد الجلسة (دقائق)', { min: 1, max: 120 }) + F('num', 'voiceAi.dailyMinutes', 'الحد اليومي (دقائق، 0 = بلا حد)', { min: 0, max: 1440 }) + F('text', 'voiceAi.personality', 'الشخصية (اختياري)', { max: 1000 })
+        + F('text', 'voiceAi.assistantName', 'اسم المساعد الصوتي', { max: 40, placeholder: 'NEXORA' })
+        + F('text', 'voiceAi.greeting', 'رسالة الترحيب الصوتية عند الدخول', { max: 300, placeholder: 'أهلًا بيكم! أنا معاكم، اتكلموا عادي' })
+        + F('toggle', 'voiceAi.autoLanguage', 'لغة الرد التلقائية (يرد بلغة المتكلم)')
+        + F('select', 'voiceAi.style', 'أسلوب الرد', { options: [['brief', '✂️ مختصر'], ['detailed', '📖 مفصل'], ['funny', '😂 مرح'], ['formal', '🎩 رسمي']] })
+        + F('select', 'voiceAi.vadSensitivity', 'حساسية سماع الكلام (VAD)', { help: 'عالية = يلتقط الكلام بسرعة، منخفضة = يتجاهل الضوضاء أكثر', options: [['low', 'منخفضة'], ['normal', 'طبيعية'], ['high', 'عالية']] })
+        + F('toggle', 'voiceAi.allowInterruption', 'السماح بالمقاطعة أثناء كلامه') + F('toggle', 'voiceAi.smartInterruption', '🧠 مقاطعة ذكية (الضوضاء ما تسكّته)', { help: 'مفعّل: الكحة وأصوات الخلفية ما توقف الرد، بس الكلام الواضح المستمر يقاطع. مقفول: أي صوت يقاطع فورًا' }) + F('toggle', 'voiceAi.adminCommands', '🎙️ تنفيذ أوامر الإدارة بالصوت', { help: 'الإدارة تأمر بالكلام في الروم (تايم آوت/حظر/رتب/نقاط/قنوات…) مع تأكيد صوتي قبل الخطر. مقفول: الصوت يرد على الأسئلة بس وما ينفذ أوامر' })
+        + F('channels', 'voiceAi.allowedChannels', 'الرومات الصوتية المسموحة', { kind: 'voice', help: 'فارغ = كل الرومات' })
+        + F('roles', 'voiceAi.allowedRoles', 'رتب مسموحة بجانب الإدارة', { help: 'أصحاب الرتب دي يقدروا يستخدموا /voice-ai' })
+        + F('num', 'voiceAi.silenceMinutes', 'إيقاف تلقائي عند الصمت (دقائق، 0 = إيقاف)', { min: 0, max: 60 })
+        + F('textarea', 'voiceAi.knowledge', 'معرفة خاصة بالسيرفر', { max: 4000, rows: 4, placeholder: 'معلومات عن سيرفرك يرد بيها المساعد الصوتي…' }));
 
   P.tickets = async () => {
     const t = await api(`/api/guilds/${S.gid}/tickets`);
@@ -1087,7 +1089,7 @@
         ${inGuild ? `<div class="side-search">${icon('search')}<input type="search" id="navSearch" placeholder="${esc(t('nav.search'))}" aria-label="${esc(t('nav.search'))}"></div><div class="nav-none hidden" id="navNone">${esc(t('nav.none'))}</div><button class="guild-switch" type="button" id="guildSwitch" data-tip="${esc(S.dc.guild.name)}">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>${esc(t('s.switch'))}</small></span>${icon('chevUpDown')}</button>${NAV.map(sec).join('')}`
           : `<div class="nav-sec"><div class="nav-items"><div>${link('#/', 'servers', 'server', t('p.servers'))}</div></div></div>`}
       </div>
-      <div class="side-foot">${inGuild ? link('#/', 'servers', 'server', t('p.servers')) : ''}${link('#/settings', 'settings', 'settings', t('p.settings'))}
+      <div class="side-foot">${inGuild ? link('#/', 'servers', 'server', t('p.servers')) : ''}${link('#/about', 'about', 'info', t('p.about'))}${link('#/settings', 'settings', 'settings', t('p.settings'))}
         <button class="collapse-btn" type="button" id="collapseBtn" data-tip="${esc(t(prefs.sidebarCollapsed ? 'top.expand' : 'top.collapse'))}">${icon('panel')}<span>${esc(t('top.collapse'))}</span></button></div>`;
     markActive();
     const ns = $('#navSearch');
@@ -1104,7 +1106,7 @@
     });
   }
   function markActive() {
-    const cur = S.view === 'guild' ? S.page : S.view === 'settings' ? 'settings' : S.view === 'servers' ? 'servers' : '';
+    const cur = S.view === 'guild' ? S.page : S.view === 'settings' ? 'settings' : S.view === 'servers' ? 'servers' : S.view === 'about' ? 'about' : '';
     $$('[data-nav]').forEach((a) => { const on = a.dataset.nav === cur; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
   function renderTopbar() {
@@ -1128,6 +1130,7 @@
       parts.push(sep(), `<a class="gname-c" href="#/g/${S.gid}/overview">${esc(S.dc.guild.name)}</a>`, sep(), `<span class="grp">${esc(t(`g.${PAGE_GROUP[S.page]}`))}</span>`, sep(true), `<span class="cur" aria-current="page">${esc(t(`p.${S.page}`))}</span>`);
     } else if (S.view === 'settings') parts.push(sep(true), `<span class="cur">${esc(t('p.settings'))}</span>`);
     else if (S.view === 'servers') parts.push(sep(true), `<span class="cur">${esc(t('p.servers'))}</span>`);
+    else if (S.view === 'about') parts.push(sep(true), `<span class="cur">${esc(t('p.about'))}</span>`);
     else if (S.view === 'notfound') parts.push(sep(true), `<span class="cur">404</span>`);
     c.innerHTML = parts.join('');
   }
@@ -1280,6 +1283,7 @@
     if (S.view === 'guild') return renderPage(true);
     if (S.view === 'settings') return renderSettings();
     if (S.view === 'servers') return renderGuildList(true);
+    if (S.view === 'about') return renderAbout();
     if (S.view === 'notfound') return renderNotFound();
     return undefined;
   }
@@ -1348,6 +1352,16 @@
     hideSplash();
   }
 
+
+  function renderAbout() {
+    S.view = 'about'; setTitle(t('p.about'));
+    ensureShell(); renderSidebar(); updateCrumbs();
+    const games = ['Fortnite', 'Free Fire', 'GTA', 'Roblox'];
+    $('#content').innerHTML = `<div class="page-enter"><section class="about-hero">${logo('about-logo')}<h1>NEXORA</h1><p>${esc(t('d.about'))}</p><div class="chips" style="justify-content:center">${games.map((g) => `<span class="badge ok">🎮 ${g}</span>`).join('')}</div><div class="row" style="justify-content:center;margin-top:18px">${S.me?.inviteUrl ? `<a class="btn btn-primary" href="${esc(S.me.inviteUrl)}" target="_blank" rel="noopener noreferrer">${icon('plus')}${esc(t('w.addBot'))}</a>` : ''}<a class="btn" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a><a class="btn" href="https://youtu.be/gUWs9rdOc3w" target="_blank" rel="noopener noreferrer">▶ YouTube</a></div></section>
+    <div class="grid g3">${[['shield','w.f1'],['sparkle','w.f6'],['trophy','w.f3']].map(([ic,k]) => `<div class="card w-feature"><div class="fi">${icon(ic)}</div><b>${esc(t(k))}</b><span>${esc(t(k+'d'))}</span></div>`).join('')}</div>
+    ${card('Mustafa Elnour', `<div class="row"><a class="btn btn-sm" href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram @eln0ur_</a><a class="btn btn-sm" href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok @eln0ur_1</a><a class="btn btn-sm" href="https://www.instagram.com/nexora.bot.ar" target="_blank" rel="noopener noreferrer">Instagram NEXORA</a></div>`)}</div>`;
+    hideSplash();
+  }
   // ------------------------------------------------------------------ servers
   async function renderGuildList(quiet = false) {
     S.view = 'servers'; S.gid = null; S.dc = null; setTitle(t('p.servers'));
@@ -1359,12 +1373,13 @@
       const { guilds } = await api('/api/guilds'); S.guilds = guilds;
       if (S.view !== 'servers') return;
       const ready = guilds.filter((g) => g.botIn); const others = guilds.filter((g) => !g.botIn);
-      const cardG = (g) => `<div class="card guild-card">${guildIcon(g)}<div class="gname" title="${esc(g.name)}">${esc(g.name)}</div><div class="gmeta">${g.botIn ? `<span class="badge ok">${esc(t('s.ready'))}</span>` : ''} ${g.owner ? `<span class="badge">${esc(t('s.owner'))}</span>` : ''} ${g.members != null ? `<span class="badge">👥 <bdi>${num(g.members)}</bdi></span>` : ''}</div>
+      const cardG = (g) => `<div class="card guild-card" data-guild-name="${esc(norm(g.name))}" data-bot="${g.botIn ? '1' : '0'}">${guildIcon(g)}<div class="gname" title="${esc(g.name)}">${esc(g.name)}</div><div class="gmeta">${g.botIn ? `<span class="badge ok">${esc(t('s.ready'))}</span>` : ''} ${g.owner ? `<span class="badge">${esc(t('s.owner'))}</span>` : ''} ${g.members != null ? `<span class="badge">👥 <bdi>${num(g.members)}</bdi></span>` : ''}</div>
         ${g.botIn ? `<a class="btn btn-primary" href="#/g/${g.id}/${prefs.defaultPage || 'overview'}">${icon('settings')}${esc(t('s.manage'))}</a>` : `<a class="btn" href="${esc(g.inviteUrl)}" target="_blank" rel="noopener">${icon('plus')}${esc(t('s.addBot'))}</a>`}</div>`;
-      content.innerHTML = `<div class="page-enter"><div class="page-head"><div class="ph-ico">${icon('server')}</div><div class="ph-t"><h1>${esc(t('s.choose'))}</h1><div class="sub">${esc(t('s.chooseD'))}</div></div><button class="btn btn-sm" type="button" id="refreshGuilds">${icon('refresh')}${esc(t('s.refresh'))}</button></div>
+      content.innerHTML = `<div class="page-enter"><section class="hero-strip"><div><span class="live-dot"></span><b>${S.me?.botGuilds != null ? num(S.me.botGuilds) : num(ready.length)}</b><small>${esc(t('p.servers'))} · ${num(ready.length)} ${esc(t('s.ready'))} · ${num(ready.reduce((a,g)=>a+(g.members||0),0))} 👥</small></div><div class="hero-actions"><input class="search" type="search" id="guildSearch" placeholder="🔎 ${esc(t('p.servers'))}…" aria-label="${esc(t('p.servers'))}"></div></section><div class="page-head"><div class="ph-ico">${icon('server')}</div><div class="ph-t"><h1>${esc(t('s.choose'))}</h1><div class="sub">${esc(t('s.chooseD'))}</div></div><button class="btn btn-sm" type="button" id="refreshGuilds">${icon('refresh')}${esc(t('s.refresh'))}</button></div>
         ${ready.length ? `<div class="guild-grid">${ready.map(cardG).join('')}</div>` : ''}
         ${others.length ? `<div class="sec-title">${esc(t('s.without'))}</div><div class="guild-grid">${others.map(cardG).join('')}</div>` : ''}
         ${!guilds.length ? `<div class="card"><div class="empty">${esc(t('s.none'))}</div></div>` : ''}</div>`;
+      $('#guildSearch')?.addEventListener('input', (e) => { const q = norm(e.target.value.trim()); $$('.guild-card').forEach((c) => c.classList.toggle('hidden', Boolean(q) && !c.dataset.guildName.includes(q))); });
       $('#refreshGuilds').addEventListener('click', async (e) => { e.currentTarget.classList.add('loading'); try { await api('/api/guilds?refresh=1'); } catch { /* shown below */ } renderGuildList(true); });
     } catch (e) {
       content.innerHTML = `<div class="card error-card"><div class="state-ico">${icon('alert')}</div><h3>${esc(t('e.load'))}</h3><p class="muted">${esc(e.message)}</p><button class="btn" type="button" id="retryBtn">${icon('refresh')}${esc(t('e.retry'))}</button></div>`;
@@ -1419,7 +1434,7 @@
     const sw = (key, title, desc) => `<div class="field inline-sw"><div><div class="lbl">${esc(t(title))}</div><div class="help">${esc(t(desc))}</div></div><label class="switch"><input class="sw-in" type="checkbox" data-pref="${key}"${prefs[key] ? ' checked' : ''}><span></span></label></div>`;
     const themeBtn = (v, ic) => `<button type="button" data-theme-set="${v}" class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}">${icon(ic)}${esc(t(`st.${v}`))}</button>`;
     const customAccent = !ACCENTS.includes(String(prefs.accent).toLowerCase());
-    const secs = [['appearance', 'palette'], ['language', 'globe'], ['general', 'sliders'], ['account', 'user']];
+    const secs = [['appearance', 'palette'], ['language', 'globe'], ['general', 'sliders'], ['account', 'user'], ['server', 'server'], ['bot', 'sparkle'], ['developer', 'user'], ['legal', 'scroll']];
     $('#content').innerHTML = `<div class="page-enter"><div class="page-head"><div class="ph-ico">${icon('settings')}</div><div class="ph-t"><h1>${esc(t('p.settings'))}</h1><div class="sub">${esc(t('d.settings'))}</div></div></div>
       <div class="set-layout"><nav class="set-nav" aria-label="${esc(t('p.settings'))}">${secs.map(([id, ic]) => `<a href="#/settings/${id}" data-set-nav="${id}">${icon(ic)}${esc(t(`st.${id}`))}</a>`).join('')}</nav>
       <div>
@@ -1450,6 +1465,10 @@
             <span class="k2">${esc(t('st.status'))}</span><span class="v2"><span class="status-dot">OAuth2</span></span><span></span>
           </div>
           <div class="row" style="margin-top:18px"><button class="btn btn-danger" type="button" id="settingsLogout">${icon('logout')}${esc(t('lo.btn'))}</button></div></section>
+        <section class="card set-sec" id="set-server"><h2>${icon('server')}Server Management</h2><div class="kv"><span class="k2">${esc(t('p.servers'))}</span><span class="v2">${S.dc?.guild ? esc(S.dc.guild.name) : '—'}</span><span></span><span class="k2">ID</span><span class="v2" dir="ltr">${esc(mask(S.gid || '—'))}</span><span></span></div><div class="row" style="margin-top:14px"><a class="btn btn-sm" href="#/">${icon('server')}${esc(t('p.servers'))}</a></div></section>
+        <section class="card set-sec" id="set-bot"><h2>${icon('sparkle')}Bot Information</h2><div class="kv"><span class="k2">NEXORA</span><span class="v2" dir="ltr">1443944751760937042</span><span></span><span class="k2">${esc(t('p.servers'))}</span><span class="v2">${S.me?.botGuilds != null ? num(S.me.botGuilds) : '—'}</span><span></span></div><div class="row" style="margin-top:14px">${S.me?.inviteUrl ? `<a class="btn btn-primary btn-sm" href="${esc(S.me.inviteUrl)}" target="_blank" rel="noopener noreferrer">${icon('plus')}${esc(t('w.addBot'))}</a>` : ''}<a class="btn btn-sm" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a></div></section>
+        <section class="card set-sec" id="set-developer"><h2>${icon('user')}Developer</h2><p><b>Mustafa Elnour</b></p><div class="row"><a class="btn btn-sm" href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram @eln0ur_</a><a class="btn btn-sm" href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok @eln0ur_1</a></div></section>
+        <section class="card set-sec" id="set-legal"><h2>${icon('scroll')}Terms & Privacy</h2><div class="row"><a class="btn btn-sm" href="/terms">Terms</a><a class="btn btn-sm" href="/privacy">Privacy</a><a class="btn btn-sm" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a></div></section>
       </div></div></div>`;
     const target = section && $(`#set-${section}`);
     if (target) setTimeout(() => target.scrollIntoView({ behavior: 'auto', block: 'start' }), 0);
@@ -1520,8 +1539,9 @@
     if (hpath === '#/logout') { if (!S.me.authenticated) return renderSignedOut(); history.replaceState(null, '', '#/'); lastHash = '#/'; renderGuildList(); logout(); return undefined; }
     if (!S.me.authenticated) return hpath === '#/' || hpath === '#' || hpath.startsWith('#/g/') || hpath.startsWith('#/settings') ? renderWelcome({ expired: S.expired }) : renderNotFound();
     ensureShell();
+    if (hpath === '#/about') return renderAbout();
     if (hpath === '#/' || hpath === '#') return renderGuildList();
-    const sm = hpath.match(/^#\/settings(?:\/(appearance|language|general|account))?\/?$/);
+    const sm = hpath.match(/^#\/settings(?:\/(appearance|language|general|account|server|bot|developer|legal))?\/?$/);
     if (sm) return renderSettings(sm[1]);
     const m = hpath.match(/^#\/g\/(\d{17,20})(?:\/(\w+))?\/?$/);
     if (!m || (m[2] && !P[m[2]])) return renderNotFound();
