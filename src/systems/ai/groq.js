@@ -11,7 +11,9 @@ const modclassify = require('./modclassify');
 const BASE = 'https://api.groq.com/openai/v1/chat/completions';
 // Open-weight models with good Arabic/multilingual coverage, fastest useful first.
 // GROQ_MODEL overrides the head of the chain.
-const CHAIN = ['llama-3.3-70b-versatile', 'qwen/qwen3-32b', 'llama-3.1-8b-instant'];
+// Dec 2026: llama-3.3-70b-versatile, qwen/qwen3-32b and llama-3.1-8b-instant were all
+// shut down for free/developer accounts (404) — Groq's named replacements are the gpt-oss pair.
+const CHAIN = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 const downUntil = new Map(); // model -> ms (quota/outage cooldown, same idea as modclassify)
 
 const apiKey = () => (process.env.GROQ_API_KEY || '').trim();
@@ -37,6 +39,25 @@ async function chat(messages, { model, timeout = 8_000, maxTokens = 400, jsonMod
   const text = json?.choices?.[0]?.message?.content || '';
   if (!text) throw new GroqError('empty verdict', 0);
   return { text, model, tokens: json.usage?.total_tokens || 0 };
+}
+
+/** Chat with model-chain fallback (dashboard/env model first), like classify. Throws when all failed. */
+async function chatChain(messages, { model = null, timeout = 15_000, maxTokens = 400, temperature = 0.5 } = {}) {
+  if (!hasKey()) throw new GroqError('GROQ_API_KEY missing', 401);
+  const preferred = (model || process.env.GROQ_MODEL || '').trim();
+  const chain = [...new Set([preferred, ...CHAIN].filter(Boolean))];
+  const now = Date.now();
+  const order = [...chain.filter((m) => (downUntil.get(m) || 0) <= now), ...chain.filter((m) => (downUntil.get(m) || 0) > now)];
+  let last;
+  for (const m of order.slice(0, 3)) {
+    try { return await chat(messages, { model: m, timeout, maxTokens, jsonMode: false, temperature }); }
+    catch (e) {
+      last = e;
+      if ([400, 404, 422, 429, 500, 502, 503, 0].includes(e.status)) { downUntil.set(m, Date.now() + (e.status === 404 || e.status === 400 ? 6 * 3600_000 : e.status === 429 ? 10 * 60_000 : 60_000)); continue; }
+      throw e; // 401/403 key problem: other models will fail the same way
+    }
+  }
+  throw last || new GroqError('no model', 0);
 }
 
 /**
@@ -72,4 +93,4 @@ async function classify({ content, context = [], rules = '', examples = [], time
 
 function _reset() { downUntil.clear(); }
 
-module.exports = { BASE, CHAIN, apiKey, hasKey, chat, classify, GroqError, _reset };
+module.exports = { BASE, CHAIN, apiKey, hasKey, chat, chatChain, classify, GroqError, _reset };

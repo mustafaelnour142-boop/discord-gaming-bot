@@ -17,29 +17,35 @@ const PROVIDERS = {
   openrouter: {
     env: 'OPENROUTER_API_KEY',
     url: 'https://openrouter.ai/api/v1/chat/completions',
-    chain: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-chat-v3-0324:free', 'qwen/qwen3-235b-a22b:free'],
+    // Dec 2026: hard-coded :free ids keep disappearing (llama-3.3-70b-instruct:free 404s);
+    // the openrouter/free router always picks a currently-available free model.
+    chain: ['openrouter/free', 'deepseek/deepseek-chat-v3.1:free', 'qwen/qwen3-235b-a22b:free'],
     headers: { 'x-title': 'NEXORA Discord Bot' },
   },
   mistral: {
     env: 'MISTRAL_API_KEY',
     url: 'https://api.mistral.ai/v1/chat/completions',
-    chain: ['mistral-small-latest', 'open-mistral-nemo', 'mistral-medium-latest'],
+    // Free-callable open models first: mistral-small/medium return 429 (limit 0) or 402 on a free key.
+    chain: ['ministral-8b-latest', 'open-mistral-nemo', 'ministral-14b-latest'],
   },
   cerebras: {
     env: 'CEREBRAS_API_KEY',
     url: 'https://api.cerebras.ai/v1/chat/completions',
-    chain: ['llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'],
+    // Dec 2026: llama-3.3-70b / llama3.1-8b / qwen-3-32b deprecated; production is gpt-oss + qwen-3.8.
+    chain: ['gpt-oss-120b', 'qwen-3.8-27b'],
   },
   sambanova: {
     env: 'SAMBANOVA_API_KEY',
     url: 'https://api.sambanova.ai/v1/chat/completions',
-    chain: ['Meta-Llama-3.3-70B-Instruct', 'Meta-Llama-3.1-8B-Instruct', 'DeepSeek-V3-0324'],
+    // Dec 2026: all three old ids were removed from SambaCloud; only these four models remain.
+    chain: ['MiniMax-M3.1-Flash', 'gpt-oss-120b', 'gemma-4-31B-it'],
   },
   huggingface: {
     env: 'HF_API_KEY',
     envAlt: 'HUGGINGFACE_API_KEY',
     url: 'https://router.huggingface.co/v1/chat/completions',
-    chain: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'mistralai/Mistral-Small-24B-Instruct-2501'],
+    // :cheapest lets the router pick a served backend; bare ids 404 when no provider serves them.
+    chain: ['meta-llama/Llama-3.3-70B-Instruct:cheapest', 'Qwen/Qwen2.5-72B-Instruct:cheapest', 'mistralai/Mistral-Small-24B-Instruct-2501:cheapest'],
   },
 };
 const IDS = Object.keys(PROVIDERS);
@@ -95,7 +101,7 @@ async function chat(id, messages, opts = {}) {
       return { ...out, provider: id };
     } catch (e) {
       last = e;
-      if ([400, 404, 422, 429, 500, 502, 503, 0].includes(e.status)) {
+      if ([400, 402, 404, 422, 429, 500, 502, 503, 0].includes(e.status)) {
         downUntil.set(id + ':' + m, Date.now() + (e.status === 404 || e.status === 400 || e.status === 422 ? 6 * 3600_000 : e.status === 429 ? 10 * 60_000 : 60_000));
         continue;
       }
