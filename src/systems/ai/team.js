@@ -135,12 +135,23 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
   const chain = route(task, order || IDS, usage).filter((id) => typeof attempts[id] === 'function');
   const handoffs = [];
   let handoff = null;
-  for (const id of chain) {
+  // «غرفة-الفريق»: report the conversation (ask/solved/failed; routine done
+  // only at verbosity 'all'). Lazy require avoids a load cycle (teamRoom
+  // requires this module lazily too); report() itself no-ops without a room,
+  // dedupes and caps, and never throws.
+  const report = (event) => { try { require('./teamRoom').report(guildId, event); } catch { /* room must never break the task */ } };
+  for (let i = 0; i < chain.length; i++) {
+    const id = chain[i];
     try {
       const result = await attempts[id](handoff);
       if (result != null && String(result).trim() !== '') {
         recordWork(guildId, id, task, true, handoffs.length > 0);
-        if (handoffs.length) logger.info(`[ai-team] task=${task} guild=${guildId} solved by ${id} after handoff from ${handoffs.map((h) => h.from).join('>')}`);
+        if (handoffs.length) {
+          logger.info(`[ai-team] task=${task} guild=${guildId} solved by ${id} after handoff from ${handoffs.map((h) => h.from).join('>')}`);
+          report({ kind: 'solved', by: id, task, from: handoffs[handoffs.length - 1].from });
+        } else {
+          report({ kind: 'done', by: id, task });
+        }
         if (note) share(guildId, id, task, typeof note === 'function' ? note(result, id) : note);
         return { by: id, result, handoffs };
       }
@@ -152,7 +163,9 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
       logger.warn(`[ai-team] ${id} could not solve task=${task} guild=${guildId}: ${handoff.reason} — handing to teammate`);
     }
     handoffs.push(handoff);
+    if (i + 1 < chain.length) report({ kind: 'ask', from: id, to: chain[i + 1], task, reason: handoff.reason });
   }
+  if (chain.length) report({ kind: 'failed', task, chain });
   return { by: null, result: null, handoffs };
 }
 
