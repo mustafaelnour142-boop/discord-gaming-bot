@@ -196,7 +196,12 @@
     "assistantHandling": "🤖 مساعد الإدارة",
     "assistantHandlingDesc": "بيرد داخل التذكرة أولًا ويساعد العضو — المنشن هييجي بس لو الموضوع كبير/حساس أو محتاج قرار إدارة.",
     "assistantEscalationTitle": "🚨 تصعيد تذكرة #{id} — خطورة {severity}",
-    "severity": { "low": "منخفضة", "medium": "متوسطة", "high": "عالية", "critical": "حرجة" },
+    "severity": {
+      "low": "منخفضة",
+      "medium": "متوسطة",
+      "high": "عالية",
+      "critical": "حرجة"
+    },
     "assistantSummary": "المشكلة باختصار",
     "assistantTried": "ما حاوله المساعد",
     "assistantTriedNone": "لم يحاول بعد — تصعيد فوري",
@@ -414,7 +419,9 @@
     "paid": "💸 تم تحويل **{amount}** {currency} إلى {user}",
     "notEnough": "رصيدك غير كافٍ 💸",
     "invalidAmount": "مبلغ غير صحيح.",
-    "selfPay": "لا يمكنك التحويل لنفسك 😅"
+    "selfPay": "لا يمكنك التحويل لنفسك 😅",
+    "monthlyClaimed": "🎁 استلمت المكافأة الشهرية **{amount}** {currency}! رصيدك: **{balance}**",
+    "monthlyCooldown": "استلمت المكافأة الشهرية بالفعل. التالية {time} ⏳"
   },
   "shop": {
     "title": "🛒 متجر السيرفر",
@@ -1261,7 +1268,6 @@
     "reactList": "😀 التفاعلات التلقائية"
   },
   "voiceai": {
-    "summon": "{message}",
     "joined": "🎙️ دخلت {channel} وبسمعكم! اتكلموا معايا عادي. الجلسة لحد {session} دقيقة، وللخروج `/voice-ai leave`.",
     "left": "خرجت من الروم الصوتي. 👋",
     "notRunning": "ما في جلسة صوت شغالة دلوقتي.",
@@ -1275,5 +1281,22 @@
     "status": "الحالة: {state}\nاستخدام النهاردة: {used}/{limit} دقيقة\nحد الجلسة: {session} دقيقة",
     "adminOnly": "الصوت المباشر للإدارة فقط. لازم صلاحية Administrator أو Manage Server عشان تستخدم /voice-ai.",
     "channelNotAllowed": "الصوت المباشر مش مسموح في الروم ده. الإدارة محددة رومات معينة في اللوحة."
+  },
+  "probot": {
+    "notListed": "سيرفرك مش مدرج في الدليل. الإدارة تدرجه بـ /directory list",
+    "bumpCooldown": "رفعت السيرفر من قريب. الرفع الجاي {time} ⏳",
+    "voteCooldown": "صوّتت من قريب. التصويت الجاي {time} ⏳",
+    "repSelf": "ما تقدر تمنح سمعة لنفسك.",
+    "repLimit": "خلصت نقاط السمعة بتاعة النهاردة.",
+    "repAlready": "منحت العضو ده سمعة النهاردة بالفعل.",
+    "battleSelf": "ما تقدر تتحدى نفسك.",
+    "battleNoCards": "لازم الطرفين يكون عندهم بطاقات. اشترِ حزمة بـ /battle pack",
+    "passNothing": "لسه ما في مكافأة تصريح جاهزة.",
+    "bgNotFound": "الخلفية دي مش موجودة.",
+    "bgNotOwned": "ما تملكش الخلفية دي. اشتريها الأول بـ /gift buy-bg",
+    "codeInvalid": "الكود غير صالح أو خلصت استخداماته.",
+    "codeUsed": "استخدمت الكود ده قبل كده.",
+    "tagNotFound": "الوسم ده مش موجود.",
+    "tagsFull": "مكتبة الوسوم وصلت للحد الأقصى."
   }
 }

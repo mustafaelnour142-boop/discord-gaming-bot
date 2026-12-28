@@ -33,6 +33,7 @@ const config = {
     dailyStreakBonus: 25,
     dailyStreakMax: 10,
     weeklyAmount: 700,
+    monthlyAmount: 3000,
     messageCoins: 1,
   },
 

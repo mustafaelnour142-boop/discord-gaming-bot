@@ -106,4 +106,12 @@ async function buyVip(member, tier) {
   return def;
 }
 
-module.exports = { claimDaily, claimWeekly, transfer, buy, grantVip, buyVip, DAY };
+function claimMonthly(guildId, userId, nowTs = Date.now()) {
+  const row = members.get(guildId, userId);
+  if (row.monthly_last && nowTs - row.monthly_last < 30 * DAY) throw new UserError('economy.monthlyCooldown', { time: `<t:${Math.floor((row.monthly_last + 30 * DAY) / 1000)}:R>` });
+  members.update(guildId, userId, { monthly_last: nowTs });
+  const amount = rates.economy(guildId).monthlyAmount;
+  return { amount, balance: members.addCoins(guildId, userId, amount) };
+}
+
+module.exports = { claimDaily, claimWeekly, claimMonthly, transfer, buy, grantVip, buyVip, DAY };
