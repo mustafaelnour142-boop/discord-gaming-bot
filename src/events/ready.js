@@ -18,6 +18,11 @@ module.exports = {
       await require('../systems/aiadmin').ensureChannel(guild, client.user.id)
         .catch((e) => logger.warn('[aiadmin] ensureChannel on startup failed for ' + guild.id + ': ' + e.message));
     }
+    // «غرفة-الفريق» private AI-team room in every guild (idempotent, dashboard-toggleable)
+    for (const guild of client.guilds.cache.values()) {
+      await require('../systems/ai/teamRoom').ensureChannel(guild, client.user.id)
+        .catch((e) => logger.warn('[ai-team-room] ensureChannel on startup failed for ' + guild.id + ': ' + e.message));
+    }
     // Adopt each guild's existing welcome channel (e.g. 〔📊〕welcome) into
     // channels.welcome at startup, so joins never miss it or duplicate it.
     for (const guild of client.guilds.cache.values()) {
