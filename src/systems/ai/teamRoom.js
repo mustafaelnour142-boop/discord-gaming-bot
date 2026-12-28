@@ -59,7 +59,7 @@ function cfgOf(settingsObj) {
     channelId: t.channelId || null,
     verbosity: t.verbosity === 'all' ? 'all' : 'handoffs',
     maxPerHour: Math.min(120, Math.max(1, Number(t.maxPerHour) || 20)),
-    staffCanChat: t.staffCanChat !== false, // default ON: staff ask the whole team in the room and every member answers
+    staffCanChat: t.staffCanChat !== false, // default ON: staff ask in the room; a called member answers alone, no call = whole team
   };
 }
 
@@ -96,7 +96,7 @@ function introText() {
     '🧠 **غرفة فريق الذكاء** — قناة خاصة بالإدارة فقط، تشوفون فيها فريق الـAI وهو يشتغل مع بعض.',
     'كل واحد فينا له شغله، ولو واحد ما قدر يعمل شيء أو الشغل مش شغله، بيطلب من زميله اللي يقدر هنا:',
     ...IDS.map((id) => `• **${MEMBERS[id].name}**: ${MEMBERS[id].desc}`),
-    'كل واحد فينا بيظهر باسمه ودوره وأيقونته ولونه، فتعرفون مين سأل مين ومين رد. وتقدرون تسألونا هنا: اكتبوا سؤالكم وكل واحد فينا بيرد باسمه ومن تخصصه.' + '\n' + ' الرسائل مجمّعة ومحدودة العدد عشان ما تزعجكم، وتقدرون تتحكمون فيها من الداشبورد (مساعد الإدارة ← غرفة فريق الذكاء).',
+    'كل واحد فينا بيظهر باسمه ودوره وأيقونته ولونه، فتعرفون مين سأل مين ومين رد. وتقدرون تسألونا هنا: اكتبوا بدون نداء وكل واحد فينا بيرد باسمه ومن تخصصه، أو نادوا واحدًا باسمه (يا Groq مثلًا) فيرد هو بس، وسؤال موجه للي يخصه بالمعنى يرد عليه صاحبه بس والباقي يسكت.' + '\n' + ' الرسائل مجمّعة ومحدودة العدد عشان ما تزعجكم، وتقدرون تتحكمون فيها من الداشبورد (مساعد الإدارة ← غرفة فريق الذكاء).',
   ].join('\n');
 }
 
@@ -249,17 +249,25 @@ async function sendAs(channel, guild, speaker, text) {
 }
 
 /** Ask ONE provider directly (no handoff): its own answer, in its own voice. */
-async function askMember(id, question, guildId, settingsObj) {
+async function askMember(id, question, guildId, settingsObj, mode = false) {
+  const addressed = mode === true || mode === 'addressed';
+  const selfSelect = mode === 'selfselect';
   const providers = require('./providers');
   const team = require('./team');
   if (!providers.tryUse(settingsObj, id, guildId)) {
+    if (selfSelect) return '[[SILENT]]'; // cannot claim it is them; stay silent like the rest
     const why = providers.blockedReason(settingsObj, id, guildId);
     return why === 'nokey' ? 'أنا مش متاح دلوقتي — ما عنديش مفتاح مفعّل عند البوت. 🔑'
-      : why === 'cap' ? 'وصلت لحدّي اليومي، زمايلي بيكملوا عني دلوقتي. ⏳'
+      : why === 'cap' ? 'وصلت لحدّي اليومي' + (addressed ? '، جرّب تناديني بعد شوية. ⏳' : '، زمايلي بيكملوا عني دلوقتي. ⏳')
       : 'أنا موقوف من إعدادات الداشبورد دلوقتي.';
   }
   const pcfg = providers.cfgOf(settingsObj);
-  const system = 'أنت عضو في فريق ذكاء اصطناعي في بوت NEXORA، والإدارة سألت الفريق كله في غرفته الخاصة. '
+  const system = 'أنت عضو في فريق ذكاء اصطناعي في بوت NEXORA، والإدارة '
+    + (addressed ? 'ناديتك أنت بالاسم في غرفة الفريق الخاصة، فأنت وحدك اللي بيرد. '
+      : selfSelect ? 'سألت في غرفة الفريق سؤالًا موجهًا للي يخصه من الفريق بدون ما تسميه. '
+        + 'لو السؤال يخصك أنت أو دورك أو شغل عملته أنت، رد وعرّف بنفسك. '
+        + 'لو عارف إنك مش أنت ومش دورك، رد فقط بـ[[SILENT]] بدون أي كلام آخر. '
+      : 'سألت الفريق كله في غرفته الخاصة. ')
     + 'رد بنفسك وباختصار (٣-٥ أسطر) من منظور تخصصك، ولو السؤال خارج تخصصك قول رأيك باختصار وسمِّ الزميل الأنسب. '
     + 'لا تدّعِ تنفيذ أي إجراء في السيرفر؛ دي محادثة بس.\n' + team.teamBrief(id) + '\n' + team.contextFor(guildId);
   const text = String(question).slice(0, 1500);
@@ -300,9 +308,101 @@ function isStaff(message, settingsObj) {
   return Boolean(roles && [...roles.keys()].some((id) => configured.has(String(id))));
 }
 
+/**
+ * Who is being CALLED in a staff message, if anyone. Mustafa's rule:
+ * calling a member by name/mention → ONLY that member answers; writing
+ * with no call → the WHOLE team answers. A name merely mentioned in
+ * passing («إيش رأيكم في Groq؟») is not a call, so an alias counts only
+ * in an addressing position: @name, vocative (يا/هي + name), at the very
+ * start of the message, or after a directing verb (اسأل/كلم/خلي + name).
+ * Replying to a member's own message in the room also calls that member
+ * (handled in onMessage). Returns member ids in team order.
+ */
+const ALIASES = {
+  gemini: ['gemini الرئيسي', 'gemini', 'جيميني الرئيسي', 'جيميني', 'الرئيسي'],
+  gemini2: ['مساعد الادارة', 'gemini2', 'gemini 2', 'جيميني 2', 'مساعد الاداره'],
+  groq: ['groq السريع', 'groq', 'grok', 'جروك', 'غروك', 'السريع'],
+  ovhcloud: ['ovhcloud الخاطف', 'ovhcloud', 'ovh', 'الخاطف', 'الملخص'],
+  sambanova: ['sambanova', 'samba nova', 'سامبا نوفا', 'المحلل'],
+  openrouter: ['openrouter', 'open router', 'اوبن راوتر', 'كاتب الاعلانات'],
+  mistral: ['mistral', 'ميسترال', 'المترجم'],
+  kilo: ['kilo', 'كيلو', 'صانع الاسئله', 'صانع الاسئلة'],
+};
+function addressedMembers(question) {
+  const { IDS } = require('./team');
+  // Normalize like channel names, then flatten punctuation to spaces but
+  // keep @ so a typed @name stays detectable.
+  const text = ' ' + norm(question).replace(/ـ/g, '')
+    .replace(/[^\p{L}\p{N}@]+/gu, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  const found = new Set();
+  for (const id of IDS) {
+    for (const raw of ALIASES[id] || []) {
+      const alias = norm(raw).replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+      if (!alias) continue;
+      const a = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const called =
+        new RegExp('@\\s?' + a + '(?=\\s|$)').test(text) // @Groq anywhere
+        || new RegExp('(?:^|\\s)و?(?:يا|هي|هاي|اهلا|مرحبا)\\s?' + a + '(?=\\s|$)').test(text) // يا Groq
+        || new RegExp('^\\s?(?:السلام عليكم|هلا|اهلا|مرحبا)?\\s?' + a + '(?=\\s|$)').test(text) // Groq، …
+        || new RegExp('(?:^|\\s)(?:اسال|كلم|قول ل|قل ل|خلي|نادى|نادي)\\s?' + a + '(?=\\s|$)').test(text); // اسأل Groq
+      if (called) { found.add(id); break; }
+    }
+  }
+  // «يا فريق» / «كل الفريق» is a call to everyone, even beside a name.
+  if (/(?:^|\s)(?:يا|هي)\s?(?:فريق|الفريق)(?=\s|$)|(?:^|\s)(?:كل|جميع)\s(?:الفريق|الذكاءات|الاعضاء)(?=\s|$)/.test(text)) return [...IDS];
+  return IDS.filter((id) => found.has(id));
+}
+
+/**
+ * Semantic direction (Mustafa): a question can be aimed at whoever it
+ * concerns without naming them — «من منكم اللي كان بيكلمني في الروم
+ * الصوتي؟» — then only that member answers and the rest stay silent.
+ * Clear role/domain cues route straight to the owner; a directed-identity
+ * question with no domain cue goes to the whole team in self-select mode
+ * (each answers only if it is them, else [[SILENT]] and nothing is posted).
+ * General/plural questions («إيش رأيكم…؟») are NOT directed: everyone answers.
+ */
+const DOMAIN_OWNERS = [
+  [/صوتي|فويس|voice|قناه صوتيه|الروم الصوتي/, 'gemini2'], // live voice = admin assistant
+  [/ترجم|الترجمه|translate|translation/, 'mistral'],
+  [/لخص|تلخيص|summar/, 'ovhcloud'],
+  [/مسابقه|مسابقات|quiz/, 'kilo'],
+  [/اعلان|announce/, 'openrouter'],
+  [/حلل|تحليل|تقرير|تقارير|analysis|report/, 'sambanova'],
+  [/شتائم|شتيمه|سبام|انحذفت رسال|حذف رسال|تصنيف/, 'groq'],
+  [/حظر|طرد|تايم ?اوت|صلاحيات|رتب|قنوات السيرفر|تعديل السيرفر|اوامر الاداره/, 'gemini2'],
+  [/صوره|صور|وسائط|محادثه الاعضاء/, 'gemini'],
+];
+function semanticDirection(question) {
+  const text = ' ' + norm(question).replace(/ـ/g, '')
+    .replace(/[^\p{L}\p{N}@]+/gu, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  const identity = /(?:من|مين)\s(?:منكم|فيكم|اللي)|اللي\s.*(?:يرد|يجاوب|يقول|يعرف نفسه)|مسؤول عن|شغله مين|مين صاحب|انت اللي|إنت اللي/.test(text);
+  const pluralGeneral = /رايكم|رأيكم|كل واحد|كلكم|جميعكم|راي الفريق/.test(text);
+  if (pluralGeneral && !identity) return { targets: [], selfSelect: false };
+  const imperative = /^\s?(?:ترجم|لخص|حلل|اكتب|اعمل|جهز|صيغ)\s/.test(text);
+  const directed = identity || imperative || /شغلتك|دورك|مهمتك|يخصك|تخصك/.test(text);
+  if (!directed) return { targets: [], selfSelect: false };
+  for (const [re, id] of DOMAIN_OWNERS) if (re.test(text)) return { targets: [id], selfSelect: false };
+  return { targets: [], selfSelect: identity };
+}
+
+/** If staff replied to a teammate's room message, that teammate is called. */
+async function repliedMember(message) {
+  const refId = message.reference?.messageId;
+  if (!refId || !message.channel?.messages?.fetch) return null;
+  try {
+    const ref = await message.channel.messages.fetch(refId);
+    const authorName = ref?.author?.username || ref?.embeds?.[0]?.author?.name || '';
+    const { IDS } = require('./team');
+    return IDS.find((id) => authorName && (authorName === displayName(id)
+      || authorName.startsWith(displayName(id).slice(0, 20)))) || null;
+  } catch { return null; }
+}
+
 const asking = new Set(); // guildIds with a team round in flight
 /**
- * Staff ask in the room → EVERY teammate answers under its own name/role.
+ * Staff ask in the room → a member called by name/mention/reply answers
+ * ALONE; no call → EVERY teammate answers under its own name/role.
  * askFn is injectable for tests. Returns true when the room handled it.
  */
 async function onMessage(message, askFn = askMember) {
@@ -323,16 +423,41 @@ async function onMessage(message, askFn = askMember) {
   try {
     await ch.sendTyping?.().catch(() => {});
     const { IDS } = require('./team');
-    const answers = await Promise.all(IDS.map(async (id) => {
-      try { return { id, text: await askFn(id, question, message.guild.id, s) }; }
+    // Called by name/mention/reply → only the called member(s) answer;
+    // no call → the whole team answers.
+    const called = new Set(addressedMembers(question));
+    const replied = await repliedMember(message);
+    if (replied) called.add(replied);
+    // No name call: semantic direction — role/domain owner alone, or
+    // directed-identity self-select (only who it concerns answers).
+    const semantic = called.size ? { targets: [], selfSelect: false } : semanticDirection(question);
+    for (const id of semantic.targets) called.add(id);
+    const selfSelect = !called.size && semantic.selfSelect;
+    const targets = called.size && called.size < IDS.length
+      ? IDS.filter((id) => called.has(id)) : IDS;
+    const addressed = targets.length < IDS.length;
+    const mode = addressed ? 'addressed' : selfSelect ? 'selfselect' : false;
+    const answers = await Promise.all(targets.map(async (id) => {
+      try { return { id, text: await askFn(id, question, message.guild.id, s, mode) }; }
       catch (e) {
         // Never silent: log provider + status + sanitized message so the cause is diagnosable.
         logger.warn('[ai-team-room] ask failed guild=' + message.guild.id + ' by=' + id
           + ' status=' + (e.status || 0) + ' err=' + String(e.message || '').replace(/sk-[A-Za-z0-9_-]+|hf_[A-Za-z0-9_-]+|gsk_[A-Za-z0-9_-]+/g, '[key]').slice(0, 200));
-        return { id, text: friendlyReason(e.message, e.status) + '، زمايلي بيردوا عني. ⚠️' };
+        if (selfSelect) return { id, text: '[[SILENT]]' }; // failure must not break the others' silence
+        return { id, text: friendlyReason(e.message, e.status)
+          + (addressed ? '، جرّب تناديني بعد شوية. ⚠️' : '، زمايلي بيردوا عني. ⚠️') };
       }
     }));
-    for (const a of answers) {
+    const visible = selfSelect
+      ? answers.filter((a) => a.text && a.text.trim() !== '[[SILENT]]')
+      : answers;
+    if (selfSelect && !visible.length) {
+      await sendAs(ch, message.guild, 'system',
+        'سألنا الفريق كله، ولا واحد فينا قال إن السؤال ده يخصه أو إنه هو المقصود. لو تسمي اللي تقصده أو توضح أكتر، حيرد عليك على طول.')
+        .catch((e) => logger.warn('[ai-team-room] reply failed guild=' + message.guild.id + ': ' + e.message));
+      return true;
+    }
+    for (const a of visible) {
       await sendAs(ch, message.guild, a.id, a.text || 'ما طلعش مني رد المرة دي. ⚠️')
         .catch((e) => logger.warn('[ai-team-room] reply failed guild=' + message.guild.id + ' by=' + a.id + ': ' + e.message));
     }
@@ -417,4 +542,4 @@ function report(guildId, event) {
 }
 
 function _reset() { queues.clear(); registry.clear(); webhooks.clear(); alertedAt.clear(); asking.clear(); }
-module.exports = { CHANNEL_NAME, IDENTITY, displayName, avatarOf, ensureChannel, report, flush, messageFor, lineFor, friendlyReason, channelOverwrites, cfgOf, isTeamRoomName, onMessage, askMember, isStaff, sendAs, _reset, _registry: registry };
+module.exports = { CHANNEL_NAME, IDENTITY, displayName, avatarOf, ensureChannel, report, flush, messageFor, lineFor, friendlyReason, channelOverwrites, cfgOf, isTeamRoomName, onMessage, askMember, addressedMembers, semanticDirection, isStaff, sendAs, _reset, _registry: registry };
