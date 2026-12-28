@@ -186,6 +186,56 @@ test('staff ask in the room: every teammate answers under its own name; outsider
   assert.ok(mod.allow.includes(PermissionFlagsBits.SendMessages), 'staff can chat by default');
 });
 
+test('called by name = only that member; no call = whole team; semantic direction = owner only', async () => {
+  teamRoom._reset();
+  const w = world('g-team-8');
+  const { channel } = await teamRoom.ensureChannel(w.guild, '555');
+  channel.type = ChannelType.GuildText;
+  const msg = (content, extra = {}) => ({ guild: w.guild, channel, content,
+    author: { id: '9', bot: false },
+    member: { permissions: { any: () => true, has: () => true }, roles: { cache: new Map() } },
+    ...extra });
+  const asked = [];
+  const ask = async (id, q, gid, s, mode) => { asked.push([id, mode]); return 'رد ' + id; };
+
+  // name call: only Groq is asked and answers
+  await teamRoom.onMessage(msg('يا Groq إيش رأيك في السبام؟'), ask);
+  assert.deepEqual(asked.map((a) => a[0]), ['groq'], 'only the called member answers');
+  assert.strictEqual(asked[0][1], 'addressed');
+  assert.strictEqual(w.hookSent.length, 1);
+  assert.match(w.hookSent[0].username, /Groq/);
+
+  // no call: whole team
+  asked.length = 0; w.hookSent.length = 0;
+  await teamRoom.onMessage(msg('إيش رأيكم في بطولة الجمعة؟'), ask);
+  assert.strictEqual(asked.length, team.IDS.length, 'no call = everyone answers');
+
+  // name merely mentioned, not called: whole team
+  asked.length = 0;
+  await teamRoom.onMessage(msg('إيش رأيكم في Groq؟'), ask);
+  assert.strictEqual(asked.length, team.IDS.length, 'mention in passing is not a call');
+
+  // semantic direction by role: voice question -> admin assistant alone
+  asked.length = 0; w.hookSent.length = 0;
+  await teamRoom.onMessage(msg('من منكم اللي كان بيكلمني في الروم الصوتي؟'), ask);
+  assert.deepEqual(asked.map((a) => a[0]), ['gemini2'], 'voice question goes to its owner only');
+
+  // directed identity, no domain: self-select, silent members post nothing
+  asked.length = 0; w.hookSent.length = 0;
+  await teamRoom.onMessage(msg('من منكم اللي عمل كذا امبارح؟'),
+    async (id, q, gid, s, mode) => { asked.push([id, mode]); return id === 'kilo' ? 'أنا اللي عملتها' : '[[SILENT]]'; });
+  assert.strictEqual(asked.length, team.IDS.length, 'whole team is asked internally');
+  assert.ok(asked.every((a) => a[1] === 'selfselect'));
+  assert.strictEqual(w.hookSent.length, 1, 'only who it concerns posts; the rest stay silent');
+  assert.match(w.hookSent[0].username, /Kilo/);
+
+  // replying to a member's room message calls that member alone
+  asked.length = 0; w.hookSent.length = 0;
+  channel.messages = { fetch: async () => ({ author: { username: teamRoom.displayName('mistral') } }) };
+  await teamRoom.onMessage(msg('كمل كلامك', { reference: { messageId: 'm1' } }), ask);
+  assert.deepEqual(asked.map((a) => a[0]), ['mistral'], 'reply calls the replied-to member only');
+});
+
 test('Dec 2026 model chains: no retired ids; failure reason is explicit per cause', () => {
   const groq = require('../src/systems/ai/groq');
   const compat = require('../src/systems/ai/openaiCompat');
