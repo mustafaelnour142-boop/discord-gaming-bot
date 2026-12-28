@@ -136,4 +136,5 @@ module.exports = {
     return interaction.update(panel(g));
   },
   panel,
+  quick,
 };

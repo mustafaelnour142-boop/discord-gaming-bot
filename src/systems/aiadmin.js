@@ -336,6 +336,18 @@ async function handle(input) {
   const history = Array.isArray(input.history) ? input.history : loadMemory(g, channel?.id);
   const ctx = { mentionedIds: input.mentionedIds || [], mentionedRoleIds: input.mentionedRoleIds || [],
     mentionedChannelIds: input.mentionedChannelIds || [] };
+  // Full-bot capabilities («المساعد = البوت نفسه»): every other bot system by natural
+  // language, gated server-side by the dashboard switch aiAdmin.fullBot.
+  const botPlan = require('./aiadminBot').parseBot(text, guild, ctx);
+  if (botPlan) {
+    const bot = require('./aiadminBot');
+    if (!bot.fullBotEnabled(g, input.settingsObj)) {
+      audit(g, invoker.id, 'fullbot_disabled', { action: botPlan.action });
+      await input.reply(bot.FULL_BOT_OFF);
+      return 'info';
+    }
+    return runEditPlan(botPlan, input, history);
+  }
   // Server knowledge + server edits first (deterministic tools, real numbers).
   const editPlan = server().parseEdit(text, guild, ctx);
   if (editPlan?.action === 'poll_create' && !editPlan.channelId) editPlan.currentChannelId = channel?.id;
@@ -495,7 +507,9 @@ async function runEditPlan(plan, input, history = []) {
       + '\nاضغط زر التأكيد، أو اكتب «نعم» هنا خلال 5 دقائق للتنفيذ. اكتب «إلغاء» للتراجع.', [row]);
     return 'confirm';
   }
-  const result = await server().executeEdit(plan, { guild, invoker });
+  const result = plan.kind === 'bot'
+    ? await require('./aiadminBot').executeBot(plan, { guild, channel, invoker })
+    : await server().executeEdit(plan, { guild, invoker });
   audit(g, invoker.id, 'execute', { action: plan.action, result: result.slice(0, 120) },
     !result.startsWith('⛔') && !result.startsWith('⚠️') && !result.startsWith('😅'));
   await input.reply(result);
@@ -515,8 +529,10 @@ function findPending(guildId, channelId, invokerId) {
 
 /** Execute a confirmed pending plan (button or text confirmation share this path + audit). */
 async function executePending(p, { guild, channel, invoker }) {
-  if (p.plan.kind === 'edit') {
-    const result = await server().executeEdit(p.plan, { guild, invoker });
+  if (p.plan.kind === 'edit' || p.plan.kind === 'bot') {
+    const result = p.plan.kind === 'bot'
+      ? await require('./aiadminBot').executeBot(p.plan, { guild, channel, invoker })
+      : await server().executeEdit(p.plan, { guild, invoker });
     audit(p.guildId, invoker.id, 'execute', { action: p.plan.action, confirmed: true, result: result.slice(0, 120) });
     return result;
   }
@@ -556,6 +572,7 @@ const INTRO = [
   '• «اعطِ @فلان رتبة @كذا» / «اعطِ @فلان 500 نقطة»',
   '• «كم عدد الأعضاء الذين لديهم رتبة VIP؟» / «إيش قال فلان في قناة كذا قبل شوي؟»',
   '• «انشئ قناة اسمها كذا» / «غير اسم قناة كذا إلى كذا» / «عطّل الترحيب»',
+  '• أنا البوت نفسه: اقتصاد/متجر/VIP، سحوبات، فعاليات، مهام، كلانات، LFG، تذاكر، تحقق، ردود تلقائية، قوالب، ملخص أسبوعي، صوت مباشر، تنبيهات بث — اسألوا «ايش تقدر تعمل؟» للقائمة الكاملة.',
   'أعرف معلومات السيرفر الحية وأعدّله بطلبكم. الأفعال الخطيرة (باند/طرد/حذف/صلاحيات) تحتاج تأكيدًا: اضغطوا الزر أو اكتبوا «نعم» هنا خلال 5 دقائق.',
   'أتذكّر محادثات هذه القناة دائمًا، حتى بعد إعادة تشغيل البوت. ويمكنكم أيضًا استخدام `/ai-admin`.',
 ].join('\n');
@@ -859,7 +876,8 @@ async function onMessage(message) {
     }
     const mentionedChannelIds = [...(message.mentions?.channels?.keys?.() || [])];
     const sctx = { mentionedIds, mentionedRoleIds: [...(message.mentions?.roles?.keys?.() || [])], mentionedChannelIds };
-    const serverPlan = server().parseEdit(text, message.guild, sctx) || server().parseExtraInfo(text, message.guild, sctx)
+    const serverPlan = require('./aiadminBot').parseBot(text, message.guild, sctx)
+      || server().parseEdit(text, message.guild, sctx) || server().parseExtraInfo(text, message.guild, sctx)
       || server().parseInfo(text, message.guild, sctx) || parseAnnounceDraft(text, message.guild, sctx);
     const serverish = server().looksServerish(text) && (looksLikeQuestion(text) || looksLikeCommand(text));
     const isOrder = Boolean(serverPlan) || serverish
