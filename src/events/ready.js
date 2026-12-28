@@ -24,6 +24,11 @@ module.exports = {
       await require('../systems/welcome').adoptExistingWelcomeChannel(guild)
         .catch((e) => logger.warn('[welcome] adopt on startup failed for ' + guild.id + ': ' + e.message));
     }
+    // «Anpassen» questions stay professional where onboarding is already enabled
+    for (const guild of client.guilds.cache.values()) {
+      await require('../systems/onboardingPrompts').sync(guild)
+        .catch((e) => logger.warn('[anpassen] sync on startup failed for ' + guild.id + ': ' + e.message));
+    }
     for (const guild of client.guilds.cache.values()) await require('../systems/ori').snapshotInvites(guild).catch(() => {});
     require('../systems/scheduler').start(client);
   },

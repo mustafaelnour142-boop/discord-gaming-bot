@@ -155,6 +155,7 @@ module.exports = {
   lfg: { enabled: true }, clans: { enabled: true }, tournaments: { enabled: true }, matches: { enabled: true },
   challenges: { enabled: true }, potw: { enabled: true }, giveaways: { enabled: true }, polls: { enabled: true },
   events: { enabled: true }, quests: { enabled: true }, minigames: { enabled: true }, reports: { enabled: true }, afk: { enabled: true }, autopin: { enabled: true }, fun: { enabled: true },
+  onboarding: { enabled: true, autoSync: true, country: true, gender: true, age: true, language: true, required: false }, // «Anpassen» questions (systems/onboardingPrompts.js): all Arab countries + continents, gender, age brackets, top-20 languages; autoSync only where onboarding already enabled
   verification: { enabled: true, channelId: null, roleId: null, approval: false, staffChannelId: null, message: null }, // new-member verification button (+ optional staff approval) → role
   autoresponders: { enabled: true, rules: [] }, // [{keyword, response, exact}] keyword auto-replies (dashboard or /autoresponder)
   inviteTracker: { enabled: true, announceChannelId: null }, // who invited whom (invite-use diff on join)

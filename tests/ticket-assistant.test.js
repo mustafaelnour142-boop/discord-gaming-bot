@@ -201,7 +201,7 @@ test('local classifier covers the sensitive list and leaves normal tickets alone
   assert.ok(assistant.looksUnresolved('لسه نفس المشكلة'));
 });
 
-test('dashboard settings exist, validate, and keep the 38 systems', () => {
+test('dashboard settings exist, validate, and keep the systems (39 with Anpassen)', () => {
   const defaults = require('../src/config/defaults');
   assert.deepStrictEqual(defaults.aiAdmin.tickets, { enabled: true, maxReplies: 8, cooldownSeconds: 10 });
   const { buildSchema, validateValue } = require('../src/dashboard/schema');
@@ -213,5 +213,5 @@ test('dashboard settings exist, validate, and keep the 38 systems', () => {
   assert.strictEqual(validateValue('aiAdmin.tickets.enabled', schema['aiAdmin.tickets.enabled'], false, ctx), false);
   assert.strictEqual(validateValue('aiAdmin.tickets.maxReplies', schema['aiAdmin.tickets.maxReplies'], 5, ctx), 5);
   assert.throws(() => validateValue('aiAdmin.tickets.maxReplies', schema['aiAdmin.tickets.maxReplies'], 99, ctx));
-  assert.strictEqual(require('../src/config/modules').modules.length, 38, 'no system added or removed');
+  assert.strictEqual(require('../src/config/modules').modules.length, 39, '38 + Anpassen onboarding');
 });
