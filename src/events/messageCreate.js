@@ -19,7 +19,8 @@ module.exports = {
     if (message.author.bot || message.system) return;
     if (await automod.check(message)) return; // feature 13
     require('../systems/aimod').onMessage(message).catch(() => {}); // AI moderation: local prefilter on every message, Gemini only for suspicious ones (never blocks, never throws)
-    if (await require('../systems/ai/teamRoom').onMessage(message).catch(() => null)) { /* «غرفة-الفريق»: staff ask, every teammate answers by name */ }
+    if (await require('../systems/voiceAi').handleSummonMessage(message).catch(() => null)) { /* «يا برق تعال الروم…» in «غرفة-الفريق»: that teammate joins voice at once */ }
+    else if (await require('../systems/ai/teamRoom').onMessage(message).catch(() => null)) { /* «غرفة-الفريق»: staff ask, every teammate answers by name */ }
     else if (await require('../systems/aiadmin').onMessage(message).catch(() => null)) { /* dedicated staff channel handled it */ }
     else if (await require('../systems/ticketAssistant').onMessage(message).catch(() => null)) { /* «مساعد الإدارة» inside the ticket handled it (or stood down for staff) */ }
     else require('../systems/fnai').handleMessage(client, message).catch(() => {});
