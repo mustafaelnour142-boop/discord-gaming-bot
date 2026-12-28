@@ -272,3 +272,44 @@ test('Dec 2026 model chains: no retired ids; failure reason is explicit per caus
   assert.match(teamRoom.friendlyReason('rate limit', 429), /429/);
   assert.match(teamRoom.friendlyReason('No endpoints found matching your data policy (Free model publication)', 404), /settings\/privacy/);
 });
+
+test('Arabic name call wins: «يا بيان … قول ل حازم ينفذه» only بيان answers', async () => {
+  assert.deepEqual(teamRoom.addressedMembers('يا بيان انت اكتب الصيغة وقول ل حازم ينفذه أنا مشغول حاليا'), ['openrouter']);
+  assert.deepEqual(teamRoom.addressedMembers('يا برق إيش أخبار السبام؟'), ['groq']);
+  assert.deepEqual(teamRoom.addressedMembers('يا نور ويا حازم تعالوا'), ['gemini', 'gemini2']);
+});
+
+test('execution order: poll is drafted by بيان (no template) and executed by حازم with link', async () => {
+  teamRoom._reset();
+  const w = world('g-team-exec');
+  const { channel } = await teamRoom.ensureChannel(w.guild, '555');
+  channel.type = ChannelType.GuildText;
+  const posted = [];
+  const announce = { id: 'ann-1', name: '📣・announcements', type: ChannelType.GuildText,
+    send: async (m) => { posted.push(m); return { id: 'poll-msg-1' }; } };
+  w.guild.channels.cache.set(announce.id, announce);
+  const history = [{ id: 'h1', content: 'مين يقدر يقول للأعضاء اليوم الساعه 10 مساء ح نلعب فورتنايت عن طريق استطلاع الرأي', createdTimestamp: 1 }];
+  channel.messages = { fetch: async () => new Map(history.map((m) => [m.id, m])) };
+  const msg = { id: 'cur-1', guild: w.guild, channel,
+    content: 'يا بيان انت اكتب الصيغة وقول ل حازم ينفذه أنا مشغول حاليا',
+    author: { id: '9', bot: false },
+    member: { permissions: { any: () => true, has: () => true }, roles: { cache: new Map() } } };
+  // بيان's model returns an empty template -> must be rejected, real wording used
+  const ask = async () => 'حازم، نفّذ الصيغة التالية:\n[الموضوع]\n[الخيار]';
+  assert.strictEqual(await teamRoom.onMessage(msg, ask), true);
+  assert.strictEqual(posted.length, 1, 'poll actually posted to member channel');
+  const speakers = w.hookSent.map((m) => m.username);
+  assert.strictEqual(speakers.length, 2, 'only بيان + حازم speak, rest silent');
+  assert.match(speakers[0], /بيان|OpenRouter/);
+  assert.match(speakers[1], /حازم|مساعد الإدارة/);
+  assert.match(w.hookSent[0].embeds[0].description, /فورتنايت/);
+  assert.doesNotMatch(w.hookSent[0].embeds[0].description, /\[الموضوع\]/);
+  assert.match(w.hookSent[1].embeds[0].description, /نفذت/);
+  assert.match(w.hookSent[1].embeds[0].description, /discord\.com\/channels\/g-team-exec\/ann-1\/poll-msg-1/);
+});
+
+test('first request alone executes too; opinion question does not', () => {
+  assert.strictEqual(teamRoom.parseExecution('مين يقدر يقول للأعضاء اليوم الساعه 10 مساء ح نلعب فورتنايت عن طريق استطلاع الرأي', []).kind, 'poll');
+  assert.strictEqual(teamRoom.parseExecution('إيش رأيكم في استطلاع الرأي؟', []), null);
+  assert.match(teamRoom.fallbackPoll('اليوم الساعه 10 مساء ح نلعب فورتنايت').question, /فورتنايت.*10/);
+});
