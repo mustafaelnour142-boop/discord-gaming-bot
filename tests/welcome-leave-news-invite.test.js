@@ -77,3 +77,18 @@ test('invite diff carries inviter bot/name for external classification', () => {
   assert.deepStrictEqual(ori.diffInvites(before, after),
     { code: 'db1', inviterId: 'bot9', inviterBot: true, inviterName: 'DISBOARD' });
 });
+
+test('leave: news locked and self-grant fails — goodbye falls back to writable channel', async () => {
+  const guild = M.makeGuild(); guild.id = 'g-leave-fallback'; guild.memberCount = 16;
+  const sent = [];
+  ch(guild, 'ch-news3', '📰・news', sent, {
+    permissionsFor: () => ({ has: () => false }),
+    permissionOverwrites: { edit: async () => { throw new Error('Missing Permissions'); } },
+  });
+  ch(guild, 'ch-main3', 'main-chat', sent);
+  guild.members.me = { id: 'bot1' };
+  const member = M.makeMember(guild, M.makeUser('808080808080808080', 'Fallbacker'), 1);
+  await welcome.onLeave(member);
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0].ch, 'ch-main3', 'goodbye landed in fallback, not lost');
+});

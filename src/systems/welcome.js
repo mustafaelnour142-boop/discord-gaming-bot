@@ -424,6 +424,21 @@ async function resolveLeaveChannel(member, s) {
       } catch (e) { logger.warn(`[welcome] leave: could not fix permissions on #${channel.name}:`, e.message); }
     }
   }
+  if (canPost(channel, guild)) return found;
+  // Still cannot post there (live failure 2026-12-28: Missing Permissions in
+  // news): never fail the goodbye over one locked channel — fall back to any
+  // channel the bot can actually write in, leave/welcome/system/main first.
+  const fallbacks = [
+    s.channels?.leave && guild.channels.cache.get(s.channels.leave),
+    s.channels?.welcome && guild.channels.cache.get(s.channels.welcome),
+    guild.systemChannel,
+    findChannelByName(guild, new Set(['mainchat', 'general', 'chat', 'شات', 'العام']), ['main', 'general', 'chat', 'شات']),
+    ...guild.channels.cache.values(),
+  ].filter((c) => c && c.id !== channel.id && canPost(c, guild));
+  if (fallbacks.length) {
+    logger.warn(`[welcome] leave: #${channel.name} unwritable, goodbye falls back to #${fallbacks[0].name}`);
+    return { channel: fallbacks[0], via: 'fallback-writable', preferred: channel };
+  }
   return found;
 }
 
@@ -437,9 +452,18 @@ async function onLeave(member) {
     return;
   }
   const e = embeds.base(g, 'warning').setDescription(t(g, 'leave.message', vars(member))).setThumbnail(member.user.displayAvatarURL({ size: 128 }));
-  await channel.send({ embeds: [e] }).catch(async (x) => {
-    await reportFailure(member.guild, `فشل إرسال الوداع في #${channel.name}: ${x.message} (غالبًا صلاحية SendMessages للبوت في قناة الأخبار).`, 'leave-fail');
-  });
+  const sent = await channel.send({ embeds: [e] }).catch(() => null);
+  if (!sent) {
+    // Permission state lied or changed mid-send: try every other writable
+    // channel before reporting failure — the goodbye must land somewhere.
+    const others = [...member.guild.channels.cache.values()]
+      .filter((c) => c.id !== channel.id && canPost(c, member.guild));
+    let delivered = null;
+    for (const c of others) { delivered = await c.send({ embeds: [e] }).catch(() => null); if (delivered) break; }
+    if (!delivered) {
+      await reportFailure(member.guild, `فشل إرسال الوداع في #${channel.name} وكل القنوات البديلة (غالبًا صلاحية SendMessages للبوت).`, 'leave-fail');
+    }
+  }
 }
 
 /** Preview used by /config welcome-test */
