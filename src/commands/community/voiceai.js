@@ -9,6 +9,10 @@ module.exports = {
   data: new SlashCommandBuilder().setName('voice-ai').setDescription('الصوت المباشر: البوت يدخل الروم ويتكلم معاكم صوتيًا (للإدارة فقط)')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName('join').setDescription('يدخل رومك الصوتي ويبدأ الكلام'))
+    .addSubcommand((s) => s.setName('summon').setDescription('نادي عضو فريق باسمه العربي ييجي الروم بصوته وشخصيته')
+      .addStringOption((o) => o.setName('member').setDescription('مين ييجي؟').setRequired(true).addChoices(
+        ...Object.entries(voiceAi.PERSONAS).map(([id, p]) => ({ name: p.name, value: id }))))
+      .addStringOption((o) => o.setName('topic').setDescription('الموضوع اللي عايزه فيه').setMaxLength(200)))
     .addSubcommand((s) => s.setName('leave').setDescription('يخرج من الروم الصوتي'))
     .addSubcommand((s) => s.setName('status').setDescription('حالة جلسة الصوت والاستخدام اليومي')),
   permission: 'admin',
@@ -21,7 +25,9 @@ module.exports = {
     const sub = interaction.options.getSubcommand();
     if (sub === 'status') {
       return reply.info(interaction, 'voiceai.status', {
-        state: voiceAi.hasSession(interaction.guildId) ? '🎙️ شغالة' : '⏸️ واقفة',
+        state: voiceAi.hasSession(interaction.guildId)
+          ? '🎙️ شغالة' + (voiceAi.sessionPersona(interaction.guildId) ? ' — اللي في الروم: ' + voiceAi.personaOf(voiceAi.sessionPersona(interaction.guildId)).name : '')
+          : '⏸️ واقفة',
         used: Math.round(voiceAi.usedToday(interaction.guildId)),
         limit: cfg.dailyMinutes || '∞',
         session: cfg.sessionMinutes,
@@ -30,6 +36,13 @@ module.exports = {
     if (sub === 'leave') {
       if (!voiceAi.stopSession(interaction.guildId, 'command')) throw new UserError('voiceai.notRunning');
       return reply.ok(interaction, 'voiceai.left', {}, true);
+    }
+    if (sub === 'summon') {
+      await interaction.deferReply();
+      const out = await voiceAi.summonToVoice({ guild: interaction.guild, invoker: interaction.member,
+        textChannel: interaction.channel, personaId: interaction.options.getString('member', true),
+        topic: interaction.options.getString('topic') || null });
+      return reply[out.ok ? 'ok' : 'warn'](interaction, 'voiceai.summon', { message: out.message });
     }
     // join
     if (!cfg.enabled) throw new UserError('voiceai.disabled');

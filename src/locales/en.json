@@ -599,6 +599,7 @@
     "reactList": "😀 Auto reactions"
   },
   "voiceai": {
+    "summon": "{message}",
     "joined": "🎙️ Joined {channel} and listening! Just talk to me. Session up to {session} min; `/voice-ai leave` to stop.",
     "left": "Left the voice channel. 👋",
     "notRunning": "No voice session is running.",

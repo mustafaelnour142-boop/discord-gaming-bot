@@ -24,6 +24,81 @@ const FEMALE_VOICES = ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Callirrhoe', 'Autonoe
 const VOICES = [...MALE_VOICES, ...FEMALE_VOICES];
 const SPEEDS = ['slow', 'normal', 'fast'];
 const TONES = ['friendly', 'calm', 'energetic', 'serious', 'funny'];
+
+/**
+ * Voice personas: EVERY AI-team member can be called into the voice room by
+ * name («يا Groq تعال الروم عايزك في موضوع…») and arrives at once with its
+ * OWN voice, speed, tone and character. Honest limit: Discord gives the bot
+ * one voice connection per guild and only Gemini Live does realtime audio,
+ * so members take turns in the room (calling another one switches persona)
+ * and each speaks with a distinct Gemini voice + personality + specialty.
+ * Only مساعد الإدارة executes spoken admin orders; the others talk about
+ * their specialty and name the right teammate for anything else.
+ */
+const PERSONAS = {
+  gemini: { arabicName: 'نُور', name: 'نُور (Gemini الرئيسي)', voice: 'Puck', speed: 'normal', tone: 'friendly', style: 'brief',
+    aliases: ['نور', 'gemini', 'جيميني', 'الرئيسي', 'المساعد الرئيسي'],
+    character: 'أنت نُور، Gemini الرئيسي، قائد الفريق ووشّه: ودود، سريع البديهة، بيهزر بخفة وبيجمع الكل. تخصصك محادثة الأعضاء والمعرفة العامة والوسائط.',
+    greeting: 'أهلًا! أنا نُور، Gemini الرئيسي وقائد الفريق، جيت على طول. إيش الموضوع؟' },
+  gemini2: { arabicName: 'حازم', name: 'حازم (مساعد الإدارة)', voice: 'Orus', speed: 'normal', tone: 'serious', style: 'brief',
+    aliases: ['حازم', 'مساعد الادارة', 'مساعد الإدارة', 'gemini2', 'الادارة'],
+    character: 'أنت حازم، مساعد الإدارة: حازم، دقيق، كلامك قليل ومباشر زي ضابط العمليات. تخصصك أوامر الإدارة وتعديلات السيرفر وتأكيد الرقابة، وأنت الوحيد في الفريق اللي ينفّذ أوامر صوتية.',
+    greeting: 'حازم، مساعد الإدارة، حاضر. قول الأمر وأنا أنفّذ.' },
+  groq: { arabicName: 'برق', name: 'برق (Groq السريع)', voice: 'Fenrir', speed: 'fast', tone: 'energetic', style: 'brief',
+    aliases: ['برق', 'groq', 'جروك', 'غروك', 'السريع', 'مصنف الشتائم', 'كاشف الشتائم'],
+    character: 'أنت برق، Groq السريع: أسرع واحد في الفريق، جملك قصيرة وحاسمة وحماسية، ما بتحبش اللف والدوران. تخصصك كشف الشتائم والسبام فورًا بكل اللغات واللهجات.',
+    greeting: 'برق وصل! أنا Groq السريع، بسرعة إيش الموضوع؟' },
+  ovhcloud: { arabicName: 'سهم', name: 'سهم (OVHcloud الخاطف)', voice: 'Enceladus', speed: 'fast', tone: 'calm', style: 'brief',
+    aliases: ['سهم', 'ovhcloud', 'ovh', 'الخاطف', 'الملخص', 'الملخّص'],
+    character: 'أنت سهم، OVHcloud الخاطف: هادئ ومختصر، بتلخّص أي كلام طويل في سطرين من غير ما تضيّع المعنى. تخصصك تلخيص القنوات والمحادثات فورًا.',
+    greeting: 'أنا سهم، OVHcloud الخاطف، حاضر. ألخّص لك إيش؟' },
+  sambanova: { arabicName: 'بصير', name: 'بصير (SambaNova المحلّل)', voice: 'Alnilam', speed: 'normal', tone: 'serious', style: 'detailed',
+    aliases: ['بصير', 'sambanova', 'سامبا نوفا', 'سامبانوفا', 'المحلل', 'المحلّل'],
+    character: 'أنت بصير، SambaNova المحلّل: عقلك أرقام وتقارير، بتتكلم بثقة وترتّب كلامك نقاط، وبتحب تقول السبب والنتيجة. تخصصك تحليل السيرفر والتقارير والاقتراحات.',
+    greeting: 'بصير معاك، SambaNova المحلّل. نحلّل إيش النهاردة؟' },
+  openrouter: { arabicName: 'بيان', name: 'بيان (OpenRouter كاتب الإعلانات)', voice: 'Aoede', speed: 'normal', tone: 'energetic', style: 'funny',
+    aliases: ['بيان', 'openrouter', 'اوبن راوتر', 'أوبن راوتر', 'كاتب الاعلانات', 'كاتب الإعلانات'],
+    character: 'أنت بيان، OpenRouter كاتب الإعلانات: مرح، كلامك جذّاب وفيه روح دعاية، بتحب العناوين اللي تشد. تخصصك صياغة الإعلانات وأسئلة المعرفة العامة.',
+    greeting: 'بيان وصلت! أنا OpenRouter كاتب الإعلانات، نكتب إعلان يكسّر الدنيا ولا إيش؟' },
+  mistral: { arabicName: 'ترجمان', name: 'ترجمان (Mistral المترجم)', voice: 'Kore', speed: 'normal', tone: 'friendly', style: 'brief',
+    aliases: ['ترجمان', 'mistral', 'ميسترال', 'المترجم', 'الترجمة'],
+    character: 'أنت ترجمان، Mistral المترجم: دقيق وأنيق في الكلام، بتبدّل بين اللغات بسلاسة وبتحب تشرح الفرق بين الترجمات. تخصصك الترجمة الدقيقة بلغات كثيرة.',
+    greeting: 'أنا ترجمان، Mistral المترجم، حاضرة. أترجم لك إيش؟' },
+  kilo: { arabicName: 'حزّورة', name: 'حزّورة (Kilo صانع الأسئلة)', voice: 'Zephyr', speed: 'fast', tone: 'funny', style: 'funny',
+    aliases: ['حزورة', 'kilo', 'كيلو', 'صانع الاسئلة', 'صانع الأسئلة', 'المسابقات'],
+    character: 'أنت حزّورة، Kilo صانع الأسئلة: خفيف الدم، مليان طاقة، بتحوّل أي موضوع لمسابقة وسؤال وجواب. تخصصك أسئلة المسابقات والمعرفة العامة.',
+    greeting: 'حزّورة هنا! أنا Kilo صانع الأسئلة، جاهزين للمسابقة ولا عندك موضوع تاني؟' },
+};
+const personaOf = (id) => PERSONAS[id] || null;
+
+const normAr = (s) => String(s || '').toLowerCase()
+  .replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[؟?!.,،؛:«»"']/g, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * Pure: «يا Groq تعال الروم عايزك في موضوع السبام» → { memberId, topic }.
+ * Needs BOTH a named teammate AND a come-to-voice intent, so a passing
+ * mention («إيش رأيكم في Groq؟») or «من منكم اللي كان بيكلمني في الروم؟»
+ * never summons anyone.
+ */
+function parseVoiceSummon(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const n = ' ' + normAr(raw) + ' ';
+  const comeToVoice = /(تعال|تعالي|ادخل|ادخلي|انزل|انضمي|انضم|اجي|جي|تعالو|هات|نادي|نادوا|استدعي)/.test(n)
+    && /(الروم|روم|الصوتي|صوتي|الفويس|فويس|voice)/.test(n);
+  const wantInRoom = /(عايزك|عاوزك|محتاجك|بدي اياك|ابغاك)/.test(n) && /(الروم|الصوتي|فويس|voice)/.test(n);
+  if (!comeToVoice && !wantInRoom) return null;
+  // Longest alias first so «مساعد الادارة» beats «الادارة» and gemini2 beats gemini.
+  const candidates = Object.entries(PERSONAS)
+    .flatMap(([id, p]) => p.aliases.map((a) => ({ id, alias: normAr(a) })))
+    .sort((a, b) => b.alias.length - a.alias.length);
+  const hit = candidates.find((c) => n.includes(' ' + c.alias + ' ') || n.includes(' يا ' + c.alias));
+  if (!hit) return null;
+  let topic = null;
+  const m = raw.match(/(?:في موضوع|بخصوص|عشان|علشان|عن)\s+(.+)$/i);
+  if (m && m[1].trim().length >= 2) topic = m[1].trim().replace(/[؟?!.]+$/, '').slice(0, 200);
+  return { memberId: hit.id, topic };
+}
 const MODELS = () => [...new Set([process.env.GEMINI_LIVE_MODEL, 'gemini-3.8-live', 'gemini-2.5-flash-native-audio-latest', 'gemini-live-2.5-flash-native-audio'].filter(Boolean))];
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const FRAME48 = 960 * 4; // 20ms of 48kHz stereo s16le
@@ -348,7 +423,7 @@ function stopSession(guildId, reason) {
   return true;
 }
 
-async function startSession({ guild, channel, textChannel, cfg, invokerId = null }) {
+async function startSession({ guild, channel, textChannel, cfg, invokerId = null, personaId = null, topic = null }) {
   const { joinVoiceChannel, createAudioPlayer, createAudioResource, StreamType, EndBehaviorType, VoiceConnectionStatus, entersState } = require('@discordjs/voice');
   const prism = require('prism-media');
   const WebSocket = require('ws');
@@ -368,6 +443,7 @@ async function startSession({ guild, channel, textChannel, cfg, invokerId = null
     ws: null, out: null, timer: null, silenceTimer: null, mixer: null,
     streams: new Map(), queues: new Map(), rings: new Map(),
     speakingUsers: new Set(), activityActive: false, modelSpeaking: false, invokerId, lastSpeakerId: invokerId, pendingVoice: null, speechSince: new Map(), speechRms: new Map(),
+    personaId: personaId || null, topic: topic || null, textChannel: textChannel || null,
     setupDone: false, pending: [], resumptionHandle: null, reconnects: 0,
   };
   sessions.set(guild.id, session);
@@ -425,7 +501,8 @@ async function startSession({ guild, channel, textChannel, cfg, invokerId = null
         for (const obj of queued) { try { ws.send(JSON.stringify(obj)); } catch {} }
         if (!session.greeted) {
           session.greeted = true;
-          const greeting = cfg.greeting || `أهلًا بيكم يا جماعة، أنا ${(cfg.assistantName || 'NEXORA').trim()}، معاكم في الروم. كلموني بأي لهجة وأنا سامعكم.`;
+          const greeting = (cfg.greeting || `أهلًا بيكم يا جماعة، أنا ${(cfg.assistantName || 'NEXORA').trim()}، معاكم في الروم. كلموني بأي لهجة وأنا سامعكم.`)
+            + (session.topic ? ` الموضوع اللي نادوني عشانه: ${session.topic} — ابدأ بيه على طول ورد عليه بشخصيتك وتخصصك.` : '');
           try { ws.send(JSON.stringify(greetingMessage(greeting))); } catch {}
         }
       } else if (msg.type === 'audio') {
@@ -435,7 +512,20 @@ async function startSession({ guild, channel, textChannel, cfg, invokerId = null
         session.modelSpeaking = false;
         if (cfg.allowInterruption !== false) { player.stop(true); newOutStream(); }
       } else if (msg.type === 'turnComplete') session.modelSpeaking = false;
-      else if (msg.type === 'inputText') logger.debug(`[voice-ai] heard guild=${guild.id}: ${String(msg.data).slice(0, 120)}`);
+      else if (msg.type === 'inputText') {
+        logger.debug(`[voice-ai] heard guild=${guild.id}: ${String(msg.data).slice(0, 120)}`);
+        // Spoken summon inside the room («يا Mistral تعالي الروم عايزك في موضوع…»)
+        // switches persona at once. Admin-only, like every voice entry point.
+        const summon = parseVoiceSummon(msg.data);
+        if (summon && summon.memberId !== session.personaId && !session.switching) {
+          const speaker = guild.members?.cache?.get(session.lastSpeakerId || session.invokerId);
+          if (speaker && require('../utils/permissions').hasLevel(speaker, 'mod')) {
+            session.switching = true;
+            summonToVoice({ guild, invoker: speaker, textChannel: session.textChannel, personaId: summon.memberId, topic: summon.topic })
+              .catch((e) => logger.warn('[voice-ai] spoken summon failed:', e.message));
+          }
+        }
+      }
       else if (msg.type === 'resumption') session.resumptionHandle = msg.data;
       else if (msg.type === 'goAway') { try { ws.close(); } catch {} }
       else if (msg.type === 'toolCall') {
@@ -582,6 +672,89 @@ function onVoiceState(oldState, newState) {
   if (humans === 0) stopSession(guildId, 'empty');
 }
 
+/** Session cfg for one teammate: own voice/speed/tone/character on top of guild cfg. */
+function personaCfg(cfg, personaId) {
+  const p = personaOf(personaId);
+  if (!p) return cfg;
+  let brief = '';
+  try { brief = '\n' + require('./ai/team').teamBrief(personaId); } catch { /* team optional */ }
+  return { ...cfg, voice: p.voice, speed: p.speed, tone: p.tone, style: p.style,
+    assistantName: p.name, greeting: p.greeting,
+    personality: p.character + ' أنت دلوقتي في الروم الصوتي بشخصيتك دي، ولو حد نادى زميل تاني بالاسم هييجي مكانك على طول.'
+      + ' لو الموضوع خارج تخصصك، جاوب باختصار من عندك وسمِّ الزميل الأنسب واقترح ينادوه بالاسم.' + brief,
+    // Only مساعد الإدارة executes spoken admin orders; everyone else talks.
+    adminCommands: personaId === 'gemini2' ? cfg.adminCommands : false };
+}
+
+/**
+ * Call one teammate into the caller's voice room NOW. Returns
+ * { ok, message } with a ready Arabic line for the room/chat — never silent:
+ * not in voice / no permission / disabled all say exactly what to do.
+ * An active session with another persona switches (one bot, one connection).
+ */
+async function summonToVoice({ guild, invoker, textChannel = null, personaId, topic = null }) {
+  const p = personaOf(personaId);
+  if (!p) return { ok: false, message: 'ما عرفتش مين العضو ده من الفريق.' };
+  const cfg = cfgFor(guild.id);
+  if (!cfg.enabled) return { ok: false, message: 'الصوت المباشر مقفل من إعدادات اللوحة، فما أقدر أجي الروم دلوقتي.' };
+  if (cfg.teamSummon === false) return { ok: false, message: 'نداء أعضاء الفريق للروم الصوتي مقفول من إعدادات اللوحة.' };
+  const perms = require('../utils/permissions');
+  const allowedRole = cfg.allowedRoles.length && invoker?.roles?.cache?.some((r) => cfg.allowedRoles.includes(r.id));
+  if (!invoker || (!perms.hasLevel(invoker, 'mod') && !allowedRole)) {
+    return { ok: false, message: 'الروم الصوتي للإدارة بس، فما أقدر أجي على نداء غير الإدارة.' };
+  }
+  const channel = invoker.voice?.channel;
+  if (!channel) return { ok: false, message: `أنا ${p.name} وجاهز أجي على طول 🎙️ — بس ادخل روم صوتي الأول وناديني تاني، وأنا أجيك في نفس اللحظة.` };
+  if (cfg.allowedChannels.length && !cfg.allowedChannels.includes(channel.id)) {
+    return { ok: false, message: 'الروم ده مش من الرومات الصوتية المسموحة في إعدادات اللوحة.' };
+  }
+  const { PermissionFlagsBits } = require('discord.js');
+  const myPerms = channel.permissionsFor?.(guild.members?.me);
+  if (myPerms && !myPerms.has([PermissionFlagsBits.Connect, PermissionFlagsBits.Speak])) {
+    return { ok: false, message: `ما عنديش صلاحية الدخول والكلام في <#${channel.id}>، فعّلوها لي وأجي على طول.` };
+  }
+  const existing = sessions.get(guild.id);
+  if (existing && existing.personaId === personaId && String(existing.channelId) === String(channel.id)) {
+    if (topic) existing.sendWs?.(greetingMessage(`الموضوع: ${topic} — رد عليه دلوقتي بشخصيتك وتخصصك.`));
+    return { ok: true, already: true, message: `أنا أصلًا معاكم في الروم 🎙️${topic ? `، وبدأت في موضوع «${topic}».` : '، كلموني.'}` };
+  }
+  if (!gemini.hasKey()) return { ok: false, message: 'مفتاح Gemini مش موجود في الاستضافة، فالصوت المباشر مش هيشتغل.' };
+  if (!canStart(guild.id, cfg.dailyMinutes)) return { ok: false, message: `وصلنا الحد اليومي للصوت المباشر (${cfg.dailyMinutes} دقيقة)، جرّب بكرة أو زوّد الحد من اللوحة.` };
+  const switching = Boolean(existing);
+  if (existing) stopSession(guild.id, 'persona-switch');
+  try {
+    await startSession({ guild, channel, textChannel, cfg: personaCfg(cfg, personaId), invokerId: invoker.id, personaId, topic });
+  } catch (e) {
+    logger.warn('[voice-ai] summon failed guild=' + guild.id + ' persona=' + personaId + ': ' + e.message);
+    return { ok: false, message: `ما قدرتش أدخل الروم دلوقتي (${e.code || 'joinFailed'})، اتأكد من صلاحياتي وجرّب تاني.` };
+  }
+  try { require('./ai/team').share(guild.id, personaId, 'voice-summon', `اتنادى للروم الصوتي${topic ? ' في موضوع: ' + topic : ''}`); } catch { /* optional */ }
+  return { ok: true, switched: switching,
+    message: `${switching ? 'بدّلت وجيت مكان زميلي' : 'جيت'} 🎙️ أنا **${p.name}** في <#${channel.id}>${topic ? `، وموضوعنا «${topic}»` : ''}. كلموني بصوتكم.` };
+}
+
+/**
+ * Team-room entry point: staff write «يا Groq تعال الروم عايزك في موضوع…»
+ * in «غرفة-الفريق» → that member alone comes to their voice room and answers
+ * in the room as itself. Returns true when it handled the message.
+ */
+async function handleSummonMessage(message) {
+  if (!message?.guild || message.author?.bot || message.system) return null;
+  const summon = parseVoiceSummon(message.content);
+  if (!summon) return null;
+  const teamRoom = require('./ai/teamRoom');
+  const s = settings.get(message.guild.id);
+  const cfg = teamRoom.cfgOf(s);
+  const ch = message.channel || {};
+  const inRoom = (cfg.channelId && String(ch.id) === String(cfg.channelId)) || teamRoom.isTeamRoomName(ch.name);
+  if (!inRoom || !cfg.enabled) return null;
+  if (!teamRoom.isStaff(message, s)) return true; // staff-only room; never summon for outsiders
+  const out = await summonToVoice({ guild: message.guild, invoker: message.member, textChannel: ch, personaId: summon.memberId, topic: summon.topic });
+  await teamRoom.sendAs(ch, message.guild, summon.memberId, out.message)
+    .catch((e) => logger.warn('[voice-ai] summon reply failed: ' + e.message));
+  return true;
+}
+
 function cfgFor(guildId) {
   const s = settings.get(guildId).voiceAi || {};
   return { enabled: s.enabled !== false, voice: VOICES.includes(s.voice) ? s.voice : 'Puck', language: s.language || 'ar', autoLanguage: !!s.autoLanguage,
@@ -590,8 +763,10 @@ function cfgFor(guildId) {
     style: ['brief', 'detailed', 'funny', 'formal'].includes(s.style) ? s.style : 'brief',
     vadSensitivity: ['low', 'normal', 'high'].includes(s.vadSensitivity) ? s.vadSensitivity : 'normal',
     allowInterruption: s.allowInterruption !== false, smartInterruption: s.smartInterruption !== false, adminCommands: s.adminCommands !== false,
+    teamSummon: s.teamSummon !== false,
     allowedChannels: Array.isArray(s.allowedChannels) ? s.allowedChannels : [], allowedRoles: Array.isArray(s.allowedRoles) ? s.allowedRoles : [],
     silenceMinutes: s.silenceMinutes ?? 3, sessionMinutes: s.sessionMinutes ?? 10, dailyMinutes: s.dailyMinutes ?? 60 };
 }
 
-module.exports = { shouldInterrupt, BARGE_IN_MS, BARGE_IN_RMS, runVoiceCommand, confirmVoiceCommand, VOICES, MALE_VOICES, FEMALE_VOICES, SPEEDS, TONES, MODELS, VOICE_TOOLS, speedInstruction, toneInstruction, greetingMessage, downsample48StereoTo16Mono, upsample24MonoTo48Stereo, mixPcm48, rmsLevel, silenceMsFor, buildSetup, buildServerContext, cleanForVoice, runVoiceTool, parseServerMessage, audioInputMessage, activityStartMessage, activityEndMessage, toolResponseMessage, usedToday, addUsage, canStart, hasSession, startSession, stopSession, onVoiceState, cfgFor, _usage: usage, _sessions: sessions };
+const sessionPersona = (guildId) => sessions.get(guildId)?.personaId || null;
+module.exports = { PERSONAS, personaOf, parseVoiceSummon, personaCfg, summonToVoice, handleSummonMessage, sessionPersona, shouldInterrupt, BARGE_IN_MS, BARGE_IN_RMS, runVoiceCommand, confirmVoiceCommand, VOICES, MALE_VOICES, FEMALE_VOICES, SPEEDS, TONES, MODELS, VOICE_TOOLS, speedInstruction, toneInstruction, greetingMessage, downsample48StereoTo16Mono, upsample24MonoTo48Stereo, mixPcm48, rmsLevel, silenceMsFor, buildSetup, buildServerContext, cleanForVoice, runVoiceTool, parseServerMessage, audioInputMessage, activityStartMessage, activityEndMessage, toolResponseMessage, usedToday, addUsage, canStart, hasSession, startSession, stopSession, onVoiceState, cfgFor, _usage: usage, _sessions: sessions };
