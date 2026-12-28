@@ -295,6 +295,10 @@ test('web app shell: PWA files, cache headers, friendly 404 and logout shortcut'
   assert.strictEqual(api404.status, 404); assert.strictEqual(api404.json.error, 'NOT_FOUND');
   const lo = await req('GET', '/logout');
   assert.strictEqual(lo.status, 302); assert.strictEqual(lo.headers.get('location'), '/#/logout');
+  for (const p of ['/dashboard', '/dashboard/']) {
+    const dash = await req('GET', p);
+    assert.strictEqual(dash.status, 302, p); assert.strictEqual(dash.headers.get('location'), '/', p);
+  }
 });
 
 test('dashboard i18n: every interface string exists in ar/en/de, every original page is still in the menu', () => {

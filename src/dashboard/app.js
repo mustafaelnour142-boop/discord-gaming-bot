@@ -446,6 +446,8 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
   }));
   app.get('/login-not-configured', (req, res) => res.type('html').send(pages.notConfigured()));
   app.get('/logout', (req, res) => res.redirect(302, '/#/logout'));
+  // common alias people type/share: the SPA lives at /, so /dashboard goes there
+  app.get(['/dashboard', '/dashboard/'], (req, res) => res.redirect(302, '/'));
   // friendly 404 page for unknown routes (API 404s stay JSON above)
   app.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? res.status(404).type('html').send(pages.notFound()) : next()));
 
