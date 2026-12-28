@@ -89,16 +89,35 @@ function isReplaceable(prompt) {
   return hits >= 2 && hits >= Math.ceil(opts.length / 2);
 }
 
+// Discord caps an onboarding prompt at 12 options (the client counter is
+// x/12; the API rejects the whole PUT with a form-body error above that).
+// Live failure 2026-12-28 (UCHIHA CLAN, after Manage Server was granted):
+// /setup anpassen returned editFailed and the old questions stayed, because
+// the country prompt carried 29 options (22 Arab countries + 7 continents)
+// and the language prompt 20. So long lists are split into several prompts
+// of at most 12 options each — every country/language is still offered.
+const MAX_OPTIONS = 12;
+const chunk = (arr, size = MAX_OPTIONS) => {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+};
+
 /** Pure question definitions (no Discord calls) honoring dashboard toggles. */
 function buildQuestions(cfg = {}) {
   const q = [];
-  if (cfg.country !== false) q.push({
-    key: 'country', title: TITLES.country, singleSelect: true, type: 1, // dropdown: 29 options
-    options: [
-      ...ARAB_COUNTRIES.map(([emoji, name]) => ({ emoji, title: name, description: 'دولة عربية', roleName: `${emoji} ${name}` })),
+  if (cfg.country !== false) {
+    const options = [
+      ...ARAB_COUNTRIES.map(([emoji, name]) => ({ emoji, title: name, description: 'دولة عربية — اختر من سؤال بلد واحد فقط', roleName: `${emoji} ${name}` })),
       ...CONTINENTS.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `${emoji} ${name}` })),
-    ],
-  });
+    ];
+    const parts = chunk(options);
+    parts.forEach((opts, i) => q.push({
+      key: i === 0 ? 'country' : `country${i + 1}`,
+      title: parts.length > 1 ? `${TITLES.country} (${i + 1}/${parts.length})` : TITLES.country,
+      singleSelect: true, type: 1, options: opts,
+    }));
+  }
   if (cfg.gender !== false) q.push({
     key: 'gender', title: TITLES.gender, singleSelect: true, type: 0,
     options: GENDERS.map(([emoji, name]) => ({ emoji, title: name, roleName: `${emoji} ${name}` })),
@@ -107,11 +126,44 @@ function buildQuestions(cfg = {}) {
     key: 'age', title: TITLES.age, singleSelect: true, type: 0,
     options: AGE_BRACKETS.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `🎂 ${name}` })),
   });
-  if (cfg.language !== false) q.push({
-    key: 'language', title: TITLES.language, singleSelect: false, type: 1, // dropdown, multi
-    options: LANGUAGES.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `🗣️ ${name}` })),
-  });
+  if (cfg.language !== false) {
+    const options = LANGUAGES.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `🗣️ ${name}` }));
+    const parts = chunk(options, 10); // 10 + 10 reads better than 12 + 8
+    parts.forEach((opts, i) => q.push({
+      key: i === 0 ? 'language' : `language${i + 1}`,
+      title: parts.length > 1 ? `${TITLES.language} (${i + 1}/${parts.length})` : TITLES.language,
+      singleSelect: false, type: 1, options: opts,
+    }));
+  }
   return q;
+}
+
+// Discord wants an id on every prompt AND option in the PUT body, even for
+// brand-new ones (it assigns its own on save). discord.js generates the
+// prompt id but passes option ids through untouched, so new options used to
+// go out with no id at all. Hand out unique placeholder snowflakes.
+let placeholderSeq = 0;
+function placeholderId() {
+  placeholderSeq = (placeholderSeq + 1) % 4096;
+  return ((BigInt(Date.now() - 1420070400000) << 22n) | BigInt(placeholderSeq)).toString();
+}
+
+// Turn a Discord API failure into a precise, actionable Arabic reason
+// instead of a bare «editFailed»: keep the API code and the nested
+// form-body errors (which field, which constraint) that Discord returned.
+function describeError(e) {
+  const bits = [];
+  const walk = (node, path) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node._errors)) {
+      for (const err of node._errors) bits.push(`${path ? `${path}: ` : ''}${err.message || err.code || ''}`.trim());
+    }
+    for (const [k, v] of Object.entries(node)) if (k !== '_errors') walk(v, path ? `${path}.${k}` : k);
+  };
+  walk(e?.rawError?.errors, '');
+  const detail = [...new Set(bits)].filter(Boolean).slice(0, 4).join('؛ ');
+  const head = [e?.code ? `كود Discord ${e.code}` : null, e?.message].filter(Boolean).join(' — ');
+  return detail ? `${head} (${detail})` : head || 'خطأ غير معروف من Discord';
 }
 
 const signature = (prompts) => JSON.stringify(prompts.map((p) => [p.title, [...p.options.values ? p.options.values() : p.options].map((o) => o.title)]));
@@ -182,47 +234,89 @@ async function sync(guild, { force = false } = {}) {
     createdRoles += 1;
     return role.id;
   };
+  // Default-channel constraint, checked BEFORE creating ~57 roles: while
+  // onboarding is enabled (or being enabled by /setup anpassen) Discord
+  // requires at least 7 default channels, at least 5 of which @everyone can
+  // send in. The old code only topped defaults up when enabling, took the
+  // first 7 viewable text channels (read-only ones included), and never
+  // checked the 5-sendable half — another way the whole PUT gets rejected.
+  // Repair the list from the guild's own channels: existing defaults first,
+  // then sendable channels, then other viewable ones.
+  const enabling = !current.enabled && force;
+  let defaultChannels = [...current.defaultChannels.keys()];
+  if (current.enabled || enabling) {
+    await guild.channels.fetch?.().catch(() => {});
+    const everyone = guild.roles.everyone;
+    const canSend = (c) => c && (c.type === 0 || c.type === 5)
+      && c.permissionsFor?.(everyone)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]);
+    const canView = (c) => c && (c.type === 0 || c.type === 5)
+      && c.permissionsFor?.(everyone)?.has(PermissionFlagsBits.ViewChannel);
+    const all = [...guild.channels.cache.values()];
+    const sendableCount = (ids) => ids.filter((id) => canSend(guild.channels.cache.get(id))).length;
+    for (const c of [...all.filter(canSend), ...all.filter(canView)]) {
+      if (defaultChannels.length >= 7 && sendableCount(defaultChannels) >= 5) break;
+      if (!defaultChannels.includes(c.id)) defaultChannels.push(c.id);
+    }
+    if (defaultChannels.length < 7 || sendableCount(defaultChannels) < 5) {
+      const error = `قنوات Anpassen الافتراضية ما تكفي شرط Discord: لازم 7 قنوات على الأقل، 5 منها يقدر @everyone يكتب فيها (الموجود الآن ${defaultChannels.length} قناة، ${sendableCount(defaultChannels)} قابلة للكتابة). افتحوا قنوات كتابة أكثر للأعضاء وبعدين جرّبوا /setup anpassen.`;
+      logger.warn(`[anpassen] ${guild.id}: default-channel constraint unmet (${defaultChannels.length} defaults, ${sendableCount(defaultChannels)} sendable)`);
+      await alertBlocked(guild, 'defaultChannels', error);
+      return { ok: false, skipped: 'defaultChannels', error, createdRoles: 0 };
+    }
+  }
+
+  // Kept prompts go back as-is, except options that grant neither a role nor
+  // a channel (e.g. their role was deleted): Discord refuses the whole edit
+  // over one such option, so drop just those options (and a prompt left
+  // empty). Emoji is preserved instead of silently stripped.
   const prompts = kept.map((p) => ({
     id: p.id, title: p.title, singleSelect: p.singleSelect, required: p.required,
     inOnboarding: p.inOnboarding, type: p.type,
-    options: [...p.options.values()].map((o) => ({
-      id: o.id, title: o.title, description: o.description || null,
-      roles: [...o.roles.keys()], channels: [...o.channels.keys()],
-    })),
-  }));
+    options: [...p.options.values()]
+      .map((o) => ({
+        id: o.id, title: o.title, description: o.description || null,
+        emoji: o.emoji ? { id: o.emoji.id || null, name: o.emoji.name || null, animated: !!o.emoji.animated } : null,
+        roles: [...o.roles.keys()], channels: [...o.channels.keys()],
+      }))
+      .filter((o) => o.roles.length || o.channels.length),
+  })).filter((p) => p.options.length);
+  // Pre-join (in_onboarding) questions stay few: the first part of each new
+  // question joins the flow only while the total is under 4, the remaining
+  // parts live in Channels & Roles (Anpassen) where members can still pick
+  // every country/language. Required only makes sense inside the flow.
+  let inFlow = prompts.filter((p) => p.inOnboarding).length;
   try {
     for (const q of questions) {
       const options = [];
       for (const o of q.options) {
-        options.push({ title: o.title, description: o.description || null, emoji: o.emoji, roles: [await ensureRole(o.roleName)] });
+        options.push({ id: placeholderId(), title: o.title, description: o.description || null, emoji: o.emoji, roles: [await ensureRole(o.roleName)] });
       }
-      prompts.push({ title: q.title, singleSelect: q.singleSelect, required: s.required === true, inOnboarding: true, type: q.type, options });
+      const firstPart = !/\d+$/.test(q.key);
+      const inOnboarding = firstPart && inFlow < 4;
+      if (inOnboarding) inFlow += 1;
+      prompts.push({
+        id: placeholderId(), title: q.title, singleSelect: q.singleSelect,
+        required: inOnboarding && s.required === true, inOnboarding, type: q.type, options,
+      });
     }
   } catch (e) {
-    logger.warn(`[anpassen] ${guild.id}: role creation failed: ${e.message}`);
-    await alertBlocked(guild, 'roleFailed', `ما قدرت أنشئ رتب أسئلة Anpassen (${e.message}). تأكدوا من صلاحية «إدارة الرتب» وحد الرتب في السيرفر.`);
-    return { ok: false, skipped: 'roleFailed', error: e.message, createdRoles };
+    const error = describeError(e);
+    logger.warn(`[anpassen] ${guild.id}: role creation failed: ${error}`);
+    await alertBlocked(guild, 'roleFailed', `ما قدرت أنشئ رتب أسئلة Anpassen (${error}). تأكدوا من صلاحية «إدارة الرتب» وحد الرتب في السيرفر.`);
+    return { ok: false, skipped: 'roleFailed', error, createdRoles };
   }
   const edit = { prompts, reason: 'NEXORA Anpassen: أسئلة تعريفية احترافية' };
   if (current.mode !== undefined) edit.mode = current.mode;
-  if (!current.enabled && force) { // explicit admin enable: Discord needs default channels
-    edit.enabled = true;
-    const defaults = [...current.defaultChannels.keys()];
-    if (defaults.length < 7) {
-      const text = [...guild.channels.cache.values()]
-        .filter((c) => c.type === 0 && c.permissionsFor?.(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))
-        .slice(0, 7).map((c) => c.id);
-      edit.defaultChannels = [...new Set([...defaults, ...text])];
-    }
-  } else if (!current.enabled) {
-    edit.enabled = false; // prompts exist but onboarding off: replace, don't flip
-  }
+  if (enabling) edit.enabled = true;
+  else if (!current.enabled) edit.enabled = false; // prompts exist but onboarding off: replace, don't flip
+  if (current.enabled || enabling) edit.defaultChannels = defaultChannels;
   try {
     await guild.editOnboarding(edit);
   } catch (e) {
-    logger.warn(`[anpassen] ${guild.id}: editOnboarding failed: ${e.message}`);
-    await alertBlocked(guild, 'editFailed', `ما قدرت أحدّث أسئلة Anpassen (${e.message}). الأسئلة القديمة لسه موجودة.`);
-    return { ok: false, skipped: 'editFailed', error: e.message, createdRoles };
+    const error = describeError(e);
+    logger.warn(`[anpassen] ${guild.id}: editOnboarding failed: ${error}`);
+    await alertBlocked(guild, 'editFailed', `ما قدرت أحدّث أسئلة Anpassen — رد Discord: ${error}. الأسئلة القديمة لسه موجودة.`);
+    return { ok: false, skipped: 'editFailed', error, createdRoles };
   }
   // Prove it landed: re-read and confirm the four new questions are there and
   // no replaceable old prompt survived. A 200 that changed nothing is a failure.
@@ -241,4 +335,4 @@ async function sync(guild, { force = false } = {}) {
   return { ok: true, questions: questions.length, createdRoles, kept: kept.length, deletedOld: deletedOld.length, deletedTitles: deletedOld.map((p) => p.title) };
 }
 
-module.exports = { ARAB_COUNTRIES, CONTINENTS, GENDERS, AGE_BRACKETS, LANGUAGES, TITLES, buildQuestions, isReplaceable, sync };
+module.exports = { ARAB_COUNTRIES, CONTINENTS, GENDERS, AGE_BRACKETS, LANGUAGES, TITLES, MAX_OPTIONS, buildQuestions, isReplaceable, describeError, sync };
