@@ -111,12 +111,26 @@ test('prompts exist but enabled=false: still replaced, flag not flipped', async 
   ] });
   const r = await ob.sync(guild);
   assert.equal(r.ok, true);
+  assert.equal(r.deletedOld, 2); // «احذف القديم»: old copies deleted, none kept
   assert.equal(r.kept, 1); // games prompt kept, region+language replaced
   assert.equal(guild.edited.enabled, false);
   const titles = guild.edited.prompts.map((p) => p.title);
   assert.ok(!titles.includes('منطقتك؟') && !titles.includes('لغتك؟'));
   assert.ok(titles.includes('إيش لعبتك المفضلة؟'));
   for (const t of Object.values(ob.TITLES)) assert.ok(titles.includes(t), t);
+});
+
+test('old prompts with spelling variants are deleted too, games survive', async () => {
+  const guild = fakeGuild({ prompts: [
+    prompt('p1', 'اختر منطقتك', ['شمال افريقيا', 'الشرق الاوسط', 'اوروبا']),
+    prompt('p2', 'بتتكلم ايه؟', ['عربى', 'انجليزى']),
+    prompt('p3', 'إيش لعبتك المفضلة؟', ['Fortnite', 'Free Fire', 'Roblox']),
+  ] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, true);
+  assert.equal(r.deletedOld, 2);
+  const titles = guild.edited.prompts.map((p) => p.title);
+  assert.deepEqual(titles.filter((t) => !Object.values(ob.TITLES).includes(t)), ['إيش لعبتك المفضلة؟']);
 });
 
 test('edit that does not land is reported, not claimed as synced', async () => {

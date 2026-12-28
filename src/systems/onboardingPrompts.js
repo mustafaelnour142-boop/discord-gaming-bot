@@ -68,14 +68,24 @@ const ANSWER_VOCAB = new Set([
   ...GENDERS.map(([, n]) => n), ...AGE_BRACKETS.map(([, n]) => n),
   ...LANGUAGES.flatMap(([, n, native]) => [n, native]),
   // common manual region/language answers that are not in the new lists
-  'الخليج', 'الشام', 'المغرب العربي', 'مصر والسودان', 'أوروبا وأمريكا', 'العربية', 'الإنجليزية',
-  'عربي', 'إنجليزي', 'English', 'Arabic', 'Deutsch', 'الألمانية', 'التركية',
-].map((x) => x.trim().toLowerCase()));
+  'الخليج', 'الخليج العربي', 'الشام', 'بلاد الشام', 'المغرب العربي', 'مصر والسودان',
+  'شمال أفريقيا', 'الشرق الأوسط', 'أوروبا وأمريكا', 'أمريكا', 'آسيا', 'أفريقيا',
+  'العربية', 'الإنجليزية', 'عربي', 'إنجليزي', 'انجليزي', 'فرنسي', 'ألماني', 'تركي',
+  'English', 'Arabic', 'Deutsch', 'الألمانية', 'التركية', 'الفرنسية',
+].map((x) => norm(x)));
+// Mustafa (2026-12-28): «احذف القديم» — old country/language (and gender/age)
+// prompts are DELETED and replaced by the new four; no old copy is kept.
+// Arabic spelling variants (إ/ا، ة/ه، ى/ي، diacritics, tatweel) must not let
+// an old prompt slip through, so matching runs on normalized text.
+function norm(x) {
+  return String(x || '').trim().toLowerCase()
+    .replace(/[ً-ٰٟـ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+}
 function isReplaceable(prompt) {
-  if (REPLACE.test(prompt.title || '')) return true;
+  if (REPLACE.test(prompt.title || '') || REPLACE.test(norm(prompt.title))) return true;
   const opts = [...(prompt.options?.values ? prompt.options.values() : prompt.options || [])];
   if (opts.length < 2) return false;
-  const hits = opts.filter((o) => ANSWER_VOCAB.has(String(o.title || '').trim().toLowerCase())).length;
+  const hits = opts.filter((o) => ANSWER_VOCAB.has(norm(o.title))).length;
   return hits >= 2 && hits >= Math.ceil(opts.length / 2);
 }
 
@@ -153,6 +163,7 @@ async function sync(guild, { force = false } = {}) {
 
   const questions = buildQuestions(s);
   const kept = existing.filter((p) => !isReplaceable(p));
+  const deletedOld = existing.filter((p) => isReplaceable(p) && !questions.some((q) => q.title === p.title));
   const wanted = [...kept.map((p) => p.title), ...questions.map((q) => q.title)];
   const existingTitles = [...current.prompts.values()].map((p) => p.title);
   const already = wanted.length === existingTitles.length
@@ -226,8 +237,8 @@ async function sync(guild, { force = false } = {}) {
       return { ok: false, skipped: 'verifyFailed', missing, survivors, createdRoles };
     }
   } catch (e) { logger.warn(`[anpassen] ${guild.id}: post-edit verify fetch failed: ${e.message}`); }
-  logger.info(`[anpassen] ${guild.id}: synced ${questions.length} questions (${createdRoles} roles created, ${kept.length} prompts kept)`);
-  return { ok: true, questions: questions.length, createdRoles, kept: kept.length };
+  logger.info(`[anpassen] ${guild.id}: synced ${questions.length} questions (${createdRoles} roles created, ${deletedOld.length} old prompts deleted, ${kept.length} prompts kept)`);
+  return { ok: true, questions: questions.length, createdRoles, kept: kept.length, deletedOld: deletedOld.length, deletedTitles: deletedOld.map((p) => p.title) };
 }
 
 module.exports = { ARAB_COUNTRIES, CONTINENTS, GENDERS, AGE_BRACKETS, LANGUAGES, TITLES, buildQuestions, isReplaceable, sync };
