@@ -471,6 +471,66 @@ function cosmeticFallbackText(result) {
   return lines.join('\n');
 }
 
+
+// ---------- local capabilities answer (no AI, no quota) ----------
+// «إيش هي قدراتك؟» must never depend on a provider: it is answered from the real
+// system registry (config/modules) filtered by what this guild has enabled.
+/** Pure: is this a question about the bot's own capabilities/features? */
+function isCapabilitiesQuestion(question) {
+  const q = String(question || '').trim();
+  if (!q || q.length > 120) return false;
+  if (/قدراتك|مميزاتك|أنظمتك|انظمتك|what can you do|your (features|capabilities|abilities)|was kannst du|deine (funktionen|fähigkeiten)/i.test(q)) return true;
+  return /(ايش|إيش|وش|شو|شنو|ماذا|ما)\s+(هي\s+)?(قدرات|مميزات|أنظمة|انظمة)/.test(q)
+    || /(ايش|إيش|وش|شو|شنو)\s+(تقدر|تستطيع)\s+(تعمل|تسوي|تقدم)/.test(q);
+}
+/** Pure: capabilities text from the system registry + this guild's enabled flags. */
+function capabilitiesAnswer(guildId, lang = 'ar') {
+  const { modules, isEnabled } = require('../config/modules');
+  const settingsObj = settings.get(guildId);
+  const on = modules.filter((m) => isEnabled(settingsObj, m));
+  const list = on.map((m) => m.emoji + ' ' + m.name).join(' • ');
+  if (lang === 'en') return '🤖 I am NEXORA, built by Mustafa Elnour. Systems running in this server (' + on.length + '):\n' + list + '\nAsk me anything here, or use `/help` for the commands.';
+  if (lang === 'de') return '🤖 Ich bin NEXORA, gebaut von Mustafa Elnour. Aktive Systeme in diesem Server (' + on.length + '):\n' + list + '\nFrag mich hier alles, oder nutze `/help` für die Befehle.';
+  return '🤖 أنا NEXORA، من تطوير Mustafa Elnour. الأنظمة الشغالة في السيرفر ده (' + on.length + '):\n' + list + '\nاسألني أي شي هنا، أو اكتب `/help` عشان تشوف الأوامر.';
+}
+
+// ---------- team handoff: Gemini down/quota -> a teammate answers instead ----------
+// The model chain in ask() shares ONE Gemini key, so quota exhaustion fails every
+// model at once. Before giving up, hand the question to the AI team (openaiCompat
+// providers + Groq) respecting dashboard enable/cap/model/order per provider.
+async function teammateAnswer({ guildId, question, history = [], grounding = '', server = '', prompt = {}, ctx = null, reason = '' }) {
+  const providers = require('./ai/providers');
+  const team = require('./ai/team');
+  const settingsObj = settings.get(guildId);
+  const pcfg = providers.cfgOf(settingsObj);
+  const cfg = ctx?.cfg || {};
+  const system = systemPrompt(grounding, server, { language: cfg.language, answerLength: cfg.answerLength, generalKnowledge: cfg.generalKnowledge, persona: cfg.persona, tone: cfg.tone, serverName: ctx?.guild?.name || null, ...prompt })
+    + '\nNOTE: you are covering for the main assistant (it failed: ' + String(reason).slice(0, 80) + '). You have NO tools and NO web access in this turn: answer only from the context above and your own knowledge, never invent links, prices or server facts.';
+  const messages = [{ role: 'system', content: system },
+    ...history.flatMap((t) => [{ role: 'user', content: String(t.q).slice(0, 700) }, { role: 'assistant', content: String(t.a).slice(0, 1000) }]),
+    { role: 'user', content: String(question).slice(0, 1500) }];
+  const compat = require('./ai/openaiCompat');
+  const attempt = (id) => async () => {
+    if (!providers.tryUse(settingsObj, id, guildId)) throw new Error(id + ' unavailable (disabled/no key/cap)');
+    if (id === 'groq') {
+      const groq = require('./ai/groq');
+      const { text } = await groq.chat(messages, { model: pcfg.groq.model || process.env.GROQ_MODEL || groq.CHAIN[0], timeout: 12_000, maxTokens: 800, jsonMode: false, temperature: 0.4 });
+      return text?.trim() ? { text: text.trim(), model: id } : null;
+    }
+    const { text, model } = await compat.chat(id, messages, { model: pcfg[id].model, timeout: 15_000, maxTokens: 800, temperature: 0.4 });
+    return text?.trim() ? { text: text.trim(), model: id + ':' + model } : null;
+  };
+  const ids = [...compat.IDS, 'groq'];
+  const { by, result, handoffs } = await team.runAsTeam({
+    guildId, task: 'chat', order: providers.ordered(settingsObj),
+    usage: (id) => providers.usedToday(guildId, id),
+    attempts: Object.fromEntries(ids.map((id) => [id, attempt(id)])),
+    note: (out, who) => 'غطّى محادثة عضو بدل Gemini الرئيسي',
+  });
+  if (result) logger.info('[fnai] Gemini failed, teammate ' + by + ' answered (handoffs: ' + handoffs.map((h) => h.from).join('>') + ')');
+  return result;
+}
+
 // ---------- the message handler ----------
 const T = {
   needSetup: '🤖 مساعد فورتنايت الذكي لسا مو مفعّل. على الإدارة إضافة المفتاح GEMINI_API_KEY في إعدادات الاستضافة (Render) وبعدها يشتغل.',
@@ -631,6 +691,15 @@ async function handleMessage(client, message) {
       }
     }
     if (!question) return 'empty'; // sticker only, or just the bot mention
+    // capabilities/features: answered locally from the system registry — no AI, no quota, never fails
+    if (!mediaParts.length && isCapabilitiesQuestion(question)) {
+      const cls0 = require('./ai/classify').classify(question);
+      const lang = cfg.language && cfg.language !== 'auto' ? cfg.language : cls0.lang;
+      const text = capabilitiesAnswer(g, lang);
+      await safeReply(message, text, null, cfg.feedbackButtons !== false);
+      require('./ai/usage').bump(g, { requests: 1, answered: 1, kind: 'bot' });
+      return 'answered-local';
+    }
     // staff command in the AI channel («اعطِ باند لفلان») -> AI admin assistant; members keep the read-only chat
     if (require('../utils/permissions').hasLevel(message.member, 'mod') && require('./aiadmin').looksLikeCommand(question)) {
       const st = await require('./aiadmin').handle({
@@ -712,6 +781,11 @@ async function handleMessage(client, message) {
         ({ text, model, tools } = await ask({ question, history: history0, previousBotText, grounding, server, ctx, prompt, media: mediaParts }));
         if (mediaParts.length) { try { require('../db/repositories').aimod.media.add(g, message.author.id, 'vision', true, model); } catch { /* best effort */ } }
       } catch (e) {
+        // Gemini (all models share one key) failed — quota/outage/cap: a teammate covers instead of the failure message.
+        // Vision questions stay Gemini-only (teammates here are text-only).
+        const mate = mediaParts.length ? null : await teammateAnswer({ guildId: g, question, history: history0, grounding, server, prompt, ctx, reason: e.message }).catch(() => null);
+        if (mate) { text = mate.text; model = mate.model; tools = [...tools, 'team-handoff']; }
+        else {
         // function calling / all models failed: answer cosmetic questions directly from the data, otherwise rethrow
         const q = extractCosmeticQuery(question);
         const result = q ? await require('./fncosmetics').searchCosmetic(q).catch(() => null) : null;
@@ -719,6 +793,7 @@ async function handleMessage(client, message) {
         if (!fb) throw e;
         logger.warn('[fnai] model failed (' + String(e.message).slice(0, 80) + '), answered from cosmetic data directly');
         text = fb; ctx.cosmetics.push(result);
+        }
       }
       // if the model answered a cosmetic question without looking it up, do the lookup ourselves and append the facts
       if (!ctx.cosmetics.length && COSMETIC_HINT.test(question) && LAST_SEEN_HINT.test(question) && cls.fortnite) {
@@ -758,5 +833,5 @@ function _reset() { answerCache.clear(); pointerAt.clear(); ignoreLogAt.clear();
 
 module.exports = {
   isEnabled, modelName, isTrigger, isHumanMessage, inAiChannel, channelAllowed, cleanQuestion, extractPlayerName, shopLine, statsLine, playerStats, checkLimits, consume, usageToday, dayKey, limitReply, systemPrompt,
-  fortniteContext, callGemini, ask, converse, handleMessage, getHistory, remember, loadHistory, saveHistory, memoryScope, finalizeAnswer, extractCosmeticQuery, cosmeticFallbackText, runTool, TOOL_DECLARATIONS, modelChain, toolsFor, cacheable, answerCacheKey, T, DEFAULT_MODEL, MODEL_CHAIN, MAX_REPLY_CHARS, MAX_TOOL_ROUNDS, LENGTHS, _reset,
+  fortniteContext, callGemini, ask, converse, handleMessage, getHistory, remember, loadHistory, saveHistory, memoryScope, finalizeAnswer, isCapabilitiesQuestion, capabilitiesAnswer, teammateAnswer, extractCosmeticQuery, cosmeticFallbackText, runTool, TOOL_DECLARATIONS, modelChain, toolsFor, cacheable, answerCacheKey, T, DEFAULT_MODEL, MODEL_CHAIN, MAX_REPLY_CHARS, MAX_TOOL_ROUNDS, LENGTHS, _reset,
 };
