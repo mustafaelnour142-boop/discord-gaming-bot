@@ -35,7 +35,7 @@ module.exports = {
   streams: { enabled: true, pingRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
-  aiAdmin: { enabled: true, channelId: null, // private staff channel «مساعد-الإدارة» auto-created on join/setup; dashboard page «مساعد الإدارة» (admin-only edits)
+  aiAdmin: { enabled: true, fullBot: true, channelId: null, // fullBot: «المساعد = البوت نفسه» — every bot system by natural language (dashboard switch, enforced server-side) // private staff channel «مساعد-الإدارة» auto-created on join/setup; dashboard page «مساعد الإدارة» (admin-only edits)
     report: { enabled: true, hour: 9, minute: 0, days: [0, 1, 2, 3, 4, 5, 6], showGoals: true, lastDay: null }, // morning staff report (days: 0=Sunday..6=Saturday; [] = never)
     alerts: { enabled: true, raid: true, spam: true, suspicious: true, alt: true }, // instant danger alerts by type in the admin channel
     health: { enabled: true, day: 5, hour: 9, minute: 0, lastWeek: null }, // weekly server-health analysis (default Friday 09:00, as before)

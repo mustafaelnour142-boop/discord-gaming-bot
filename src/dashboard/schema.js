@@ -70,7 +70,7 @@ function buildSchema(commandNames = []) {
     'tempVoice.hubChannel': T.channel('voice'), 'tempVoice.nameTemplate': T.str(100, { min: 1, nullable: false }), 'tempVoice.defaultLimit': T.int(0, 99),
     'inactive.days': T.int(1, 365),
     'weeklySummary.channelId': T.channel('text'), 'aiAdmin.channelId': T.channel('text'), 'weeklySummary.day': T.int(0, 6), 'weeklySummary.hour': T.int(0, 23),
-    'aiAdmin.report.enabled': T.bool(), 'aiAdmin.report.hour': T.int(0, 23), 'aiAdmin.report.minute': T.int(0, 59),
+    'aiAdmin.fullBot': T.bool(), 'aiAdmin.report.enabled': T.bool(), 'aiAdmin.report.hour': T.int(0, 23), 'aiAdmin.report.minute': T.int(0, 59),
     'aiAdmin.report.days': T.days(), 'aiAdmin.report.showGoals': T.bool(),
     'aiAdmin.alerts.enabled': T.bool(), 'aiAdmin.alerts.raid': T.bool(), 'aiAdmin.alerts.spam': T.bool(),
     'aiAdmin.alerts.suspicious': T.bool(), 'aiAdmin.alerts.alt': T.bool(),
