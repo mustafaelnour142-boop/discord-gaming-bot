@@ -269,7 +269,7 @@ async function askMember(id, question, guildId, settingsObj, mode = false) {
         + 'لو السؤال يخصك أنت أو دورك أو شغل عملته أنت، رد وعرّف بنفسك. '
         + 'لو عارف إنك مش أنت ومش دورك، رد فقط بـ[[SILENT]] بدون أي كلام آخر. '
       : 'سألت الفريق كله في غرفته الخاصة. ')
-    + 'رد بنفسك وباختصار (٣-٥ أسطر) من منظور تخصصك، ولو السؤال خارج تخصصك قول رأيك باختصار وسمِّ الزميل الأنسب. '
+    + 'رد بنفسك وباختصار (٣-٥ أسطر) من منظور تخصصك وأجب مباشرة. ممنوع تقول «دي شغلة زميلي» أو «خارج تخصصي» وتقف؛ لو الشغل يحتاج زميل، اكتب أنت الجزء اللي تقدر عليه كاملًا بلا قوالب فارغة ولا أقواس نائبة مثل [الموضوع]. '
     + 'لا تدّعِ تنفيذ أي إجراء في السيرفر؛ دي محادثة بس.\n' + team.teamBrief(id) + '\n' + team.contextFor(guildId);
   const text = String(question).slice(0, 1500);
   if (!['gemini', 'gemini2', 'groq'].includes(id)) {
@@ -320,38 +320,53 @@ function isStaff(message, settingsObj) {
  * (handled in onMessage). Returns member ids in team order.
  */
 const ALIASES = {
-  gemini: ['gemini الرئيسي', 'gemini', 'جيميني الرئيسي', 'جيميني', 'الرئيسي'],
-  gemini2: ['مساعد الادارة', 'gemini2', 'gemini 2', 'جيميني 2', 'مساعد الاداره'],
-  groq: ['groq السريع', 'groq', 'grok', 'جروك', 'غروك', 'السريع'],
-  ovhcloud: ['ovhcloud الخاطف', 'ovhcloud', 'ovh', 'الخاطف', 'الملخص'],
-  sambanova: ['sambanova', 'samba nova', 'سامبا نوفا', 'المحلل'],
-  openrouter: ['openrouter', 'open router', 'اوبن راوتر', 'كاتب الاعلانات'],
-  mistral: ['mistral', 'ميسترال', 'المترجم'],
-  kilo: ['kilo', 'كيلو', 'صانع الاسئله', 'صانع الاسئلة'],
+  gemini: ['نور', 'gemini الرئيسي', 'gemini', 'جيميني الرئيسي', 'جيميني', 'الرئيسي'],
+  gemini2: ['حازم', 'مساعد الادارة', 'gemini2', 'gemini 2', 'جيميني 2', 'مساعد الاداره'],
+  groq: ['برق', 'groq السريع', 'groq', 'grok', 'جروك', 'غروك', 'السريع'],
+  ovhcloud: ['سهم', 'ovhcloud الخاطف', 'ovhcloud', 'ovh', 'الخاطف', 'الملخص'],
+  sambanova: ['بصير', 'sambanova', 'samba nova', 'سامبا نوفا', 'المحلل'],
+  openrouter: ['بيان', 'openrouter', 'open router', 'اوبن راوتر', 'كاتب الاعلانات'],
+  mistral: ['ترجمان', 'mistral', 'ميسترال', 'المترجم'],
+  kilo: ['حزوره', 'حزورة', 'kilo', 'كيلو', 'صانع الاسئله', 'صانع الاسئلة'],
 };
 function addressedMembers(question) {
   const { IDS } = require('./team');
-  // Normalize like channel names, then flatten punctuation to spaces but
-  // keep @ so a typed @name stays detectable.
   const text = ' ' + norm(question).replace(/ـ/g, '')
     .replace(/[^\p{L}\p{N}@]+/gu, ' ').replace(/\s+/g, ' ').trim() + ' ';
-  const found = new Set();
+  // «يا فريق» / «كل الفريق» is a call to everyone, even beside a name.
+  if (/(?:^|\s)(?:يا|هي)\s?(?:فريق|الفريق)(?=\s|$)|(?:^|\s)(?:كل|جميع)\s(?:الفريق|الذكاءات|الاعضاء)(?=\s|$)/.test(text)) return [...IDS];
+  const events = []; // { id, pos, end, kind: 'call' | 'directive' }
   for (const id of IDS) {
     for (const raw of ALIASES[id] || []) {
       const alias = norm(raw).replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
       if (!alias) continue;
       const a = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const called =
-        new RegExp('@\\s?' + a + '(?=\\s|$)').test(text) // @Groq anywhere
-        || new RegExp('(?:^|\\s)و?(?:يا|هي|هاي|اهلا|مرحبا)\\s?' + a + '(?=\\s|$)').test(text) // يا Groq
-        || new RegExp('^\\s?(?:السلام عليكم|هلا|اهلا|مرحبا)?\\s?' + a + '(?=\\s|$)').test(text) // Groq، …
-        || new RegExp('(?:^|\\s)(?:اسال|كلم|قول ل|قل ل|خلي|نادى|نادي)\\s?' + a + '(?=\\s|$)').test(text); // اسأل Groq
-      if (called) { found.add(id); break; }
+      const patterns = [
+        ['call', new RegExp('@\\s?' + a + '(?=\\s|$)', 'g')],
+        ['call', new RegExp('(?:^|\\s)و?(?:يا|هي|هاي|اهلا|مرحبا)\\s?' + a + '(?=\\s|$)', 'g')],
+        ['call', new RegExp('^\\s?(?:السلام عليكم|هلا|اهلا|مرحبا)?\\s?' + a + '(?=\\s|$)', 'g')],
+        ['directive', new RegExp('(?:^|\\s)(?:اسال|كلم|قول ل|قل ل|خلي|نادى|نادي)\\s?' + a + '(?=\\s|$)', 'g')],
+      ];
+      for (const [kind, re] of patterns) {
+        for (const m of text.matchAll(re)) events.push({ id, pos: m.index, end: m.index + m[0].length, kind });
+      }
     }
   }
-  // «يا فريق» / «كل الفريق» is a call to everyone, even beside a name.
-  if (/(?:^|\s)(?:يا|هي)\s?(?:فريق|الفريق)(?=\s|$)|(?:^|\s)(?:كل|جميع)\s(?:الفريق|الذكاءات|الاعضاء)(?=\s|$)/.test(text)) return [...IDS];
-  return IDS.filter((id) => found.has(id));
+  if (!events.length) return [];
+  events.sort((x, y) => x.pos - y.pos || y.end - x.end);
+  const calls = events.filter((e) => e.kind === 'call');
+  if (!calls.length) return IDS.filter((id) => events.some((e) => e.id === id));
+  // The FIRST call is who must answer. A teammate merely mentioned later in
+  // the sentence («يا بيان اكتب الصيغة وقول ل حازم ينفذه») is the object of
+  // the request, not a second addressee — only an adjacent joint call
+  // («يا بيان ويا حازم») adds another answerer.
+  const primary = calls[0];
+  const chosen = new Set([primary.id]);
+  for (const e of calls.slice(1)) {
+    const between = text.slice(primary.end, e.pos);
+    if (e.pos - primary.end <= 14 && /^\s*و?\s*$/.test(between)) chosen.add(e.id);
+  }
+  return IDS.filter((id) => chosen.has(id));
 }
 
 /**
@@ -400,6 +415,136 @@ async function repliedMember(message) {
   } catch { return null; }
 }
 
+
+/** ---- Execution requests in the room: talk is not enough, DO it. ----
+ * «مين يقدر يقول للأعضاء اليوم 10 مساء حنلعب فورتنايت عن طريق استطلاع رأي؟»
+ * and its follow-up «يا بيان اكتب الصيغة وقول ل حازم ينفذه» must end with a
+ * real poll in a member channel: بيان writes the actual wording from the
+ * conversation context (never an empty template), حازم executes it and
+ * reports back with the link. Everyone else stays silent. */
+const flat = (t) => ' ' + norm(t).replace(/ـ/g, '').replace(/[^\p{L}\p{N}@]+/gu, ' ').replace(/\s+/g, ' ').trim() + ' ';
+function parseExecution(question, history = []) {
+  const q = flat(question);
+  const ctx = [...history, question].join('\n');
+  const pollQ = /استطلاع|تصويت|poll/.test(q);
+  const announceQ = /اعلان|announce/.test(q);
+  const wantsAction = /نفذ|ينفذ|انشر|اعمل|اكتب الصيغه|قول للاعضاء|يقول للاعضاء|بلغ الاعضاء|اعلن|مين يقدر|من يقدر/.test(q);
+  if (/رايكم|رأيكم/.test(q) && !/نفذ|انشر/.test(q)) return null; // opinion question, not an order
+  if (pollQ && wantsAction) return { kind: 'poll', context: ctx };
+  if (announceQ && wantsAction) return { kind: 'announce', context: ctx };
+  // Follow-up with no topic of its own («اكتب الصيغة وقول ل حازم ينفذه»):
+  // inherit the pending poll/announcement from the room conversation.
+  if (/اكتب الصيغه|ينفذه|نفذه|نفذها|انشره|انشرها/.test(q)) {
+    const h = flat(history.join(' '));
+    if (/استطلاع|تصويت|poll/.test(h)) return { kind: 'poll', context: ctx };
+    if (/اعلان|announce/.test(h)) return { kind: 'announce', context: ctx };
+  }
+  return null;
+}
+const PLACEHOLDER = /\[[^\]]{1,40}\]|<[^>]{1,40}>|الموضوع\]|اسم القناة|الشروط أو المدة/;
+function fallbackPoll(context) {
+  const t = flat(context);
+  const game = /فورتنايت|fortnite/.test(t) ? 'فورتنايت' : /فري فاير|free fire/.test(t) ? 'فري فاير'
+    : /روبلوكس|roblox/.test(t) ? 'روبلوكس' : /gta/.test(t) ? 'GTA' : null;
+  const time = /(\d{1,2})(?::(\d{2}))?\s*(مساء|صباحا|صباحًا|ظهرا|عصرا|ليلا)/.exec(String(context));
+  const day = /اليوم/.test(t) ? 'اليوم ' : /بكره|غدا|غدًا/.test(t) ? 'بكرة ' : '';
+  const when = time ? `الساعة ${time[1]}${time[2] ? ':' + time[2] : ''} ${time[3]}` : '';
+  const question = game
+    ? `🎮 مين جاهز نلعب ${game} ${day}${when}؟`.replace(/\s+/g, ' ').trim()
+    : '📊 إيش رأيكم؟ صوّتوا هنا 👇';
+  return { question, options: ['جاهز ✅', 'مش جاهز ❌', 'يمكن 🤔'] };
+}
+function parseDraftPoll(text) {
+  const lines = String(text || '').split('\n').map((l) => l.replace(/^[\s\-•*\d.)]+/, '').trim()).filter(Boolean);
+  if (lines.length < 3 || PLACEHOLDER.test(lines.join(' '))) return null;
+  const question = lines[0].slice(0, 240);
+  const options = lines.slice(1, 5).map((o) => o.slice(0, 55)).filter((o) => o.length >= 2);
+  if (!/[؟?]/.test(question) || options.length < 2) return null;
+  return { question, options };
+}
+async function draftPoll(askFn, context, guildId, s) {
+  try {
+    const out = await askFn('openrouter',
+      'اكتب صيغة استطلاع رأي حقيقية للأعضاء من هذا الطلب وسياقه، بدون أي قوالب أو أقواس نائبة. '
+      + 'أعد سطر السؤال فقط ثم كل خيار في سطر (٣ خيارات). الطلب والسياق:\n' + String(context).slice(0, 1200),
+      guildId, s, 'addressed');
+    return parseDraftPoll(out) || fallbackPoll(context);
+  } catch { return fallbackPoll(context); }
+}
+async function draftAnnounce(askFn, context, guildId, s) {
+  try {
+    const out = await askFn('openrouter',
+      'اكتب نص إعلان حقيقي قصير وجذاب للأعضاء من هذا الطلب وسياقه، بدون قوالب أو أقواس نائبة. أعد نص الإعلان فقط:\n'
+      + String(context).slice(0, 1200), guildId, s, 'addressed');
+    const clean = String(out || '').trim();
+    if (clean.length >= 20 && !PLACEHOLDER.test(clean)) return clean.slice(0, 1500);
+  } catch { /* fall through */ }
+  const topic = String(context).split('\n').filter(Boolean).at(-1) || 'إعلان جديد';
+  return '📣 **إعلان**\n' + topic.replace(/يا\s*\S+\s*/, '').slice(0, 500);
+}
+/** Member-facing channel for the poll/announcement (never the staff room). */
+function pickMemberChannel(guild, settingsObj, question) {
+  const cache = guild.channels?.cache;
+  if (!cache) return null;
+  const all = [...cache.values()].filter((c) => isText(c) && c.send && !isTeamRoomName(c.name)
+    && !/مساعد-الادارة|مساعد-الإدارة|staff|تذاكر|tickets/i.test(c.name || ''));
+  const mentioned = /<#(\d{17,20})>/.exec(String(question || ''));
+  if (mentioned) { const c = all.find((x) => String(x.id) === mentioned[1]); if (c) return c; }
+  const ids = [settingsObj?.channels?.announcements, settingsObj?.channels?.news,
+    settingsObj?.channels?.updates, settingsObj?.channels?.main, settingsObj?.channels?.general].filter(Boolean);
+  for (const id of ids) { const c = all.find((x) => String(x.id) === String(id)); if (c) return c; }
+  return all.find((c) => /اعلان|إعلان|announce|news|اخبار|أخبار/i.test(c.name || ''))
+    || all.find((c) => /main|general|شات|عام/i.test(c.name || ''))
+    || (guild.systemChannel && all.includes(guild.systemChannel) ? guild.systemChannel : null)
+    || all[0] || null;
+}
+async function roomHistory(message) {
+  try {
+    const fetched = await message.channel?.messages?.fetch?.({ limit: 25 });
+    const msgs = fetched ? [...(fetched.values ? fetched.values() : fetched)] : [];
+    return msgs.filter((m) => m && String(m.id) !== String(message.id))
+      .sort((a, b) => (a.createdTimestamp || 0) - (b.createdTimestamp || 0))
+      .map((m) => String(m.content || m.embeds?.[0]?.description || '').trim())
+      .filter(Boolean).slice(-12);
+  } catch { return []; }
+}
+/** بيان drafts, حازم executes, confirmation with link. Returns true. */
+async function executeTeamRequest(message, s, askFn, exec) {
+  const guild = message.guild; const room = message.channel;
+  const target = pickMemberChannel(guild, s, message.content);
+  if (!target) {
+    await sendAs(room, guild, 'gemini2', 'ما لقيت قناة أعضاء أنشر فيها. عيّنوا قناة إعلانات/أخبار من الداشبورد وحأنفذ على طول. ⚠️').catch(() => {});
+    return true;
+  }
+  try {
+    if (exec.kind === 'poll') {
+      const draft = await draftPoll(askFn, exec.context, guild.id, s);
+      await sendAs(room, guild, 'openrouter',
+        `كتبت الصيغة من كلامكم وسلمتها لحازم ينفذها:\n**${draft.question}**\n${draft.options.map((o) => '• ' + o).join('\n')}`).catch(() => {});
+      const repos = require('../../db/repositories');
+      const id = repos.polls.create({ guildId: guild.id, channelId: target.id, question: draft.question,
+        options: draft.options, multiple: false, anonymous: false, roleId: null, endsAt: null, authorId: message.author.id });
+      const poll = repos.polls.get(id);
+      const msg = await target.send(require('../polls').render(guild.id, poll));
+      if (msg?.id) repos.polls.setMessage(id, msg.id);
+      const link = msg?.id ? `\nhttps://discord.com/channels/${guild.id}/${target.id}/${msg.id}` : '';
+      await sendAs(room, guild, 'gemini2', `نفذت ✅ الاستطلاع اتنشر في <#${target.id}> والأعضاء يقدروا يصوتوا دلوقتي.${link}`).catch(() => {});
+    } else {
+      const text = await draftAnnounce(askFn, exec.context, guild.id, s);
+      await sendAs(room, guild, 'openrouter', 'كتبت الإعلان وسلمته لحازم ينشره:\n' + text).catch(() => {});
+      const msg = await target.send({ content: text, allowedMentions: { parse: [] } });
+      const link = msg?.id ? `\nhttps://discord.com/channels/${guild.id}/${target.id}/${msg.id}` : '';
+      await sendAs(room, guild, 'gemini2', `نفذت ✅ الإعلان اتنشر في <#${target.id}>.${link}`).catch(() => {});
+    }
+    try { require('../../db/repositories').ai.audit.add(guild.id, message.author.id, 'teamroom_' + exec.kind, { channel: target.id }, true, 'AI team room'); } catch { /* best effort */ }
+  } catch (e) {
+    logger.warn('[ai-team-room] execute failed guild=' + guild.id + ': ' + e.message);
+    await sendAs(room, guild, 'gemini2',
+      'حاولت أنفذ وما قدرتش: ' + String(e.message).slice(0, 160) + ' ⚠️').catch(() => {});
+  }
+  return true;
+}
+
 const asking = new Set(); // guildIds with a team round in flight
 /**
  * Staff ask in the room → a member called by name/mention/reply answers
@@ -423,6 +568,11 @@ async function onMessage(message, askFn = askMember) {
   asking.add(message.guild.id);
   try {
     await ch.sendTyping?.().catch(() => {});
+    // Execution order (poll/announcement, incl. follow-ups inheriting the
+    // topic from the room): بيان drafts, حازم executes, the rest stay silent.
+    const history = await roomHistory(message);
+    const exec = parseExecution(question, history);
+    if (exec) return await executeTeamRequest(message, s, askFn, exec);
     const { IDS } = require('./team');
     // Called by name/mention/reply → only the called member(s) answer;
     // no call → the whole team answers.
@@ -543,4 +693,4 @@ function report(guildId, event) {
 }
 
 function _reset() { queues.clear(); registry.clear(); webhooks.clear(); alertedAt.clear(); asking.clear(); }
-module.exports = { CHANNEL_NAME, IDENTITY, displayName, avatarOf, ensureChannel, report, flush, messageFor, lineFor, friendlyReason, channelOverwrites, cfgOf, isTeamRoomName, onMessage, askMember, addressedMembers, semanticDirection, isStaff, sendAs, _reset, _registry: registry };
+module.exports = { CHANNEL_NAME, IDENTITY, displayName, avatarOf, ensureChannel, report, flush, messageFor, lineFor, friendlyReason, channelOverwrites, cfgOf, isTeamRoomName, onMessage, askMember, addressedMembers, semanticDirection, parseExecution, fallbackPoll, parseDraftPoll, pickMemberChannel, isStaff, sendAs, _reset, _registry: registry };
