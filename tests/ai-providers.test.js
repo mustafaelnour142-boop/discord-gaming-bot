@@ -5,7 +5,7 @@ const providers = require('../src/systems/ai/providers');
 const { sanitizeProviders } = require('../src/dashboard/aiRoutes');
 
 test('providers: order normalization keeps a valid permutation', () => {
-  assert.deepEqual(providers.normalizeOrder(['gemini', 'gemini', 'nope']), ['gemini', 'groq', 'gemini2', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface']);
+  assert.deepEqual(providers.normalizeOrder(['gemini', 'gemini', 'nope']), ['gemini', 'groq', 'gemini2', 'ovhcloud', 'sambanova', 'openrouter', 'mistral', 'kilo']);
   assert.deepEqual(providers.normalizeOrder(null), providers.DEFAULT_ORDER);
   assert.deepEqual(providers.ordered({ aiProviders: { fallbackOrder: ['gemini2', 'gemini', 'groq'] } }, ['gemini', 'gemini2']), ['gemini2', 'gemini']);
 });
@@ -61,7 +61,7 @@ test('dashboard sanitizeProviders: validates, clamps, rejects key values and bad
   assert.deepEqual(out.gemini, { enabled: false, model: 'gemini-3.6-flash', dailyCap: 500 });
   assert.equal(out.groq.dailyCap, 0);
   assert.equal(out.gemini2.model, null);
-  assert.deepEqual(out.fallbackOrder, ['gemini', 'groq', 'gemini2', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface']);
+  assert.deepEqual(out.fallbackOrder, ['gemini', 'groq', 'gemini2', 'ovhcloud', 'sambanova', 'openrouter', 'mistral', 'kilo']);
   assert.throws(() => sanitizeProviders({ fallbackOrder: ['openai'] }), /ترتيب/);
   assert.throws(() => sanitizeProviders({ gemini: { model: 'bad model!' } }), /نموذج/);
   const withKey = sanitizeProviders({ gemini: { apiKey: 'should-be-ignored' } });

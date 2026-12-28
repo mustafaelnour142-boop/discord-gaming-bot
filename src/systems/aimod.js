@@ -220,7 +220,7 @@ async function classifySmart({ cfg, content, context, rules, examples, guildId =
         const th = thresholds(cfg);
         const borderline = v.violation && v.confidence >= th.log && v.confidence < th.auto;
         if (borderline) {
-          // Second opinion job: Hugging Face first (its primary role), then Cerebras, then Gemini confirm.
+          // Second opinion job: SambaNova first (its role), then OVHcloud, then Gemini confirm. Never Kilo (free prompts may be logged).
           for (const secondId of team.route('second-opinion', order, (x) => providers.usedToday(guildId, x))) {
             if (secondId === 'groq' || !providers.usable(s, secondId, guildId)) continue;
             try {

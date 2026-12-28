@@ -39,7 +39,7 @@ function reset() {
   require('../src/systems/ai/providers')._reset();
   require('../src/systems/ai/team')._reset();
   require('../src/systems/ai/openaiCompat')._reset();
-  for (const k of ['OPENROUTER_API_KEY', 'MISTRAL_API_KEY', 'SAMBANOVA_API_KEY', 'CEREBRAS_API_KEY', 'HF_API_KEY', 'HUGGINGFACE_API_KEY', 'GROQ_API_KEY']) delete process.env[k];
+  for (const k of ['OPENROUTER_API_KEY', 'MISTRAL_API_KEY', 'SAMBANOVA_API_KEY', 'OVHCLOUD_API_KEY', 'KILO_API_KEY', 'KILO_API_KEY', 'GROQ_API_KEY']) delete process.env[k];
   process.env.GEMINI_API_KEY = 'test-key';
 }
 

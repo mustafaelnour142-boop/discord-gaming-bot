@@ -28,11 +28,11 @@ const IDENTITY = {
   gemini: { emoji: '💎', color: 0x4285f4, seed: 'nexora-gemini' },
   gemini2: { emoji: '🛡️', color: 0x8b5cf6, seed: 'nexora-admin' },
   groq: { emoji: '⚡', color: 0xf55036, seed: 'nexora-groq' },
-  cerebras: { emoji: '🚀', color: 0x00b3a4, seed: 'nexora-cerebras' },
+  ovhcloud: { emoji: '🚀', color: 0x00b3a4, seed: 'nexora-ovhcloud' },
   sambanova: { emoji: '📊', color: 0xff8a00, seed: 'nexora-sambanova' },
   openrouter: { emoji: '✍️', color: 0x2ecc71, seed: 'nexora-openrouter' },
   mistral: { emoji: '🌍', color: 0xff7000, seed: 'nexora-mistral' },
-  huggingface: { emoji: '🤗', color: 0xffd21e, seed: 'nexora-huggingface' },
+  kilo: { emoji: '🤗', color: 0xffd21e, seed: 'nexora-kilo' },
   system: { emoji: '🧠', color: 0x5865f2, seed: 'nexora-team' },
 };
 const identityOf = (id) => IDENTITY[id] || IDENTITY.system;
@@ -174,7 +174,8 @@ async function ensureChannel(guild, botId) {
 function friendlyReason(reason, status) {
   const r = String(reason || '');
   const code = Number(status) || 0; // code shown only when caller passes it (handoff lines stay sanitized)
-  if (code === 402 || /\b402\b/.test(r) || /billing|credits|insufficient|payment|pay-as-you-go/i.test(r)) return 'حسابي المجاني ما عادش يشمل API — محتاج تفعيل دفع/رصيد عند المزوّد' + (code ? ' (402)' : '');
+  if (/data policy|privacy|publication|training/i.test(r)) return 'إعدادات الخصوصية في حسابي مانعة النماذج المجانية — فعّل Free model training/publication من openrouter.ai/settings/privacy' + (code ? ' (' + code + ')' : '');
+  if (code === 402 || /\b402\b/.test(r) || /billing|credits|insufficient|payment|pay-as-you-go/i.test(r)) return 'المزوّد طلب دفع/رصيد على النموذج ده — جرّبت البدائل المجانية' + (code ? ' (402)' : '');
   if (code === 401 || code === 403 || /unauthorized|invalid.*key|api key/i.test(r)) return 'مفتاحي عند المزوّد مرفوض — محتاج مراجعة المفتاح في Render (' + (code || 401) + ')';
   if (code === 404 || /\b404\b/.test(r) || /decommission|does not exist|not found|no longer/i.test(r)) return 'النموذج اللي كنت بستخدمه اتشال من عند المزوّد' + (code ? ' (404)' : '');
   if (code === 429 || /quota|rate|limit|cap/i.test(r)) return 'وصلت لحدّي دلوقتي' + (code ? ' (429)' : '');

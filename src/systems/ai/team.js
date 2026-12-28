@@ -22,21 +22,21 @@ const MEMBERS = {
   groq: { id: 'groq', name: 'Groq السريع', role: 'insult-moderation',
     primary: 'classify', skills: ['classify', 'moderation', 'quick-text'],
     desc: 'المصنّف السريع: كشف الشتائم والسبام فورًا بكل اللغات' },
-  cerebras: { id: 'cerebras', name: 'Cerebras الخاطف', role: 'fast-chat-classify',
-    primary: 'summarize', skills: ['summarize', 'classify', 'quick-text', 'chat'],
-    desc: 'الملخّص الخاطف: تلخيص القنوات والمحادثات فورًا + تصنيف احتياطي' },
+  ovhcloud: { id: 'ovhcloud', name: 'OVHcloud الخاطف', role: 'fast-chat-classify',
+    primary: 'summarize', skills: ['summarize', 'classify', 'quick-text', 'chat', 'second-opinion'],
+    desc: 'الملخّص الخاطف: تلخيص القنوات والمحادثات فورًا + تصنيف احتياطي (مجاني بدون مفتاح)' },
   sambanova: { id: 'sambanova', name: 'SambaNova', role: 'fast-chat-classify',
-    primary: 'analysis', skills: ['analysis', 'report', 'chat', 'classify', 'knowledge'],
+    primary: 'analysis', skills: ['analysis', 'report', 'chat', 'classify', 'knowledge', 'second-opinion'],
     desc: 'المحلّل: تحليل السيرفر والتقارير والاقتراحات بنماذج Llama كبيرة' },
   openrouter: { id: 'openrouter', name: 'OpenRouter', role: 'chat-knowledge',
     primary: 'announce', skills: ['announce', 'knowledge', 'general', 'chat', 'summarize'],
     desc: 'كاتب الإعلانات والمعرفة: صياغة إعلانات جذابة وأسئلة معرفة عامة بنماذج مجانية' },
   mistral: { id: 'mistral', name: 'Mistral', role: 'chat-translate',
     primary: 'translate', skills: ['translate', 'chat', 'summarize', 'knowledge'],
-    desc: 'المترجم: ترجمة دقيقة بلغات كثيرة + محادثة وتلخيص احتياطي' },
-  huggingface: { id: 'huggingface', name: 'Hugging Face', role: 'chat-translate-classify',
-    primary: 'quiz', skills: ['quiz', 'second-opinion', 'classify', 'translate', 'chat'],
-    desc: 'صانع الأسئلة والرأي الثاني: أسئلة مسابقات ورأي ثانٍ في حالات الرقابة الحدّية' },
+    desc: 'المترجم: ترجمة دقيقة بلغات كثيرة + محادثة وتلخيص احتياطي (Mistral Small مجانًا عبر OVHcloud)' },
+  kilo: { id: 'kilo', name: 'Kilo', role: 'quiz-general',
+    primary: 'quiz', skills: ['quiz', 'general', 'knowledge', 'chat'],
+    desc: 'صانع الأسئلة: أسئلة مسابقات ومعرفة عامة بنماذج مجانية (بدون مفتاح)' },
 };
 const IDS = Object.keys(MEMBERS);
 
@@ -48,14 +48,14 @@ const TASKS = {
   admin: { primary: 'gemini2', label: 'أوامر الإدارة' },
   'moderation-confirm': { primary: 'gemini2', label: 'تأكيد الرقابة' },
   classify: { primary: 'groq', label: 'تصنيف الشتائم' },
-  summarize: { primary: 'cerebras', label: 'تلخيص' },
+  summarize: { primary: 'ovhcloud', label: 'تلخيص' },
   analysis: { primary: 'sambanova', label: 'تحليل وتقارير' },
   report: { primary: 'sambanova', label: 'تقارير' },
   announce: { primary: 'openrouter', label: 'صياغة إعلانات' },
   translate: { primary: 'mistral', label: 'ترجمة' },
-  quiz: { primary: 'huggingface', label: 'أسئلة ومسابقات' },
-  'second-opinion': { primary: 'huggingface', label: 'رأي ثانٍ رقابة' },
-  'quick-text': { primary: 'cerebras', label: 'نصوص سريعة' },
+  quiz: { primary: 'kilo', label: 'أسئلة ومسابقات' },
+  'second-opinion': { primary: 'sambanova', label: 'رأي ثانٍ رقابة' }, // never Kilo: free prompts may be logged upstream
+  'quick-text': { primary: 'ovhcloud', label: 'نصوص سريعة' },
   general: { primary: 'openrouter', label: 'أسئلة عامة' },
 };
 
@@ -116,7 +116,6 @@ function share(guildId, by, task, text) {
   list.push({ at: Date.now(), by: MEMBERS[by] ? by : 'system', task: String(task || ''), text: String(text).slice(0, 300) });
   while (list.length > MAX_NOTES) list.shift();
   notes.set(guildId, list);
-  try { require('./teamRoom').report(guildId, { kind: 'note', by, task, text }); } catch { /* room is optional */ }
   if (notes.size > 500) notes.delete(notes.keys().next().value);
 }
 function contextFor(guildId, limit = 6) {
@@ -134,7 +133,6 @@ function contextFor(guildId, limit = 6) {
  */
 async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order = null, note = null, usage = null }) {
   const chain = route(task, order || IDS, usage).filter((id) => typeof attempts[id] === 'function');
-  const room = (event) => { try { require('./teamRoom').report(guildId, event); } catch { /* room is optional */ } };
   const handoffs = [];
   let handoff = null;
   for (const id of chain) {
@@ -144,8 +142,6 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
         recordWork(guildId, id, task, true, handoffs.length > 0);
         if (handoffs.length) logger.info(`[ai-team] task=${task} guild=${guildId} solved by ${id} after handoff from ${handoffs.map((h) => h.from).join('>')}`);
         if (note) share(guildId, id, task, typeof note === 'function' ? note(result, id) : note);
-        room(handoffs.length ? { kind: 'solved', by: id, task, from: handoffs[handoffs.length - 1].from }
-          : { kind: 'done', by: id, task });
         return { by: id, result, handoffs };
       }
       recordWork(guildId, id, task, false);
@@ -156,10 +152,7 @@ async function runAsTeam({ guildId = null, task = 'chat', attempts = {}, order =
       logger.warn(`[ai-team] ${id} could not solve task=${task} guild=${guildId}: ${handoff.reason} — handing to teammate`);
     }
     handoffs.push(handoff);
-    const next = chain[chain.indexOf(id) + 1];
-    if (next) room({ kind: 'ask', from: id, to: next, task, reason: handoff.reason });
   }
-  if (chain.length) room({ kind: 'failed', task, chain });
   return { by: null, result: null, handoffs };
 }
 

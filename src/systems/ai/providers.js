@@ -5,11 +5,11 @@
  *   gemini      = GEMINI_API_KEY     → main assistant (chat, knowledge, media)
  *   gemini2     = GEMINI_API_KEY_2   → admin assistant + moderation confirmation (separate quota)
  *   groq        = GROQ_API_KEY       → fast first insult classifier, any language
- *   cerebras    = CEREBRAS_API_KEY   → very fast chat/classification teammate
- *   sambanova   = SAMBANOVA_API_KEY  → fast Llama chat/classification teammate
+ *   ovhcloud    = keyless            → fast summarizer (OVHcloud free anonymous tier)
+ *   sambanova   = SAMBANOVA_API_KEY  → analysis/reports (free tier, no card linked)
  *   openrouter  = OPENROUTER_API_KEY → free-model chat/knowledge teammate
- *   mistral     = MISTRAL_API_KEY    → chat/translate/summarize teammate
- *   huggingface = HF_API_KEY         → chat/translate/classify teammate
+ *   mistral     = keyless            → translator (Mistral Small via OVHcloud free tier)
+ *   kilo        = keyless            → quiz maker (Kilo Gateway free models)
  * Extra providers only run when their key is set on the host.
  * Each provider: { enabled, model (null = built-in chain), dailyCap (0 = no local cap) }.
  * fallbackOrder decides who is tried first when a task can use several providers and the
@@ -27,15 +27,19 @@ const TASKS = {
   groq: 'insult-moderation',
   openrouter: 'chat-knowledge',
   mistral: 'chat-translate',
-  cerebras: 'fast-chat-classify',
+  ovhcloud: 'fast-chat-classify',
   sambanova: 'fast-chat-classify',
-  huggingface: 'chat-translate-classify',
+  kilo: 'quiz-general',
 };
 const KEY_ENV = { gemini: 'GEMINI_API_KEY', gemini2: 'GEMINI_API_KEY_2', groq: 'GROQ_API_KEY',
-  ...Object.fromEntries(compat.IDS.map((id) => [id, compat.PROVIDERS[id].env])) };
+  ...Object.fromEntries(compat.IDS.map((id) => [id, compat.PROVIDERS[id].keyless && !compat.PROVIDERS[id].env
+    ? 'بدون مفتاح — مجاني' : compat.PROVIDERS[id].env])) };
+// Renamed Dec 2026 when their free tiers ended: cerebras→ovhcloud, huggingface→kilo.
+// Old guild settings keep working through this alias map.
+const LEGACY_IDS = { cerebras: 'ovhcloud', huggingface: 'kilo' };
 // Existing behaviour first (Groq judges insults, Gemini-2 confirms/administers, main Gemini),
 // then the extra teammates fastest-first when a key exists for them.
-const DEFAULT_ORDER = ['groq', 'gemini2', 'gemini', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface'];
+const DEFAULT_ORDER = ['groq', 'gemini2', 'gemini', 'ovhcloud', 'sambanova', 'openrouter', 'mistral', 'kilo'];
 // Moderation historically runs Groq first; that stays the default task order unless the
 // admin reorders fallbackOrder (classifySmart follows fallbackOrder as given).
 
@@ -44,7 +48,7 @@ const keySet = (id) => (id === 'gemini' ? gemini.hasKey() : id === 'gemini2' ? g
 /** Pure: a valid permutation of IDS from any input (unknown/duplicates dropped, missing appended). */
 function normalizeOrder(order) {
   const seen = [];
-  for (const id of Array.isArray(order) ? order : []) if (IDS.includes(id) && !seen.includes(id)) seen.push(id);
+  for (const rawId of Array.isArray(order) ? order : []) { const id = LEGACY_IDS[rawId] || rawId; if (IDS.includes(id) && !seen.includes(id)) seen.push(id); }
   return [...seen, ...DEFAULT_ORDER.filter((id) => !seen.includes(id))];
 }
 
@@ -53,7 +57,8 @@ function cfgOf(settingsObj) {
   const raw = settingsObj?.aiProviders || {};
   const out = { fallbackOrder: normalizeOrder(raw.fallbackOrder) };
   for (const id of IDS) {
-    const p = raw[id] || {};
+    const legacy = Object.keys(LEGACY_IDS).find((old) => LEGACY_IDS[old] === id);
+    const p = raw[id] || (legacy ? raw[legacy] : null) || {};
     out[id] = {
       enabled: p.enabled !== false,
       model: p.model ? String(p.model).trim() || null : null,
@@ -111,6 +116,7 @@ function status(settingsObj, guildId = null) {
       id,
       task: TASKS[id],
       keyEnv: KEY_ENV[id],
+      keyless: Boolean(compat.PROVIDERS[id]?.keyless),
       keySet: keySet(id),
       enabled: cfg[id].enabled,
       model: cfg[id].model,
