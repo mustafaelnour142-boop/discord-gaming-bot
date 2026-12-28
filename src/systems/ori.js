@@ -176,6 +176,10 @@ async function tickCounters(client) {
     for (const [key, chId] of [['members', s.counters?.membersChannelId], ['bots', s.counters?.botsChannelId], ['online', s.counters?.onlineChannelId]]) {
       const ch = chId && guild.channels.cache.get(chId);
       if (!ch || ch.name === names[key]) continue;
+      // Only ever rename a channel that already looks like a counter.
+      // A real room (public, GTA 6 Voice, …) picked by mistake as a
+      // counter channel in the dashboard must keep its name.
+      if (!/(members|online|bots)\s*:/i.test(ch.name)) { logger.warn('[counters] refusing to rename non-counter room', guild.id, ch.name); continue; }
       await ch.setName(names[key], 'NEXORA counters').catch((e) => logger.warn('[counters]', guild.id, e.message));
     }
   }

@@ -65,12 +65,19 @@ test('counters: names and rename only on change', async () => {
   const names = ori.counterNames(guild);
   assert.ok(names.members.includes('13')); assert.ok(names.bots.includes('1')); assert.ok(names.online.includes('2'));
   let renamed = 0;
-  const ch = { name: 'old', setName: async (n) => { renamed++; ch.name = n; } };
+  const ch = { name: '👥 Members: 1', setName: async (n) => { renamed++; ch.name = n; } };
   guild.channels.cache.set('c1', ch);
   settings.set('g-cnt', 'counters.membersChannelId', 'c1');
   const client = { guilds: { cache: new Map([['g-cnt', guild]]) } };
   await ori.tickCounters(client); await ori.tickCounters(client);
   assert.strictEqual(renamed, 1, 'second tick is a no-op');
+  // A real room picked by mistake as a counter is never renamed.
+  for (const room of ['〔🔊〕public #1', '🚗 GTA 6 Voice', '🔫 Free Fire Voice', '🪂 Fortnite Voice']) {
+    ch.name = room;
+    await ori.tickCounters(client);
+    assert.strictEqual(renamed, 1, `${room} untouched`);
+    assert.strictEqual(ch.name, room);
+  }
 });
 
 test('sticky: repost replaces old message and saves id', async () => {
