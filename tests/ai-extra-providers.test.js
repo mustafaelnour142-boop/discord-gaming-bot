@@ -138,3 +138,72 @@ test('legacy settings migrate: cerebras→ovhcloud, huggingface→kilo', () => {
   assert.equal(cfg.kilo.dailyCap, 3);
   assert.deepEqual(cfg.fallbackOrder.slice(0, 3), ['ovhcloud', 'kilo', 'groq']);
 });
+
+test('Dec 2026 team-room failures: 429/402/400 members answer via keyless backup route', async () => {
+  const prevFetch = global.fetch;
+  const seen = [];
+  global.fetch = async (url, opts) => {
+    const model = JSON.parse(opts.body).model;
+    seen.push({ url: String(url), model, auth: opts.headers.authorization });
+    if (String(url).includes('kilo.ai')) {
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'رد احتياطي من ' + model } }], usage: {} }) };
+    }
+    // primary routes fail exactly like live: OVH 429, SambaNova 402, OpenRouter 429
+    const status = String(url).includes('sambanova') ? 402 : 429;
+    return { ok: false, status, json: async () => ({ message: 'API rate limit exceeded' }) };
+  };
+  try {
+    await withEnv({ OPENROUTER_API_KEY: 'test-or', SAMBANOVA_API_KEY: 'test-sn' }, async () => {
+      for (const id of ['ovhcloud', 'mistral', 'sambanova', 'openrouter']) {
+        compat._reset();
+        const out = await compat.chat(id, [{ role: 'user', content: 'hi' }], { fallbackDelayMs: 0 });
+        assert.match(out.text, /رد احتياطي/, id + ' answered via backup');
+        assert.equal(out.viaFallback, true, id + ' viaFallback');
+        assert.equal(out.provider, id, id + ' keeps its identity');
+      }
+      // backup calls are keyless (no Authorization) and models differ per member
+      const backup = seen.filter((x) => x.url.includes('kilo.ai'));
+      assert.ok(backup.every((x) => x.auth === undefined), 'backup route sends no key');
+      assert.equal(new Set(backup.map((x) => x.model)).size, backup.length, 'distinct backup model per member');
+    });
+  } finally { global.fetch = prevFetch; }
+});
+
+test('classify never uses the logged backup gateway; 429 is not masked by a later 400', async () => {
+  const prevFetch = global.fetch;
+  const urls = [];
+  let n = 0;
+  global.fetch = async (url) => {
+    urls.push(String(url)); n++;
+    if (n === 1) return { ok: false, status: 429, json: async () => ({ message: 'rate limit' }) };
+    return { ok: false, status: 400, json: async () => ({ message: 'source_language required' }) };
+  };
+  try {
+    await withEnv({}, async () => {
+      compat._reset();
+      await assert.rejects(
+        compat.classify('mistral', { content: 'x', timeout: 1000 }),
+        (e) => e.status === 429,
+        'real cause (429) surfaces, not the masking 400',
+      );
+      assert.ok(urls.every((u) => u.includes('ovh.net')), 'moderation content stayed off the backup gateway');
+    });
+  } finally { global.fetch = prevFetch; }
+});
+
+test('retry429 waits one window and answers on the second round', async () => {
+  const prevFetch = global.fetch;
+  let n = 0;
+  global.fetch = async () => {
+    n++;
+    if (n <= 6) return { ok: false, status: 429, json: async () => ({ message: 'rate limit' }) };
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'بعد الانتظار' } }], usage: {} }) };
+  };
+  try {
+    await withEnv({}, async () => {
+      compat._reset();
+      const out = await compat.chat('kilo', [{ role: 'user', content: 'hi' }], { retry429: true, retryDelayMs: 1 });
+      assert.equal(out.text, 'بعد الانتظار');
+    });
+  } finally { global.fetch = prevFetch; }
+});
