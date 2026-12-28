@@ -83,7 +83,7 @@ function startQuiz(guildId, userId, item = null) {
 }
 
 /**
- * AI quiz question — Hugging Face's primary job, teammates back it up, bank is last resort.
+ * AI quiz question — Kilo's primary job, teammates back it up, bank is last resort.
  * Returns a session like startQuiz. Never throws.
  */
 async function startQuizAI(guildId, userId, settingsObj = null) {

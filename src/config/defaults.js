@@ -59,11 +59,11 @@ module.exports = {
     gemini2: { enabled: true, model: null, dailyCap: 0 }, // GEMINI_API_KEY_2 → admin assistant + moderation confirmation
     groq: { enabled: true, model: null, dailyCap: 0 }, // GROQ_API_KEY → fast insult classifier (any language)
     openrouter: { enabled: true, model: null, dailyCap: 0 }, // OPENROUTER_API_KEY → free-model chat/knowledge teammate
-    mistral: { enabled: true, model: null, dailyCap: 0 }, // MISTRAL_API_KEY → chat/translate teammate
-    cerebras: { enabled: true, model: null, dailyCap: 0 }, // CEREBRAS_API_KEY → very fast chat/classify teammate
+    mistral: { enabled: true, model: null, dailyCap: 0 }, // keyless: Mistral Small via OVHcloud free tier → translator
+    ovhcloud: { enabled: true, model: null, dailyCap: 0 }, // keyless OVHcloud free tier → summarizer
     sambanova: { enabled: true, model: null, dailyCap: 0 }, // SAMBANOVA_API_KEY → fast Llama teammate
-    huggingface: { enabled: true, model: null, dailyCap: 0 }, // HF_API_KEY → open-model teammate
-    fallbackOrder: ['groq', 'gemini2', 'gemini', 'cerebras', 'sambanova', 'openrouter', 'mistral', 'huggingface'], // who is tried first when a task can use several providers
+    kilo: { enabled: true, model: null, dailyCap: 0 }, // keyless Kilo free models → quiz maker
+    fallbackOrder: ['groq', 'gemini2', 'gemini', 'ovhcloud', 'sambanova', 'openrouter', 'mistral', 'kilo'], // who is tried first when a task can use several providers
   },
   fnai: { // AI intelligence (Gemini): dedicated channel, server/bot knowledge (RAG), general knowledge, web search. All editable live from the dashboard "AI Intelligence" page.
     enabled: true, channelId: null, channels: [], cooldownSeconds: 20, userDaily: 15, guildDaily: 300, rulesText: null,

@@ -1,4 +1,5 @@
 'use strict';
+process.env.NEXORA_KEYLESS_AI = 'on'; // this file exercises the keyless free routes (fetch stubbed)
 /** «غرفة-الفريق»: private staff-only AI team room, per-member identity, handoffs, anti-spam. Offline. */
 process.env.DATABASE_PATH = ':memory:';
 process.env.LOG_LEVEL = 'error';
@@ -193,17 +194,18 @@ test('Dec 2026 model chains: no retired ids; failure reason is explicit per caus
     'meta-llama/llama-3.3-70b-instruct:free', 'llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'];
   const all = [...groq.CHAIN, ...Object.values(compat.PROVIDERS).flatMap((p) => p.chain)];
   for (const id of retired) assert.ok(!all.includes(id), id + ' retired, must not be in any chain');
-  assert.strictEqual(compat.PROVIDERS.openrouter.chain[0], 'openrouter/free');
-  assert.ok(compat.PROVIDERS.huggingface.chain.every((m) => m.endsWith(':cheapest')));
-  // HF env alias: HUGGINGFACE_API_KEY (what Render actually holds) must count as a key
-  const oldHf = process.env.HF_API_KEY; const oldHug = process.env.HUGGINGFACE_API_KEY;
-  delete process.env.HF_API_KEY; process.env.HUGGINGFACE_API_KEY = 'hf_test';
-  assert.strictEqual(compat.hasKey('huggingface'), true);
-  if (oldHf === undefined) delete process.env.HF_API_KEY; else process.env.HF_API_KEY = oldHf;
-  if (oldHug === undefined) delete process.env.HUGGINGFACE_API_KEY; else process.env.HUGGINGFACE_API_KEY = oldHug;
+  // Free-only chains (Dec 2026): SambaNova free tier = 2 models; paid ids must never appear.
+  assert.deepEqual(compat.PROVIDERS.sambanova.chain, ['gpt-oss-120b', 'gemma-4-31B-it']);
+  assert.ok(compat.PROVIDERS.openrouter.chain.every((m) => m.endsWith(':free') || m === 'openrouter/free'));
+  assert.ok(compat.PROVIDERS.kilo.chain.every((m) => m.endsWith(':free') || m.endsWith('-free') || m.endsWith('/free')));
+  // keyless free routes need no key at all
+  const oldKilo = process.env.KILO_API_KEY; delete process.env.KILO_API_KEY;
+  for (const id of ['mistral', 'ovhcloud', 'kilo']) assert.strictEqual(compat.hasKey(id), true, id + ' keyless');
+  if (oldKilo !== undefined) process.env.KILO_API_KEY = oldKilo;
   // explicit reasons, never a bare «ما قدرتش»
   assert.match(teamRoom.friendlyReason('insufficient credits', 402), /402/);
   assert.match(teamRoom.friendlyReason('invalid api key', 401), /مفتاحي/);
   assert.match(teamRoom.friendlyReason('model does not exist', 404), /404/);
   assert.match(teamRoom.friendlyReason('rate limit', 429), /429/);
+  assert.match(teamRoom.friendlyReason('No endpoints found matching your data policy (Free model publication)', 404), /settings\/privacy/);
 });

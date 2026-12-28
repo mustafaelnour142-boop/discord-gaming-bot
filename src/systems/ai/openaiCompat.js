@@ -5,11 +5,18 @@
  * translate, with handoff to a teammate on failure or quota. Each one is optional —
  * without its key in the host env it simply never runs. Keys go in the Authorization
  * header only and never appear in errors or logs.
- *   openrouter  = OPENROUTER_API_KEY   (free :free models)
- *   mistral     = MISTRAL_API_KEY      (La Plateforme free tier)
- *   cerebras    = CEREBRAS_API_KEY     (very fast inference)
- *   sambanova   = SAMBANOVA_API_KEY    (fast Llama hosting)
- *   huggingface = HF_API_KEY           (Inference Providers router; HUGGINGFACE_API_KEY also accepted)
+ *   openrouter  = OPENROUTER_API_KEY   (free :free models, 50/day without credits)
+ *   mistral     = keyless              (Mistral Small hosted free by OVHcloud AI Endpoints, EU;
+ *                                        Mistral's own API stopped including free access Nov 2026)
+ *   ovhcloud    = keyless              (OVHcloud AI Endpoints anonymous tier, 2 req/min/IP/model;
+ *                                        replaces Cerebras, whose trial now needs a payment method)
+ *   sambanova   = SAMBANOVA_API_KEY    (free tier only while NO payment method is linked:
+ *                                        gpt-oss-120b + gemma-4-31B-it, 20 req/day each)
+ *   kilo        = keyless              (Kilo Gateway free models; replaces Hugging Face, whose
+ *                                        free inference credits ended Oct/Nov 2026. Optional
+ *                                        KILO_API_KEY raises limits. Free prompts may be logged/
+ *                                        used for improvement upstream — quiz/general only,
+ *                                        never moderation second opinions on member content)
  */
 const modclassify = require('./modclassify');
 
@@ -17,35 +24,37 @@ const PROVIDERS = {
   openrouter: {
     env: 'OPENROUTER_API_KEY',
     url: 'https://openrouter.ai/api/v1/chat/completions',
-    // Dec 2026: hard-coded :free ids keep disappearing (llama-3.3-70b-instruct:free 404s);
-    // the openrouter/free router always picks a currently-available free model.
-    chain: ['openrouter/free', 'deepseek/deepseek-chat-v3.1:free', 'qwen/qwen3-235b-a22b:free'],
+    // Dec 2026: hard-coded :free ids keep disappearing (deepseek/qwen :free ids 404 now).
+    // Current free ids first (GLM-5.3 free endpoint does not train), router as backstop.
+    // A 404 here can also be the account privacy setting blocking free endpoints.
+    chain: ['z-ai/glm-5.3:free', 'openrouter/free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'prime-intellect/intellect-4:free'],
     headers: { 'x-title': 'NEXORA Discord Bot' },
   },
   mistral: {
-    env: 'MISTRAL_API_KEY',
-    url: 'https://api.mistral.ai/v1/chat/completions',
-    // Free-callable open models first: mistral-small/medium return 429 (limit 0) or 402 on a free key.
-    chain: ['ministral-8b-latest', 'open-mistral-nemo', 'ministral-14b-latest'],
+    keyless: true, // no key at all: OVHcloud anonymous tier (EU-hosted, data not used for training)
+    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    // The actual Mistral model, hosted free by OVHcloud; fallbacks are other OVH models
+    // (each model has its own 2 req/min anonymous allowance).
+    chain: ['Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.5-9B', 'Olala-v1.0-translate'],
   },
-  cerebras: {
-    env: 'CEREBRAS_API_KEY',
-    url: 'https://api.cerebras.ai/v1/chat/completions',
-    // Dec 2026: llama-3.3-70b / llama3.1-8b / qwen-3-32b deprecated; production is gpt-oss + qwen-3.8.
-    chain: ['gpt-oss-120b', 'qwen-3.8-27b'],
+  ovhcloud: {
+    keyless: true, // OVHcloud AI Endpoints anonymous tier, no account/card
+    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    // Fast summarizer on OVHcloud's free anonymous tier (per-model 2 req/min).
+    chain: ['gpt-oss-20b', 'Olala-v1.0-summarise', 'Qwen3.5-9B'],
   },
   sambanova: {
     env: 'SAMBANOVA_API_KEY',
     url: 'https://api.sambanova.ai/v1/chat/completions',
-    // Dec 2026: all three old ids were removed from SambaCloud; only these four models remain.
-    chain: ['MiniMax-M3.1-Flash', 'gpt-oss-120b', 'gemma-4-31B-it'],
+    // Free tier (no payment method linked) covers ONLY these two models, 20 req/day each.
+    // MiniMax-M3.1-Flash etc. are paid-tier and return 402 on a free account — never list them.
+    chain: ['gpt-oss-120b', 'gemma-4-31B-it'],
   },
-  huggingface: {
-    env: 'HF_API_KEY',
-    envAlt: 'HUGGINGFACE_API_KEY',
-    url: 'https://router.huggingface.co/v1/chat/completions',
-    // :cheapest lets the router pick a served backend; bare ids 404 when no provider serves them.
-    chain: ['meta-llama/Llama-3.3-70B-Instruct:cheapest', 'Qwen/Qwen2.5-72B-Instruct:cheapest', 'mistralai/Mistral-Small-24B-Instruct-2501:cheapest'],
+  kilo: {
+    keyless: true, env: 'KILO_API_KEY', // optional key raises limits; anonymous free use needs none
+    url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+    // Current Kilo free models (Dec 2026); kilo-auto/free rotates whatever is free now.
+    chain: ['nvidia/nemotron-3.5-lightning:free', 'kilo-auto/free', 'particle-ai/particle-1:free', 'upstage/solar-mini-4-5-free'],
   },
 };
 const IDS = Object.keys(PROVIDERS);
@@ -56,7 +65,7 @@ const apiKey = (id) => {
   if (!p) return '';
   return (process.env[p.env] || (p.envAlt ? process.env[p.envAlt] : '') || '').trim();
 };
-const hasKey = (id) => Boolean(apiKey(id));
+const hasKey = (id) => (Boolean(PROVIDERS[id]?.keyless) && process.env.NEXORA_KEYLESS_AI !== 'off') || Boolean(apiKey(id)); // keyless free routes always available (off switch is for tests)
 
 class CompatError extends Error { constructor(message, status) { super(message); this.status = status; } }
 
@@ -65,19 +74,21 @@ async function chatOnce(id, messages, { model, timeout = 12_000, maxTokens = 600
   const p = PROVIDERS[id];
   if (!p) throw new CompatError('unknown provider ' + id, 400);
   const k = apiKey(id);
-  if (!k) throw new CompatError(p.env + ' missing', 401);
+  if (!k && !p.keyless) throw new CompatError(p.env + ' missing', 401);
   let res;
   try {
     res = await fetch(p.url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k, ...(p.headers || {}) },
+      headers: { 'content-type': 'application/json', ...(k ? { authorization: 'Bearer ' + k } : {}), ...(p.headers || {}) }, // keyless routes reject fake keys (Kilo 401)
       body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) }),
       signal: AbortSignal.timeout(timeout),
     });
   } catch (e) { throw new CompatError('network/timeout: ' + e.message, 0); }
   const json = await res.json().catch(() => ({}));
+  if (!res.ok && res.status === 400 && jsonMode) return chatOnce(id, messages, { model, timeout, maxTokens, temperature, jsonMode: false });
   if (!res.ok) throw new CompatError(String(json?.error?.code || json?.error?.type || 'HTTP ' + res.status) + ': ' + String(json?.error?.message || '').slice(0, 160), res.status);
-  const text = json?.choices?.[0]?.message?.content || '';
+  const raw = json?.choices?.[0]?.message?.content;
+  const text = Array.isArray(raw) ? raw.map((part) => part?.text || '').join('') : (raw || '');
   if (!text) throw new CompatError('empty reply', 0);
   return { text, model, tokens: json.usage?.total_tokens || 0 };
 }
@@ -95,14 +106,14 @@ async function chat(id, messages, opts = {}) {
   const now = Date.now();
   const order = [...chain.filter((m) => (downUntil.get(id + ':' + m) || 0) <= now), ...chain.filter((m) => (downUntil.get(id + ':' + m) || 0) > now)];
   let last;
-  for (const m of order.slice(0, 3)) {
+  for (const m of order.slice(0, 5)) { // try the whole free chain before handing to a teammate
     try {
       const out = await chatOnce(id, messages, { ...opts, model: m });
       return { ...out, provider: id };
     } catch (e) {
       last = e;
       if ([400, 402, 404, 422, 429, 500, 502, 503, 0].includes(e.status)) {
-        downUntil.set(id + ':' + m, Date.now() + (e.status === 404 || e.status === 400 || e.status === 422 ? 6 * 3600_000 : e.status === 429 ? 10 * 60_000 : 60_000));
+        downUntil.set(id + ':' + m, Date.now() + (e.status === 404 || e.status === 400 || e.status === 422 ? 6 * 3600_000 : e.status === 429 ? 90_000 : 60_000)); // 429 on free tiers is a per-minute window
         continue;
       }
       throw e; // 401/403: key problem, no point trying other models
