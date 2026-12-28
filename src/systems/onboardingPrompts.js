@@ -58,7 +58,26 @@ const TITLES = {
   language: '🗣️ ما لغتك؟ اختر كل لغاتك',
 };
 // Old/manual prompts about the same topics get replaced, never duplicated.
-const REPLACE = /من وين|بلدك|دولتك|من أي بلد|الجنس|ذكر|أنثى|عمرك|العمر|لغتك|اللغة|country|gender|age|language|woher|geschlecht|alter|sprache/i;
+// Title match is deliberately wide (manual prompts are worded freely), and a
+// prompt whose ANSWERS are mostly countries/regions/languages/genders/ages is
+// also replaced even when its title says none of those words (e.g. «منطقتك؟»).
+// Game prompts survive: their answers are game names, never in this vocab.
+const REPLACE = /من وين|من أين|وينك|بلد|دولة|دولتك|جنسيت|منطقتك|الجنس|ذكر|أنثى|عمرك|العمر|سنك|لغت|لغة|تتكلم|country|gender|age|language|where are you from|woher|geschlecht|alter|sprache|herkunft/i;
+const ANSWER_VOCAB = new Set([
+  ...ARAB_COUNTRIES.map(([, n]) => n), ...CONTINENTS.map(([, n]) => n),
+  ...GENDERS.map(([, n]) => n), ...AGE_BRACKETS.map(([, n]) => n),
+  ...LANGUAGES.flatMap(([, n, native]) => [n, native]),
+  // common manual region/language answers that are not in the new lists
+  'الخليج', 'الشام', 'المغرب العربي', 'مصر والسودان', 'أوروبا وأمريكا', 'العربية', 'الإنجليزية',
+  'عربي', 'إنجليزي', 'English', 'Arabic', 'Deutsch', 'الألمانية', 'التركية',
+].map((x) => x.trim().toLowerCase()));
+function isReplaceable(prompt) {
+  if (REPLACE.test(prompt.title || '')) return true;
+  const opts = [...(prompt.options?.values ? prompt.options.values() : prompt.options || [])];
+  if (opts.length < 2) return false;
+  const hits = opts.filter((o) => ANSWER_VOCAB.has(String(o.title || '').trim().toLowerCase())).length;
+  return hits >= 2 && hits >= Math.ceil(opts.length / 2);
+}
 
 /** Pure question definitions (no Discord calls) honoring dashboard toggles. */
 function buildQuestions(cfg = {}) {
@@ -93,22 +112,47 @@ const signature = (prompts) => JSON.stringify(prompts.map((p) => [p.title, [...p
  * Returns { ok, skipped?, createdRoles, questions } — never throws silently:
  * failures are logged and returned for the admin reply.
  */
+const alertedAt = new Map(); // guildId:kind -> ts; staff told at most once a day
+async function alertBlocked(guild, kind, text) {
+  const key = `${guild.id}:${kind}`;
+  if (Date.now() - (alertedAt.get(key) || 0) < 864e5) return;
+  alertedAt.set(key, Date.now());
+  try { await require('./aiadminServer').alertStaff(guild, '🎨 Anpassen: ' + text, 'anpassen'); } catch { /* logged by caller */ }
+}
+
 async function sync(guild, { force = false } = {}) {
   const s = settings.get(guild.id).onboarding || {};
   if (s.enabled === false) return { ok: false, skipped: 'disabledInDashboard' };
   if (!force && s.autoSync === false) return { ok: false, skipped: 'autoSyncOff' };
   const me = guild.members.me;
+  // Discord's onboarding API (GET and PUT alike) requires Manage Server.
+  // The invite permissions historically lacked it, so in UCHIHA CLAN every
+  // startup sync died here — silently, in the log only, before any role was
+  // created. Never silent again: staff get the exact remedy once a day, and
+  // the hourly scheduler retry replaces the questions as soon as the
+  // permission is granted (no restart needed).
   if (me && !me.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    logger.warn(`[anpassen] ${guild.id}: bot lacks ManageGuild, cannot edit onboarding prompts`);
+    logger.warn(`[anpassen] ${guild.id}: bot lacks ManageGuild (Manage Server), cannot read/edit onboarding prompts`);
+    await alertBlocked(guild, 'noPermission',
+      'أسئلة Anpassen لسه القديمة لأني ما عندي صلاحية «إدارة السيرفر» (Manage Server)، وهي لازمة لقراءة وتعديل أسئلة التخصيص. فعّلوها لرتبة البوت، وبعدها حتتحدث الأسئلة تلقائيًا خلال ساعة (أو فورًا بأمر /setup anpassen).');
     return { ok: false, skipped: 'noPermission' };
   }
   let current;
   try { current = await guild.fetchOnboarding(); }
-  catch (e) { logger.warn(`[anpassen] ${guild.id}: fetchOnboarding failed: ${e.message}`); return { ok: false, skipped: 'fetchFailed', error: e.message }; }
-  if (!current.enabled && !force) return { ok: false, skipped: 'onboardingOff' };
+  catch (e) {
+    logger.warn(`[anpassen] ${guild.id}: fetchOnboarding failed: ${e.message}`);
+    await alertBlocked(guild, 'fetchFailed', `ما قدرت أقرأ أسئلة Anpassen (${e.message}). تأكدوا من صلاحية «إدارة السيرفر» لرتبة البوت.`);
+    return { ok: false, skipped: 'fetchFailed', error: e.message };
+  }
+  // Anpassen can be visible to members (prompts exist) while the onboarding
+  // `enabled` flag is false — that still counts as "Anpassen is on here", so
+  // replace the prompts and leave the flag exactly as the admins set it.
+  // Only a guild with no prompts at all is left alone unless forced.
+  const existing = [...current.prompts.values()];
+  if (!current.enabled && !existing.length && !force) return { ok: false, skipped: 'onboardingOff' };
 
   const questions = buildQuestions(s);
-  const kept = [...current.prompts.values()].filter((p) => !REPLACE.test(p.title));
+  const kept = existing.filter((p) => !isReplaceable(p));
   const wanted = [...kept.map((p) => p.title), ...questions.map((q) => q.title)];
   const existingTitles = [...current.prompts.values()].map((p) => p.title);
   const already = wanted.length === existingTitles.length
@@ -116,7 +160,7 @@ async function sync(guild, { force = false } = {}) {
       const p = [...current.prompts.values()].find((x) => x.title === q.title);
       return p && signature([p]) === signature([{ title: q.title, options: q.options }]);
     });
-  if (already && current.enabled) return { ok: true, skipped: 'alreadySynced', questions: questions.length, createdRoles: 0 };
+  if (already && (current.enabled || !force)) return { ok: true, skipped: 'alreadySynced', questions: questions.length, createdRoles: 0 };
 
   await guild.roles.fetch().catch(() => {});
   let createdRoles = 0;
@@ -135,15 +179,22 @@ async function sync(guild, { force = false } = {}) {
       roles: [...o.roles.keys()], channels: [...o.channels.keys()],
     })),
   }));
-  for (const q of questions) {
-    const options = [];
-    for (const o of q.options) {
-      options.push({ title: o.title, description: o.description || null, emoji: o.emoji, roles: [await ensureRole(o.roleName)] });
+  try {
+    for (const q of questions) {
+      const options = [];
+      for (const o of q.options) {
+        options.push({ title: o.title, description: o.description || null, emoji: o.emoji, roles: [await ensureRole(o.roleName)] });
+      }
+      prompts.push({ title: q.title, singleSelect: q.singleSelect, required: s.required === true, inOnboarding: true, type: q.type, options });
     }
-    prompts.push({ title: q.title, singleSelect: q.singleSelect, required: s.required === true, inOnboarding: true, type: q.type, options });
+  } catch (e) {
+    logger.warn(`[anpassen] ${guild.id}: role creation failed: ${e.message}`);
+    await alertBlocked(guild, 'roleFailed', `ما قدرت أنشئ رتب أسئلة Anpassen (${e.message}). تأكدوا من صلاحية «إدارة الرتب» وحد الرتب في السيرفر.`);
+    return { ok: false, skipped: 'roleFailed', error: e.message, createdRoles };
   }
   const edit = { prompts, reason: 'NEXORA Anpassen: أسئلة تعريفية احترافية' };
-  if (!current.enabled) { // explicit admin enable: Discord needs default channels
+  if (current.mode !== undefined) edit.mode = current.mode;
+  if (!current.enabled && force) { // explicit admin enable: Discord needs default channels
     edit.enabled = true;
     const defaults = [...current.defaultChannels.keys()];
     if (defaults.length < 7) {
@@ -152,10 +203,31 @@ async function sync(guild, { force = false } = {}) {
         .slice(0, 7).map((c) => c.id);
       edit.defaultChannels = [...new Set([...defaults, ...text])];
     }
+  } else if (!current.enabled) {
+    edit.enabled = false; // prompts exist but onboarding off: replace, don't flip
   }
-  await guild.editOnboarding(edit);
+  try {
+    await guild.editOnboarding(edit);
+  } catch (e) {
+    logger.warn(`[anpassen] ${guild.id}: editOnboarding failed: ${e.message}`);
+    await alertBlocked(guild, 'editFailed', `ما قدرت أحدّث أسئلة Anpassen (${e.message}). الأسئلة القديمة لسه موجودة.`);
+    return { ok: false, skipped: 'editFailed', error: e.message, createdRoles };
+  }
+  // Prove it landed: re-read and confirm the four new questions are there and
+  // no replaceable old prompt survived. A 200 that changed nothing is a failure.
+  try {
+    const after = [...(await guild.fetchOnboarding()).prompts.values()];
+    const titles = after.map((p) => p.title);
+    const missing = questions.filter((q) => !titles.includes(q.title)).map((q) => q.key);
+    const survivors = after.filter((p) => isReplaceable(p) && !questions.some((q) => q.title === p.title)).map((p) => p.title);
+    if (missing.length || survivors.length) {
+      logger.warn(`[anpassen] ${guild.id}: verify failed missing=${missing} survivors=${survivors}`);
+      await alertBlocked(guild, 'verifyFailed', 'حدّثت أسئلة Anpassen بس التحقق بعدها ما أكد الاستبدال. جرّبوا /setup anpassen.');
+      return { ok: false, skipped: 'verifyFailed', missing, survivors, createdRoles };
+    }
+  } catch (e) { logger.warn(`[anpassen] ${guild.id}: post-edit verify fetch failed: ${e.message}`); }
   logger.info(`[anpassen] ${guild.id}: synced ${questions.length} questions (${createdRoles} roles created, ${kept.length} prompts kept)`);
   return { ok: true, questions: questions.length, createdRoles, kept: kept.length };
 }
 
-module.exports = { ARAB_COUNTRIES, CONTINENTS, GENDERS, AGE_BRACKETS, LANGUAGES, TITLES, buildQuestions, sync };
+module.exports = { ARAB_COUNTRIES, CONTINENTS, GENDERS, AGE_BRACKETS, LANGUAGES, TITLES, buildQuestions, isReplaceable, sync };

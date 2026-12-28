@@ -66,7 +66,7 @@ npm run invite
 سيطبع رابطاً بالصلاحيات المطلوبة بالضبط. أو استخدم هذا الرابط مع استبدال `CLIENT_ID`:
 
 ```
-https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=1374816824534&integration_type=0&scope=bot+applications.commands
+https://discord.com/oauth2/authorize?client_id=CLIENT_ID&permissions=1374816824566&integration_type=0&scope=bot+applications.commands
 ```
 
 الصلاحيات المضمنة: عرض القنوات، إرسال الرسائل (وفي الثريدات)، Embed، إرفاق ملفات، قراءة السجل، تفاعلات، إيموجي خارجي، إدارة الرسائل، إدارة القنوات، إدارة الرتب، إدارة الألقاب، طرد، حظر، تايم أوت، اتصال وتحدث صوتي، نقل الأعضاء، كتم صوتي، منشن everyone، عرض سجل التدقيق.

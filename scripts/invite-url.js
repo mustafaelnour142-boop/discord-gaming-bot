@@ -6,6 +6,7 @@ const perms = new PermissionsBitField([
   P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions, P.UseExternalEmojis,
   P.ManageMessages, P.ManageChannels, P.ManageRoles, P.ManageNicknames, P.KickMembers, P.BanMembers, P.ModerateMembers,
   P.Connect, P.Speak, P.MoveMembers, P.MuteMembers, P.MentionEveryone, P.ViewAuditLog,
+  P.ManageGuild, // Manage Server: required by Discord's onboarding (Anpassen) API
 ]);
 const id = config.clientId || 'YOUR_CLIENT_ID';
 console.log(`Permissions integer: ${perms.bitfield}`);
