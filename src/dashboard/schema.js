@@ -52,6 +52,8 @@ function buildSchema(commandNames = []) {
     'leveling.announce': T.bool(), 'leveling.card': T.bool(), 'leveling.destination': T.enum(['auto', 'same', 'dm']),
     'leveling.stackRoles': T.bool(), 'leveling.noXpChannels': T.channels('text'),
     'news.pingRole': T.role(), 'streams.pingRole': T.role(),
+    'onboarding.autoSync': T.bool(), 'onboarding.country': T.bool(), 'onboarding.gender': T.bool(),
+    'onboarding.age': T.bool(), 'onboarding.language': T.bool(), 'onboarding.required': T.bool(),
     'verification.channelId': T.channel('text'), 'verification.roleId': T.role(), 'verification.approval': T.bool(),
     'verification.staffChannelId': T.channel('text'), 'verification.message': T.str(1000),
     'autoresponders.rules': T.rules(), 'inviteTracker.announceChannelId': T.channel('text'),

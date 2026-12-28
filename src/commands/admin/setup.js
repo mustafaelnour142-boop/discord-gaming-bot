@@ -11,6 +11,7 @@ const mod = require('../../systems/moderation');
 const perms = require('../../utils/permissions');
 const { cid } = require('../../utils/helpers');
 const templates = require('../../systems/templates');
+const onboardingPrompts = require('../../systems/onboardingPrompts');
 
 const MODULES = ['welcome.enabled', 'leave.enabled', 'automod.enabled', 'logging.enabled', 'leveling.enabled', 'economy.enabled', 'news.enabled'];
 const get = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
@@ -91,6 +92,7 @@ module.exports = {
     .addSubcommand((s) => s.setName('template').setDescription('قالب سيرفر جاهز حسب نوع سيرفرك (يضيف فقط، لا يحذف شيئاً)')
       .addStringOption((o) => o.setName('type').setDescription('نوع السيرفر').setRequired(true)
         .addChoices(...templates.list().map((tpl) => ({ name: `${tpl.emoji} ${tpl.name}`, value: tpl.id })))))
+    .addSubcommand((s) => s.setName('anpassen').setDescription('تحديث أسئلة Anpassen: البلد والجنس والعمر واللغة'))
     .addSubcommand((s) => s.setName('panel').setDescription('لوحة التحكم: حالة الأنظمة وتشغيل/إيقاف'))
     .addSubcommand((s) => s.setName('gameroles').setDescription('إرسال لوحة اختيار الألعاب والرتب').addChannelOption((o) => o.setName('channel').setDescription('القناة').addChannelTypes(ChannelType.GuildText)))
     .addSubcommand((s) => s.setName('tickets').setDescription('إرسال لوحة التذاكر').addChannelOption((o) => o.setName('channel').setDescription('القناة').addChannelTypes(ChannelType.GuildText)))
@@ -116,6 +118,18 @@ module.exports = {
         new ButtonBuilder().setCustomId(cid('setup', 'tplcancel')).setLabel(t(g, 'common.cancel')).setStyle(ButtonStyle.Secondary),
       );
       return interaction.reply({ embeds: [e], components: [row], flags: MessageFlags.Ephemeral });
+    }
+    if (sub === 'anpassen') {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        const r = await onboardingPrompts.sync(interaction.guild, { force: true });
+        const text = r.ok
+          ? `🎨 تم تحديث أسئلة Anpassen: ${r.questions} أسئلة (البلد بكل الدول العربية والقارات، الجنس، العمر، أشهر 20 لغة)${r.createdRoles ? ` — أُنشئت ${r.createdRoles} رتبة جديدة` : ''}${r.skipped === 'alreadySynced' ? ' — كانت محدثة أصلًا' : ''}.`
+          : `⚠️ ما قدرت أحدّث Anpassen (${r.skipped || r.error || 'خطأ'}). تأكد إن البوت عنده صلاحية إدارة السيرفر.`;
+        return interaction.editReply({ embeds: [r.ok ? embeds.success(g, text) : embeds.error(g, text)] });
+      } catch (e) {
+        return interaction.editReply({ embeds: [embeds.error(g, `⚠️ فشل تحديث Anpassen: ${e.message}`)] });
+      }
     }
     if (sub === 'panel') return interaction.reply({ ...panel(g), flags: MessageFlags.Ephemeral });
     const channel = interaction.options.getChannel('channel') || interaction.channel;
