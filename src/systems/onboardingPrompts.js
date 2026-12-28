@@ -131,6 +131,10 @@ function isReplaceable(prompt) {
 // (1/3)/(2/3) questions. Country therefore asks by region (all 22 Arab
 // countries named in the descriptions) and language keeps its top 12.
 const MAX_OPTIONS = 12;
+// Discord also caps the TOTAL number of onboarding prompts (live failure
+// 2026-12-28: TOO_MANY_ONBOARDING_PROMPTS rejected the whole edit). Never
+// send more than this many prompts, kept manual ones included.
+const MAX_PROMPTS = 10;
 
 /**
  * Pure question definitions (no Discord calls) honoring dashboard toggles.
@@ -281,7 +285,12 @@ async function sync(guild, { force = false } = {}) {
   if (!current.enabled && !existing.length && !force) return { ok: false, skipped: 'onboardingOff' };
 
   const questions = buildQuestions(s);
-  const kept = existing.filter((p) => !isReplaceable(p));
+  // Cap the total at Discord's prompt limit: the new questions always fit,
+  // kept manual prompts fill the remaining slots by priority (games first);
+  // the lowest-priority extras are dropped instead of failing the whole edit.
+  const kept = existing.filter((p) => !isReplaceable(p))
+    .sort((a, b) => keptPromptRank(a) - keptPromptRank(b))
+    .slice(0, Math.max(0, MAX_PROMPTS - questions.length));
   const deletedOld = existing.filter((p) => isReplaceable(p) && !questions.some((q) => q.title === p.title));
   const wanted = [...kept.map((p) => p.title), ...questions.map((q) => q.title)];
   const existingTitles = [...current.prompts.values()].map((p) => p.title);
@@ -351,7 +360,8 @@ async function sync(guild, { force = false } = {}) {
         emoji: o.emoji ? { id: o.emoji.id || null, name: o.emoji.name || null, animated: !!o.emoji.animated } : null,
         roles: [...o.roles.keys()], channels: [...o.channels.keys()],
       }))
-      .filter((o) => o.roles.length || o.channels.length),
+      .filter((o) => o.roles.length || o.channels.length)
+      .slice(0, MAX_OPTIONS),
   })).filter((p) => p.options.length);
   // Pre-join (in_onboarding) questions stay few and routing-only: country
   // and language may join the flow while the total is under 4; age and
@@ -409,4 +419,4 @@ async function sync(guild, { force = false } = {}) {
   return { ok: true, questions: questions.length, createdRoles, kept: kept.length, deletedOld: deletedOld.length, deletedTitles: deletedOld.map((p) => p.title) };
 }
 
-module.exports = { ARAB_COUNTRIES, CONTINENTS, REGIONS, GENDERS, AGE_BRACKETS, LANGUAGES, TOP_LANGUAGES, TITLES, MAX_OPTIONS, buildQuestions, isReplaceable, describeError, sync };
+module.exports = { ARAB_COUNTRIES, CONTINENTS, REGIONS, GENDERS, AGE_BRACKETS, LANGUAGES, TOP_LANGUAGES, TITLES, MAX_OPTIONS, MAX_PROMPTS, buildQuestions, isReplaceable, describeError, sync };

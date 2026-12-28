@@ -219,3 +219,14 @@ test('all questions appear one after another in one logical sequence', async () 
   assert.equal(byTitle[ob.TITLES.gender].inOnboarding, false); // post-join
   for (const p of guild.edited.prompts) assert.ok(p.options.length <= 12, p.title);
 });
+
+// Live failure 2026-12-28: TOO_MANY_ONBOARDING_PROMPTS — total prompts
+// (kept manual + new) must never exceed Discord's cap.
+test('total prompts capped at MAX_PROMPTS, new questions always included', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => prompt('k' + i, 'سؤال إضافي ' + i, ['خيار']));
+  const guild = fakeGuild({ prompts: [prompt('p0', 'إيش لعبتك المفضلة؟', ['Fortnite']), ...many] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, true);
+  assert.ok(guild.edited.prompts.length <= ob.MAX_PROMPTS, guild.edited.prompts.length);
+  for (const t of Object.values(ob.TITLES)) assert.ok(guild.edited.prompts.some((p) => p.title === t), t);
+});
