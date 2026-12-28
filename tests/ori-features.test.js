@@ -71,6 +71,11 @@ test('counters: names and rename only on change', async () => {
   const client = { guilds: { cache: new Map([['g-cnt', guild]]) } };
   await ori.tickCounters(client); await ori.tickCounters(client);
   assert.strictEqual(renamed, 1, 'second tick is a no-op');
+  // A public voice room picked by mistake as a counter is never renamed.
+  ch.name = '〔🔊〕public #1';
+  await ori.tickCounters(client);
+  assert.strictEqual(renamed, 1, 'public room untouched');
+  assert.strictEqual(ch.name, '〔🔊〕public #1');
 });
 
 test('sticky: repost replaces old message and saves id', async () => {

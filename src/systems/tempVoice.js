@@ -11,7 +11,9 @@ async function onVoiceUpdate(oldState, newState) {
   const s = settings.get(guild.id);
   if (s.tempVoice.enabled === false) return;
   // joined the hub → create a channel
-  if (s.tempVoice.hubChannel && newState.channelId === s.tempVoice.hubChannel && newState.member) {
+  // Never treat a public voice room as the join-to-create hub, even if it
+  // was picked by mistake in the dashboard.
+  if (s.tempVoice.hubChannel && newState.channelId === s.tempVoice.hubChannel && newState.member && !/public/i.test(newState.channel?.name || '')) {
     const existing = tempVoice.byOwner(guild.id, newState.member.id);
     const existingCh = existing && guild.channels.cache.get(existing.channel_id);
     if (existingCh) { await newState.setChannel(existingCh).catch(() => {}); }
