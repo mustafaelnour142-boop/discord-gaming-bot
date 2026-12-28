@@ -18,7 +18,7 @@ module.exports = {
   leave: { enabled: true },
   automod: {
     enabled: true,
-    antiSpam: true, spamMessages: 6, spamSeconds: 5,
+    antiSpam: true, spamMessages: 6, spamSeconds: 5, repeatMessages: 3, repeatSeconds: 60, // identical repeats count as spam even when slow
     antiLinks: true, resolveLinks: true, // trace shortened/bare links to their final destination (SSRF-safe, headers only) and judge that
     allowedDomains: ['tenor.com', 'giphy.com', 'fortnite.com', 'rockstargames.com', 'ff.garena.com', 'youtube.com', 'youtu.be'],
     antiInvites: true,

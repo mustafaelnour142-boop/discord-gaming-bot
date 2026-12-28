@@ -10,6 +10,7 @@ const logger = require('../utils/logger');
 const linkResolve = require('./linkResolve');
 
 const spamBuckets = new Map(); // guild:user -> timestamps
+const repeatBuckets = new Map(); // guild:user -> [{ts, norm, message}] identical-content repeats
 const INVITE_RE = /(discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i;
 // Links with a scheme, www. links, and bare domains (bit.ly/abc, evil.com/x).
 // Bare domains need a known TLD (or a known shortener host) so ordinary text
@@ -182,15 +183,35 @@ async function check(message) {
   bucket.push(nowTs);
   spamBuckets.set(key, bucket);
 
+  // Identical repeats are spam even when sent too slowly for the rate limit
+  // (6 messages in 5s): same normalized content repeatMessages times within
+  // repeatSeconds. Edits of an already-tracked message do not recount.
+  const norm = normalize(String(message.content || '')).replace(/\s+/g, ' ').trim();
+  let repeats = [];
+  if (s.automod.antiSpam && norm) {
+    const win = (s.automod.repeatSeconds || 60) * 1000;
+    repeats = (repeatBuckets.get(key) || []).filter((e) => nowTs - e.ts < win);
+    if (!repeats.some((e) => e.message.id === message.id)) repeats.push({ ts: nowTs, norm, message });
+    repeatBuckets.set(key, repeats);
+    repeats = repeats.filter((e) => e.norm === norm);
+  }
+
   const opts = { mentionCount: message.mentions.users.size + message.mentions.roles.size, timestamps: bucket };
-  const reasonKey = s.automod.resolveLinks
+  let reasonKey = s.automod.resolveLinks
     ? await detectAsync(message.content || '', s, opts)
     : detect(message.content || '', s, opts);
+  const repeatHit = repeats.length >= (s.automod.repeatMessages || 3);
+  if (!reasonKey && repeatHit) reasonKey = 'automod.reasons.spam';
   if (!reasonKey) return false;
   const g = message.guild.id;
   const reason = t(g, reasonKey);
   await message.delete().catch(() => {});
-  if (reasonKey === 'automod.reasons.spam') spamBuckets.set(key, []);
+  if (reasonKey === 'automod.reasons.spam') {
+    spamBuckets.set(key, []);
+    // Remove the earlier identical copies too, not only the triggering one.
+    for (const e of repeats) if (e.message.id !== message.id) await e.message.delete().catch(() => {});
+    repeatBuckets.set(key, (repeatBuckets.get(key) || []).filter((e) => e.norm !== norm));
+  }
 
   moderation.addWarn(g, message.author.id, message.client.user.id, `AutoMod: ${reason}`);
   const warns = moderation.countWarns(g, message.author.id);

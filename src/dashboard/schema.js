@@ -45,7 +45,7 @@ function buildSchema(commandNames = []) {
     'welcome.rulesChannelId': T.channel('text'), 'welcome.sayHiChannelId': T.channel('text'),
     'welcome.reactWave': T.bool(), 'welcome.firstMessageReact': T.bool(), 'welcome.returning': T.bool(),
     'welcome.autoDeleteMinutes': T.int(0, 10080),
-    'automod.antiSpam': T.bool(), 'automod.spamMessages': T.int(2, 30), 'automod.spamSeconds': T.int(1, 60),
+    'automod.antiSpam': T.bool(), 'automod.spamMessages': T.int(2, 30), 'automod.spamSeconds': T.int(1, 60), 'automod.repeatMessages': T.int(2, 20), 'automod.repeatSeconds': T.int(5, 600),
     'automod.antiLinks': T.bool(), 'automod.resolveLinks': T.bool(), 'automod.allowedDomains': T.strs(100, 100, { domain: true }), 'automod.antiInvites': T.bool(),
     'automod.bannedWords': T.strs(500, 50), 'automod.maxMentions': T.int(1, 50), 'automod.bypassRoles': T.roles(),
     'automod.timeoutAfterWarns': T.int(0, 20), 'automod.timeoutMinutes': T.int(1, 40320),
