@@ -14,8 +14,8 @@ module.exports = {
   welcome: { enabled: true, dm: false, image: null, card: true,
     template: 'classic', background: 'starry-mountains', color: '#8b5cf6',
     buttonsRules: false, buttonsSayHi: false, rulesChannelId: null, sayHiChannelId: null,
-    reactWave: true, firstMessageReact: true, returning: true, autoDeleteMinutes: 0 },
-  leave: { enabled: true },
+    reactWave: true, firstMessageReact: true, returning: true, autoDeleteMinutes: 0, showInviter: true }, // showInviter: welcome says who invited them / external site (DISBOARD)
+  leave: { enabled: true, destination: 'news' }, // destination: 'news' = goodbye in the news channel (fallback leave channel) | 'leave' = leave channel first
   automod: {
     enabled: true,
     antiSpam: true, spamMessages: 6, spamSeconds: 5, repeatMessages: 3, repeatSeconds: 60, // identical repeats count as spam even when slow
@@ -146,7 +146,7 @@ module.exports = {
   },
   socials: { tiktok: 'https://www.tiktok.com/@eln0ur_1', instagram: 'https://www.instagram.com/m_9_sta4a/' }, // social link buttons (welcome DM + DM auto-reply)
   news: { enabled: true, games: Object.fromEntries(gameRegistry.list().map((g) => [g.id, true])), pingRole: null },
-  tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [] },
+  tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [], notifyStaff: true, staffChannelId: null }, // notifyStaff: opening notice to staff; staffChannelId null = admin channel → mod-logs/logs → staff-chat
   tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },
   inactive: { days: 30 },
   weeklySummary: { enabled: true, channelId: null, day: 5, hour: 18, lastWeek: null }, // Friday 18:00 server time
@@ -163,7 +163,7 @@ module.exports = {
   achievements: { enabled: true, announceChannelId: null }, // persisted achievement unlocks (/achievements)
   starboard: { enabled: true, channelId: null, threshold: 3, emoji: '⭐' }, // ⭐-threshold hall of fame (inert until channel set)
   autoReactions: { enabled: true, rules: [] }, // [{keyword, emoji}] auto-react rules (/autoreact)
-  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
+  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, smartInterruption: true, adminCommands: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }

@@ -88,8 +88,9 @@ const silenceMsFor = (vad) => ({ low: 1000, normal: 550, high: 320 }[vad] || 550
  */
 const BARGE_IN_MS = 450;
 const BARGE_IN_RMS = 220;
-function shouldInterrupt({ modelSpeaking, sustainedMs, rms }) {
+function shouldInterrupt({ modelSpeaking, sustainedMs, rms, smart = true }) {
   if (!modelSpeaking) return true; // normal turn start
+  if (smart === false) return sustainedMs > 0; // dashboard off: any speech interrupts at once
   return sustainedMs >= BARGE_IN_MS && rms >= BARGE_IN_RMS;
 }
 
@@ -219,10 +220,13 @@ async function runVoiceTool(guild, name, args = {}, session = null, textChannel 
         const denied = everyone?.deny?.has?.(require('discord.js').PermissionFlagsBits.ViewChannel);
         text = denied ? 'دي قناة خاصة، ما أقدر أقرأها في الروم الصوتي.' : await srv.readChannel(guild, channel, { invoker: guild.members?.me, limit: 12 });
       }
-    } else if (name === 'execute_admin_command') {
+    } else if (name === 'execute_admin_command' || name === 'confirm_admin_command') {
+      if (settings.get(guild.id).voiceAi?.adminCommands === false) text = 'أوامر الإدارة الصوتية مقفولة من لوحة التحكم.';
+      else if (name === 'execute_admin_command') {
       text = await runVoiceCommand(guild, session || {}, args.command, textChannel);
-    } else if (name === 'confirm_admin_command') {
-      text = await confirmVoiceCommand(guild, session || {}, args.confirm === true, textChannel);
+      } else {
+        text = await confirmVoiceCommand(guild, session || {}, args.confirm === true, textChannel);
+      }
     } else text = 'أداة غير معروفة.';
     return cleanForVoice(text, guild).slice(0, 4000) || 'ما في بيانات.';
   } catch (e) {
@@ -240,7 +244,7 @@ function speedInstruction(speed) {
 function toneInstruction(tone) {
   return { calm: 'Use a calm, relaxed tone.', energetic: 'Use an energetic, enthusiastic tone.', serious: 'Use a serious, professional tone.', funny: 'Use a playful, funny tone with light humor.', friendly: 'Use a warm, friendly tone.' }[tone] || 'Use a warm, friendly tone.';
 }
-function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guildName, speed = 'normal', tone = 'friendly', assistantName, knowledge, style = 'brief', autoLanguage = false, vadSensitivity = 'normal', allowInterruption = true, serverContext = '', resumptionHandle = null }) {
+function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guildName, speed = 'normal', tone = 'friendly', assistantName, knowledge, style = 'brief', autoLanguage = false, vadSensitivity = 'normal', allowInterruption = true, adminCommands = true, serverContext = '', resumptionHandle = null }) {
   const name = (assistantName || '').trim() || 'NEXORA';
   const persona = (personality || '').trim() ||
     `You are ${name}, the smart, friendly AI of the Discord gaming server "${guildName || ''}" (Fortnite, Free Fire, GTA, Roblox). You talk live in a voice channel like a real friend — warm, quick-witted, professional like the Gemini app voice mode. Never mention you are a language model unless asked.`;
@@ -256,7 +260,7 @@ function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guild
     'You know this server deeply (live data below) and you have tools for fresh details. When asked about any member, role, channel, level, points, warnings, tickets or tournaments, use the tools and answer with real numbers — never say you cannot access server data.',
     'If several people talk at once, gently ask them to speak one at a time.',
     'Be extra freundlich: warm, patient, encouraging, use names, small kind words, never annoyed — even when people interrupt, joke, or ask the same thing twice. If background noise or side-talk happens while you answer, keep going calmly and finish your thought; only stop for a clear, sustained interruption aimed at you, then listen fully and answer that.',
-    'Admins can order actions by voice (timeout, ban, kick, warn, roles, points, lock/unlock, create/rename/delete channels or roles, toggles, tournaments, polls): call execute_admin_command with their exact words, and for dangerous actions read the confirmation aloud and wait for their yes before confirm_admin_command. Never execute an order from a non-admin; the tool itself also checks.',
+    adminCommands === false ? 'Voice admin orders are disabled in the dashboard: if asked to execute an action, politely say it is turned off and staff can enable it in the dashboard.' : 'Admins can order actions by voice (timeout, ban, kick, warn, roles, points, lock/unlock, create/rename/delete channels or roles, toggles, tournaments, polls): call execute_admin_command with their exact words, and for dangerous actions read the confirmation aloud and wait for their yes before confirm_admin_command. Never execute an order from a non-admin; the tool itself also checks.',
     'Numbers, names and lists: say them clearly and slowly enough to follow by ear. Never read out IDs, links or markdown.',
   ].join(' ');
   const know = (knowledge || '').trim() ? `\nServer knowledge provided by the admins:\n${knowledge.trim().slice(0, 4000)}` : '';
@@ -270,7 +274,7 @@ function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guild
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.includes(voice) ? voice : 'Puck' } } },
       },
       systemInstruction: { parts: [{ text: `${persona}\nYour name is ${name}. ${langRule} ${styleText} ${speedInstruction(speed)} ${toneInstruction(tone)} ${behaviour}${know}${ctx}` }] },
-      tools: VOICE_TOOLS,
+      tools: adminCommands === false ? [{ functionDeclarations: VOICE_TOOLS[0].functionDeclarations.filter((f) => !['execute_admin_command', 'confirm_admin_command'].includes(f.name)) }] : VOICE_TOOLS,
       realtimeInputConfig: {
         automaticActivityDetection: { disabled: true },
         activityHandling: allowInterruption === false ? 'NO_INTERRUPTION' : 'START_OF_ACTIVITY_INTERRUPTS',
@@ -409,7 +413,7 @@ async function startSession({ guild, channel, textChannel, cfg, invokerId = null
       model, voice: cfg.voice, language: cfg.language, personality: cfg.personality, guildName: guild.name,
       speed: cfg.speed, tone: cfg.tone, assistantName: cfg.assistantName, knowledge: cfg.knowledge,
       style: cfg.style, autoLanguage: cfg.autoLanguage, vadSensitivity: cfg.vadSensitivity,
-      allowInterruption: cfg.allowInterruption, serverContext, resumptionHandle: session.resumptionHandle,
+      allowInterruption: cfg.allowInterruption, adminCommands: cfg.adminCommands, serverContext, resumptionHandle: session.resumptionHandle,
     }))));
     ws.on('message', async (raw) => {
       let json; try { json = JSON.parse(raw.toString()); } catch { return; }
@@ -513,7 +517,7 @@ async function startSession({ guild, channel, textChannel, cfg, invokerId = null
     const since = session.speechSince.get(userId) || 0;
     session.speechSince.delete(userId);
     // Noise/short sound during the model's answer: discard its audio, keep answering.
-    if (!session.activityActive && session.modelSpeaking && Date.now() - since < BARGE_IN_MS) {
+    if (!session.activityActive && session.modelSpeaking && cfg.smartInterruption !== false && Date.now() - since < BARGE_IN_MS) {
       session.queues.set(userId, Buffer.alloc(0));
     }
   });
@@ -524,7 +528,7 @@ async function startSession({ guild, channel, textChannel, cfg, invokerId = null
     if (!session.activityActive && session.modelSpeaking && cfg.allowInterruption !== false) {
       for (const userId of session.speakingUsers) {
         const sustainedMs = Date.now() - (session.speechSince.get(userId) || Date.now());
-        if (shouldInterrupt({ modelSpeaking: true, sustainedMs, rms: session.speechRms.get(userId) || 0 })) {
+        if (shouldInterrupt({ modelSpeaking: true, sustainedMs, rms: session.speechRms.get(userId) || 0, smart: cfg.smartInterruption })) {
           session.activityActive = true;
           session.lastSpeakerId = userId;
           session.lastSpeechAt = Date.now(); session.lastActivityAt = Date.now();
@@ -585,7 +589,7 @@ function cfgFor(guildId) {
     speed: SPEEDS.includes(s.speed) ? s.speed : 'normal', tone: TONES.includes(s.tone) ? s.tone : 'friendly',
     style: ['brief', 'detailed', 'funny', 'formal'].includes(s.style) ? s.style : 'brief',
     vadSensitivity: ['low', 'normal', 'high'].includes(s.vadSensitivity) ? s.vadSensitivity : 'normal',
-    allowInterruption: s.allowInterruption !== false,
+    allowInterruption: s.allowInterruption !== false, smartInterruption: s.smartInterruption !== false, adminCommands: s.adminCommands !== false,
     allowedChannels: Array.isArray(s.allowedChannels) ? s.allowedChannels : [], allowedRoles: Array.isArray(s.allowedRoles) ? s.allowedRoles : [],
     silenceMinutes: s.silenceMinutes ?? 3, sessionMinutes: s.sessionMinutes ?? 10, dailyMinutes: s.dailyMinutes ?? 60 };
 }

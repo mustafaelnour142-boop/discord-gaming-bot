@@ -60,7 +60,9 @@ function staffRoleIds(guild, s) {
 
 /** Same destination chain as the PR #44 opening notice. */
 function findStaffChannel(guild, s) {
-  let target = null;
+  let target = s.tickets?.staffChannelId ? guild.channels.cache.get(s.tickets.staffChannelId) : null; // dashboard-chosen staff channel first
+  if (target?.isTextBased?.()) return target;
+  target = null;
   try { target = require('./aiadmin').findChannel(guild, s); } catch { target = null; }
   if (!target) {
     const fallbackId = s.channels?.modLogs || s.channels?.logs;

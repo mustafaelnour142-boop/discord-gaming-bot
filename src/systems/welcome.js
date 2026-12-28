@@ -306,6 +306,7 @@ function buttonsRow(member, s) {
  * (tracker off / no pre-join snapshot — never guess "external"). */
 function inviteLine(member, invite) {
   const g = member.guild.id;
+  try { if (settings.get(g).welcome?.showInviter === false) return ''; } catch { /* default on */ }
   if (!invite || invite.tracked === false) return '';
   if (invite.inviterId && !invite.inviterBot) return '\n' + t(g, 'welcome.invitedByMember', { inviter: `<@${invite.inviterId}>` });
   if (invite.inviterId && invite.inviterBot) return '\n' + t(g, 'welcome.invitedExternalBot', { name: invite.inviterName || 'DISBOARD' });
@@ -386,14 +387,21 @@ async function onJoin(member, { invite = null } = {}) {
 async function resolveLeaveChannel(member, s) {
   const guild = member.guild;
   const pick = () => {
-    const news = s.channels?.news ? guild.channels.cache.get(s.channels.news) : null;
-    if (news?.isTextBased?.()) return { channel: news, via: 'news-configured' };
-    const named = findChannelByName(guild, NEWS_NAMES, NEWS_CONTAINS, { writableOnly: false, rawMarkers: ['📰'] });
-    if (named) return { channel: named, via: 'news-discovered' };
-    const leave = s.channels?.leave ? guild.channels.cache.get(s.channels.leave) : null;
-    if (leave?.isTextBased?.()) return { channel: leave, via: 'leave-configured' };
-    const leaveNamed = findChannelByName(guild, LEAVE_NAMES, ['goodbye', 'وداع', 'مغادره'], { writableOnly: false });
-    if (leaveNamed) return { channel: leaveNamed, via: 'leave-discovered' };
+    const newsPick = () => {
+      const news = s.channels?.news ? guild.channels.cache.get(s.channels.news) : null;
+      if (news?.isTextBased?.()) return { channel: news, via: 'news-configured' };
+      const named = findChannelByName(guild, NEWS_NAMES, NEWS_CONTAINS, { writableOnly: false, rawMarkers: ['📰'] });
+      return named ? { channel: named, via: 'news-discovered' } : null;
+    };
+    const leavePick = () => {
+      const leave = s.channels?.leave ? guild.channels.cache.get(s.channels.leave) : null;
+      if (leave?.isTextBased?.()) return { channel: leave, via: 'leave-configured' };
+      const leaveNamed = findChannelByName(guild, LEAVE_NAMES, ['goodbye', 'وداع', 'مغادره'], { writableOnly: false });
+      return leaveNamed ? { channel: leaveNamed, via: 'leave-discovered' } : null;
+    };
+    // Dashboard: leave.destination 'news' (default) or 'leave' (leave channel first).
+    const order = s.leave?.destination === 'leave' ? [leavePick, newsPick] : [newsPick, leavePick];
+    for (const fn of order) { const hit = fn(); if (hit) return hit; }
     return { channel: null, via: null };
   };
   let found = pick();
