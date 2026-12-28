@@ -197,7 +197,20 @@ test('Dec 2026 model chains: no retired ids; failure reason is explicit per caus
   // Free-only chains (Dec 2026): SambaNova free tier = 2 models; paid ids must never appear.
   assert.deepEqual(compat.PROVIDERS.sambanova.chain, ['gpt-oss-120b', 'gemma-4-31B-it']);
   assert.ok(compat.PROVIDERS.openrouter.chain.every((m) => m.endsWith(':free') || m === 'openrouter/free'));
-  assert.ok(compat.PROVIDERS.kilo.chain.every((m) => m.endsWith(':free') || m.endsWith('-free') || m.endsWith('/free')));
+  // reflection/beam-contributor is Kilo-free (isFree in /models) despite no :free suffix
+  const freeId = (m) => m.endsWith(':free') || m.endsWith('-free') || m.endsWith('/free') || m === 'reflection/beam-contributor';
+  assert.ok(compat.PROVIDERS.kilo.chain.every(freeId));
+  // backup routes (429/402/400 fix) are keyless + free-only, distinct model per member
+  const backupModels = [];
+  for (const id of ['ovhcloud', 'mistral', 'sambanova', 'openrouter']) {
+    const fb = compat.PROVIDERS[id].fallback;
+    assert.ok(fb && fb.keyless && fb.url.includes('kilo.ai'), id + ' keyless backup route');
+    assert.ok(fb.chain.every(freeId), id + ' backup chain free-only');
+    backupModels.push(...fb.chain);
+  }
+  assert.equal(new Set(backupModels).size, backupModels.length, 'no shared backup model (no quota collisions)');
+  // Olala translate 400s as chat (needs source_language) — never in a chat chain
+  assert.ok(!all.includes('Olala-v1.0-translate'));
   // keyless free routes need no key at all
   const oldKilo = process.env.KILO_API_KEY; delete process.env.KILO_API_KEY;
   for (const id of ['mistral', 'ovhcloud', 'kilo']) assert.strictEqual(compat.hasKey(id), true, id + ' keyless');

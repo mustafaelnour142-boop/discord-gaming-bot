@@ -266,7 +266,9 @@ async function askMember(id, question, guildId, settingsObj) {
   if (!['gemini', 'gemini2', 'groq'].includes(id)) {
     const { text: out } = await require('./openaiCompat').chat(id,
       [{ role: 'system', content: system }, { role: 'user', content: text }],
-      { model: pcfg[id].model, timeout: 20_000, maxTokens: 400, jsonMode: false, temperature: 0.5 });
+      // retry429: free tiers are per-minute; waiting one window beats answering
+      // «وصلت لحدّي» when the whole team was asked at the same second.
+      { model: pcfg[id].model, timeout: 25_000, maxTokens: 600, jsonMode: false, temperature: 0.5, retry429: true });
     return out?.trim() || null;
   }
   if (id === 'groq') {

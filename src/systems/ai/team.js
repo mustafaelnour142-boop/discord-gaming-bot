@@ -27,7 +27,7 @@ const MEMBERS = {
     desc: 'الملخّص الخاطف: تلخيص القنوات والمحادثات فورًا + تصنيف احتياطي (مجاني بدون مفتاح)' },
   sambanova: { id: 'sambanova', name: 'SambaNova', role: 'fast-chat-classify',
     primary: 'analysis', skills: ['analysis', 'report', 'chat', 'classify', 'knowledge', 'second-opinion'],
-    desc: 'المحلّل: تحليل السيرفر والتقارير والاقتراحات بنماذج Llama كبيرة' },
+    desc: 'المحلّل: تحليل السيرفر والتقارير والاقتراحات (مسار احتياطي مجاني لو حسابه طلب دفع)' },
   openrouter: { id: 'openrouter', name: 'OpenRouter', role: 'chat-knowledge',
     primary: 'announce', skills: ['announce', 'knowledge', 'general', 'chat', 'summarize'],
     desc: 'كاتب الإعلانات والمعرفة: صياغة إعلانات جذابة وأسئلة معرفة عامة بنماذج مجانية' },
