@@ -78,6 +78,14 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
   app.get('/healthz', (req, res) => res.json({ ok: true }));
 
   // Public legal pages (no login): required by Discord Developer Portal / bot listings.
+  // Public server directory (ProBot-style): listed guilds, bumped first.
+  app.get('/servers', (req, res) => {
+    let rows = [];
+    try { rows = require('../db/repositories/probot').listings(100); } catch { rows = []; }
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const cards = rows.map((r) => `<div class="card">${r.icon ? `<img src="${esc(r.icon)}" alt="">` : ''}<h3>${esc(r.name)}</h3><p>${esc(r.description || '')}</p><p>🗳️ ${r.votes} • 🚀 ${r.bumps} • 👥 ${r.members || 0}</p>${r.invite ? `<a href="${esc(r.invite)}">انضم للسيرفر</a>` : ''}</div>`).join('') || '<p>لسه ما في سيرفرات مدرجة.</p>';
+    res.type('html').send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دليل سيرفرات NEXORA</title><style>body{background:#0b0b14;color:#eee;font-family:system-ui;margin:0;padding:24px}h1{color:#a78bfa}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}.card{background:#171724;border:1px solid #2a2a3d;border-radius:16px;padding:16px}.card img{width:56px;height:56px;border-radius:50%}a{color:#a78bfa;font-weight:700}</style></head><body><h1>🌐 دليل سيرفرات NEXORA</h1><div class="grid">${cards}</div></body></html>`);
+  });
   app.get('/privacy', (req, res) => res.type('html').send(legal.privacyPage()));
   app.get('/terms', (req, res) => res.type('html').send(legal.termsPage()));
 

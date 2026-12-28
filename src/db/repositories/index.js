@@ -26,4 +26,5 @@ module.exports = {
   airank: require('./airank'),
   fnstats: require('./fnstats'),
   ori: require('./ori'),
+  probot: require('./probot'),
 };

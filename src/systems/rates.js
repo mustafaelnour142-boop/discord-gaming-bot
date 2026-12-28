@@ -23,6 +23,7 @@ function economy(guildId) {
     dailyStreakBonus: num(r.streakBonus, e.dailyStreakBonus),
     dailyStreakMax: num(r.streakMax, e.dailyStreakMax),
     weeklyAmount: num(r.weekly, e.weeklyAmount),
+    monthlyAmount: num(r.monthly, e.monthlyAmount),
     messageCoins: num(r.messageCoins, e.messageCoins),
   };
 }

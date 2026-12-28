@@ -43,6 +43,10 @@ const modules = [
   { id: 'starboard', path: 'starboard.enabled', emoji: '⭐', name: 'Starboard', desc: 'أفضل الرسائل بنجوم الأعضاء في قناة خاصة', commands: ['starboard'] },
   { id: 'autoReactions', path: 'autoReactions.enabled', emoji: '😀', name: 'التفاعلات التلقائية', desc: 'تفاعل إيموجي تلقائي على كلمات مفتاحية', commands: ['autoreact'] },
   { id: 'voiceAi', path: 'voiceAi.enabled', emoji: '🎙️', name: 'الصوت المباشر', desc: 'البوت يدخل الروم الصوتي ويتكلم مع الأعضاء بالعربي (Gemini Live)', commands: ['voice-ai'] },
+  { id: 'directory', path: 'probot.directoryEnabled', emoji: '🌐', name: 'دليل السيرفرات', desc: 'إدراج السيرفر في الدليل العام + رفع وتصويت بمكافأة', commands: ['directory'] },
+  { id: 'battles', path: 'probot.battlesEnabled', emoji: '⚔️', name: 'معارك البطاقات', desc: 'حزم بطاقات، معارك 1 ضد 1، وتصريح موسمي بمكافآت', commands: ['battle'] },
+  { id: 'reputation', path: 'probot.repEnabled', emoji: '⭐', name: 'السمعة والهدايا', desc: 'نقاط سمعة بين الأعضاء، خلفيات، هدايا وأكواد استرداد', commands: ['rep', 'gift'] },
+  { id: 'tags', path: 'probot.tagsEnabled', emoji: '🏷️', name: 'مكتبة الوسوم', desc: 'محتوى جاهز مصنف قابل للبحث', commands: ['tag'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
 ];
 

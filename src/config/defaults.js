@@ -32,6 +32,9 @@ module.exports = {
   // card: LEVEL UP card image on level-up (off = rich embed). destination: 'auto' = channels.levelUp,
   // else a LEVEL UP channel found by name, else same channel, else DM | 'same' = same channel | 'dm' = private message.
   economy: { enabled: true },
+  probot: { directoryEnabled: true, battlesEnabled: true, repEnabled: true, tagsEnabled: true,
+    voteReward: 100, bumpCooldownHours: 2, packPrice: 300, battlePrize: 50,
+    passEnabled: true, repDailyLimit: 3, tagsMax: 200 },
   streams: { enabled: true, pingRole: null },
   kalja: { channelId: null }, // دفتر كلجات channel
   fnvote: { channelId: null, messageId: null, aimRoleId: null, editRoleId: null, aimUser: null, editUser: null, editMessageId: null, useGameRole: true }, // Fortnite voting: live board + champion roles (+ current holders)
@@ -165,7 +168,7 @@ module.exports = {
   achievements: { enabled: true, announceChannelId: null }, // persisted achievement unlocks (/achievements)
   starboard: { enabled: true, channelId: null, threshold: 3, emoji: '⭐' }, // ⭐-threshold hall of fame (inert until channel set)
   autoReactions: { enabled: true, rules: [] }, // [{keyword, emoji}] auto-react rules (/autoreact)
-  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, smartInterruption: true, adminCommands: true, teamSummon: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
+  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, smartInterruption: true, adminCommands: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }
