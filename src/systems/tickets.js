@@ -86,6 +86,7 @@ async function closeUserTickets(guild, userId, closedBy) {
 async function notifyStaff(guild, ticket, channel, user, category, subject, { mention = true } = {}) {
   const g = guild.id;
   const s = settings.get(g);
+  if (s.tickets?.notifyStaff === false) return null; // dashboard switch
   const target = ticketAssistant.findStaffChannel(guild, s);
   if (!target) {
     logger.warn('[tickets] no admin channel found guild=' + g + ' ticket=' + ticket.id + ' — staff notification skipped');
