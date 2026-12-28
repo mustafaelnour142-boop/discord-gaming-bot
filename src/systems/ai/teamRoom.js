@@ -178,7 +178,7 @@ function friendlyReason(reason, status) {
   if (code === 402 || /\b402\b/.test(r) || /billing|credits|insufficient|payment|pay-as-you-go/i.test(r)) return 'المزوّد طلب دفع/رصيد على النموذج ده — جرّبت البدائل المجانية' + (code ? ' (402)' : '');
   if (code === 401 || code === 403 || /unauthorized|invalid.*key|api key/i.test(r)) return 'مفتاحي عند المزوّد مرفوض — محتاج مراجعة المفتاح في Render (' + (code || 401) + ')';
   if (code === 404 || /\b404\b/.test(r) || /decommission|does not exist|not found|no longer/i.test(r)) return 'النموذج اللي كنت بستخدمه اتشال من عند المزوّد' + (code ? ' (404)' : '');
-  if (code === 429 || /quota|rate|limit|cap/i.test(r)) return 'وصلت لحدّي دلوقتي' + (code ? ' (429)' : '');
+  if (code === 429 || /\b429\b/.test(r) || /quota|rate|limit|cap/i.test(r)) return 'وصلت لحدّي دلوقتي' + (code ? ' (429)' : '');
   if (/unavailable|disabled|no key|missing/i.test(r)) return 'مش متاح دلوقتي — ما عنديش مفتاح مفعّل';
   if (r === 'empty' || /empty reply/i.test(r)) return 'ما طلعش مني رد';
   if (/timeout|timed out|ETIMEDOUT/i.test(r)) return 'الرد اتأخر عليّ';
