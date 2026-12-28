@@ -171,13 +171,17 @@ async function ensureChannel(guild, botId) {
 }
 
 /** Human, sanitized reason — never raw provider errors or anything key-like. */
-function friendlyReason(reason) {
+function friendlyReason(reason, status) {
   const r = String(reason || '');
-  if (/429|quota|rate|limit|cap/i.test(r)) return 'وصلت لحدّي دلوقتي';
-  if (/unavailable|disabled|no key/i.test(r)) return 'مش متاح دلوقتي';
-  if (r === 'empty') return 'ما طلعش مني رد';
+  const code = Number(status) || 0; // code shown only when caller passes it (handoff lines stay sanitized)
+  if (code === 402 || /\b402\b/.test(r) || /billing|credits|insufficient|payment|pay-as-you-go/i.test(r)) return 'حسابي المجاني ما عادش يشمل API — محتاج تفعيل دفع/رصيد عند المزوّد' + (code ? ' (402)' : '');
+  if (code === 401 || code === 403 || /unauthorized|invalid.*key|api key/i.test(r)) return 'مفتاحي عند المزوّد مرفوض — محتاج مراجعة المفتاح في Render (' + (code || 401) + ')';
+  if (code === 404 || /\b404\b/.test(r) || /decommission|does not exist|not found|no longer/i.test(r)) return 'النموذج اللي كنت بستخدمه اتشال من عند المزوّد' + (code ? ' (404)' : '');
+  if (code === 429 || /quota|rate|limit|cap/i.test(r)) return 'وصلت لحدّي دلوقتي' + (code ? ' (429)' : '');
+  if (/unavailable|disabled|no key|missing/i.test(r)) return 'مش متاح دلوقتي — ما عنديش مفتاح مفعّل';
+  if (r === 'empty' || /empty reply/i.test(r)) return 'ما طلعش مني رد';
   if (/timeout|timed out|ETIMEDOUT/i.test(r)) return 'الرد اتأخر عليّ';
-  return 'ما قدرتش أكملها';
+  return 'ما قدرتش أكملها' + (code ? ' (خطأ ' + code + ')' : '');
 }
 
 /** Pure: one conversational message { speaker, text }, or null when verbosity hides it. */
@@ -266,9 +270,9 @@ async function askMember(id, question, guildId, settingsObj) {
   }
   if (id === 'groq') {
     const groq = require('./groq');
-    const { text: out } = await groq.chat(
+    const { text: out } = await groq.chatChain(
       [{ role: 'system', content: system }, { role: 'user', content: text }],
-      { model: pcfg.groq.model || process.env.GROQ_MODEL || groq.CHAIN[0], timeout: 15_000, maxTokens: 400, jsonMode: false, temperature: 0.5 });
+      { model: pcfg.groq.model, timeout: 15_000, maxTokens: 600, temperature: 0.5 });
     return out?.trim() || null;
   }
   const gemini = require('./gemini');
@@ -318,7 +322,12 @@ async function onMessage(message, askFn = askMember) {
     const { IDS } = require('./team');
     const answers = await Promise.all(IDS.map(async (id) => {
       try { return { id, text: await askFn(id, question, message.guild.id, s) }; }
-      catch (e) { return { id, text: friendlyReason(e.message) + ' في الرد على السؤال ده، زمايلي بيردوا عني. ⚠️' }; }
+      catch (e) {
+        // Never silent: log provider + status + sanitized message so the cause is diagnosable.
+        logger.warn('[ai-team-room] ask failed guild=' + message.guild.id + ' by=' + id
+          + ' status=' + (e.status || 0) + ' err=' + String(e.message || '').replace(/sk-[A-Za-z0-9_-]+|hf_[A-Za-z0-9_-]+|gsk_[A-Za-z0-9_-]+/g, '[key]').slice(0, 200));
+        return { id, text: friendlyReason(e.message, e.status) + '، زمايلي بيردوا عني. ⚠️' };
+      }
     }));
     for (const a of answers) {
       await sendAs(ch, message.guild, a.id, a.text || 'ما طلعش مني رد المرة دي. ⚠️')

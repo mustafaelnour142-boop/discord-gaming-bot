@@ -184,3 +184,26 @@ test('staff ask in the room: every teammate answers under its own name; outsider
   const mod = ow.find((o) => o.id === 'role-mod');
   assert.ok(mod.allow.includes(PermissionFlagsBits.SendMessages), 'staff can chat by default');
 });
+
+test('Dec 2026 model chains: no retired ids; failure reason is explicit per cause', () => {
+  const groq = require('../src/systems/ai/groq');
+  const compat = require('../src/systems/ai/openaiCompat');
+  const retired = ['llama-3.3-70b-versatile', 'qwen/qwen3-32b', 'llama-3.1-8b-instant',
+    'Meta-Llama-3.3-70B-Instruct', 'Meta-Llama-3.1-8B-Instruct', 'DeepSeek-V3-0324',
+    'meta-llama/llama-3.3-70b-instruct:free', 'llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'];
+  const all = [...groq.CHAIN, ...Object.values(compat.PROVIDERS).flatMap((p) => p.chain)];
+  for (const id of retired) assert.ok(!all.includes(id), id + ' retired, must not be in any chain');
+  assert.strictEqual(compat.PROVIDERS.openrouter.chain[0], 'openrouter/free');
+  assert.ok(compat.PROVIDERS.huggingface.chain.every((m) => m.endsWith(':cheapest')));
+  // HF env alias: HUGGINGFACE_API_KEY (what Render actually holds) must count as a key
+  const oldHf = process.env.HF_API_KEY; const oldHug = process.env.HUGGINGFACE_API_KEY;
+  delete process.env.HF_API_KEY; process.env.HUGGINGFACE_API_KEY = 'hf_test';
+  assert.strictEqual(compat.hasKey('huggingface'), true);
+  if (oldHf === undefined) delete process.env.HF_API_KEY; else process.env.HF_API_KEY = oldHf;
+  if (oldHug === undefined) delete process.env.HUGGINGFACE_API_KEY; else process.env.HUGGINGFACE_API_KEY = oldHug;
+  // explicit reasons, never a bare «ما قدرتش»
+  assert.match(teamRoom.friendlyReason('insufficient credits', 402), /402/);
+  assert.match(teamRoom.friendlyReason('invalid api key', 401), /مفتاحي/);
+  assert.match(teamRoom.friendlyReason('model does not exist', 404), /404/);
+  assert.match(teamRoom.friendlyReason('rate limit', 429), /429/);
+});
