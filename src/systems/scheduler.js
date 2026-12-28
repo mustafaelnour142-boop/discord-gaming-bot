@@ -131,6 +131,14 @@ function start(client) {
   every('aiadmin', 60_000, () => require('./aiadminServer').tick(client));
   // Anpassen questions: hourly idempotent retry, so granting Manage Server
   // (or fixing onboarding) replaces the old questions without a restart.
+  // «غرفة-الفريق»: hourly idempotent retry, so fixing Manage Channels
+  // creates the room without a restart (creation failure alerts staff).
+  every('aiTeamRoom', 3600_000, async () => {
+    for (const guild of client.guilds.cache.values()) {
+      await require('./ai/teamRoom').ensureChannel(guild, client.user.id)
+        .catch((e) => logger.warn('[ai-team-room] hourly ensure failed for ' + guild.id + ': ' + e.message));
+    }
+  });
   every('anpassen', 3600_000, async () => {
     for (const guild of client.guilds.cache.values()) {
       await require('./onboardingPrompts').sync(guild)

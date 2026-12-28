@@ -45,7 +45,7 @@ test('ensureChannel creates private staff-only room once, saves setting, intro n
   assert.ok(ow.find((o) => o.id === 'g-team-1').deny.includes(PermissionFlagsBits.ViewChannel), '@everyone blind');
   const mod = ow.find((o) => o.id === 'role-mod');
   assert.ok(mod.allow.includes(PermissionFlagsBits.ViewChannel), 'staff can watch');
-  assert.ok(mod.deny.includes(PermissionFlagsBits.SendMessages), 'staff read-only by default');
+  assert.ok(mod.allow.includes(PermissionFlagsBits.SendMessages), 'staff can ask the team by default');
   assert.ok(!ow.some((o) => o.id === 'role-plain'), 'plain members get nothing');
   assert.match(w.sent[0].content, /غرفة فريق الذكاء/);
   assert.match(w.sent[0].content, /Groq/);
@@ -129,4 +129,58 @@ test('dashboard settings exist and validate', () => {
   const d = require('../src/config/defaults');
   assert.strictEqual(d.aiAdmin.teamRoom.enabled, true);
   assert.strictEqual(d.aiAdmin.teamRoom.verbosity, 'handoffs');
+});
+
+test('create under private staff category fails -> retries without parent; total failure alerts staff, never silent', async () => {
+  teamRoom._reset();
+  const w = world('g-team-5');
+  w.guild.channels.cache.set('cat-staff', { id: 'cat-staff', name: '🔒・الإدارة', type: ChannelType.GuildCategory });
+  const origCreate = w.guild.channels.create;
+  let attempts = 0;
+  w.guild.channels.create = async (opts) => {
+    attempts++;
+    if (opts.parent) throw new Error('Missing Permissions');
+    return origCreate(opts);
+  };
+  const out = await teamRoom.ensureChannel(w.guild, '555');
+  assert.strictEqual(out.created, true, 'room created despite private staff category');
+  assert.strictEqual(attempts, 2, 'retried without parent');
+  assert.ok(!out.channel.parent, 'no parent on retry');
+
+  const w2 = world('g-team-6');
+  const alerts = [];
+  w2.guild.channels.cache.set('admin-1', { id: 'admin-1', name: 'مساعد-الإدارة', type: ChannelType.GuildText,
+    send: async (m) => { alerts.push(m); } });
+  w2.guild.channels.create = async () => { throw new Error('Missing Permissions'); };
+  assert.strictEqual(await teamRoom.ensureChannel(w2.guild, '555'), null);
+  assert.strictEqual(alerts.length, 1, 'staff alerted in مساعد-الإدارة');
+  assert.match(alerts[0].content, /Manage Channels/);
+  await teamRoom.ensureChannel(w2.guild, '555');
+  assert.strictEqual(alerts.length, 1, 'alert at most once a day');
+});
+
+test('staff ask in the room: every teammate answers under its own name; outsiders ignored', async () => {
+  teamRoom._reset();
+  const w = world('g-team-7');
+  const { channel } = await teamRoom.ensureChannel(w.guild, '555');
+  channel.type = ChannelType.GuildText;
+  const staffMsg = { guild: w.guild, channel, content: 'إيش رأيكم في بطولة الجمعة؟',
+    author: { id: '9', bot: false },
+    member: { permissions: { any: (f) => f.includes(PermissionFlagsBits.ManageRoles), has: () => false },
+      roles: { cache: new Map() } } };
+  const handled = await teamRoom.onMessage(staffMsg, async (id) => 'رد ' + id);
+  assert.strictEqual(handled, true);
+  assert.strictEqual(w.hookSent.length, team.IDS.length, 'all teammates answered');
+  const names = w.hookSent.map((m) => m.username);
+  assert.strictEqual(new Set(names).size, team.IDS.length, 'each under its own name/role');
+  assert.ok(names.some((n) => /Groq/.test(n)) && names.some((n) => /Mistral/.test(n)));
+  // plain member: no answers
+  const outsider = { ...staffMsg, author: { id: '10', bot: false },
+    member: { permissions: { any: () => false, has: () => false }, roles: { cache: new Map() } } };
+  await teamRoom.onMessage(outsider, async (id) => 'رد ' + id);
+  assert.strictEqual(w.hookSent.length, team.IDS.length, 'outsider got no replies');
+  // ManageRoles-only co-owner counts as staff for visibility too
+  const ow = teamRoom.channelOverwrites(w.guild, '555', settings.get('g-team-7'));
+  const mod = ow.find((o) => o.id === 'role-mod');
+  assert.ok(mod.allow.includes(PermissionFlagsBits.SendMessages), 'staff can chat by default');
 });

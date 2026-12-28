@@ -59,16 +59,19 @@ function cfgOf(settingsObj) {
     channelId: t.channelId || null,
     verbosity: t.verbosity === 'all' ? 'all' : 'handoffs',
     maxPerHour: Math.min(120, Math.max(1, Number(t.maxPerHour) || 20)),
-    staffCanChat: t.staffCanChat === true,
+    staffCanChat: t.staffCanChat !== false, // default ON: staff ask the whole team in the room and every member answers
   };
 }
 
 /** Pure: overwrites — @everyone blind, staff roles watch (chat only if allowed), bot talks. */
 function channelOverwrites(guild, botId, settingsObj) {
   const cfg = cfgOf(settingsObj);
+  // ManageRoles/ManageChannels included: a co-owner whose role only carries
+  // those (no Administrator/ManageGuild) is still staff and must SEE the room.
   const staffPerms = [PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
     PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.KickMembers,
-    PermissionFlagsBits.BanMembers, PermissionFlagsBits.ManageMessages];
+    PermissionFlagsBits.BanMembers, PermissionFlagsBits.ManageMessages,
+    PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageChannels];
   const configured = new Set([...(settingsObj?.roles?.admin || []), ...(settingsObj?.roles?.mod || [])].map(String));
   const overwrites = [{ id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] }];
   if (botId) overwrites.push({ id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
@@ -93,7 +96,7 @@ function introText() {
     '🧠 **غرفة فريق الذكاء** — قناة خاصة بالإدارة فقط، تشوفون فيها فريق الـAI وهو يشتغل مع بعض.',
     'كل واحد فينا له شغله، ولو واحد ما قدر يعمل شيء أو الشغل مش شغله، بيطلب من زميله اللي يقدر هنا:',
     ...IDS.map((id) => `• **${MEMBERS[id].name}**: ${MEMBERS[id].desc}`),
-    'كل واحد فينا بيظهر باسمه ودوره وأيقونته ولونه، فتعرفون مين سأل مين ومين رد. الرسائل مجمّعة ومحدودة العدد عشان ما تزعجكم، وتقدرون تتحكمون فيها من الداشبورد (مساعد الإدارة ← غرفة فريق الذكاء).',
+    'كل واحد فينا بيظهر باسمه ودوره وأيقونته ولونه، فتعرفون مين سأل مين ومين رد. وتقدرون تسألونا هنا: اكتبوا سؤالكم وكل واحد فينا بيرد باسمه ومن تخصصه.' + '\n' + ' الرسائل مجمّعة ومحدودة العدد عشان ما تزعجكم، وتقدرون تتحكمون فيها من الداشبورد (مساعد الإدارة ← غرفة فريق الذكاء).',
   ].join('\n');
 }
 
@@ -126,6 +129,8 @@ async function ensureChannel(guild, botId) {
     existing = findChannel(guild, s);
   }
   if (existing) {
+    await repairOverwrites(guild, existing, botId, s).catch((e) =>
+      logger.warn('[ai-team-room] overwrite repair failed guild=' + guild.id + ': ' + e.message));
     if (String(cfgOf(s).channelId || '') !== String(existing.id)) {
       settings.set(guild.id, 'aiAdmin.teamRoom.channelId', existing.id);
       logger.info('[ai-team-room] adopted existing «' + CHANNEL_NAME + '» guild=' + guild.id + ' channel=' + existing.id);
@@ -135,14 +140,27 @@ async function ensureChannel(guild, botId) {
   if (!guild.channels?.create) return null;
   const staffCategory = [...guild.channels.cache.values()].find((c) => c.type === ChannelType.GuildCategory
     && /إدارة|ادارة|staff/i.test(c.name || ''));
-  const channel = await guild.channels.create({
+  const createOpts = {
     name: CHANNEL_NAME,
     type: ChannelType.GuildText,
-    ...(staffCategory ? { parent: staffCategory.id } : {}),
     topic: '🧠 غرفة فريق الذكاء: الذكاءات تتكلم وتسلّم الشغل لبعض (للإدارة فقط)',
     permissionOverwrites: channelOverwrites(guild, botId || guild.members?.me?.id, s),
     reason: 'NEXORA: private AI team room',
-  });
+  };
+  let channel = null;
+  try {
+    channel = await guild.channels.create({ ...createOpts, ...(staffCategory ? { parent: staffCategory.id } : {}) });
+  } catch (e) {
+    // The staff category is usually private with no bot overwrite, so creating
+    // INSIDE it fails Missing Permissions even when the bot may create channels
+    // elsewhere — that silently left UCHIHA CLAN with no room at all. Retry
+    // without a parent before giving up.
+    logger.warn('[ai-team-room] create' + (staffCategory ? ' under staff category' : '') + ' failed guild=' + guild.id
+      + ': ' + e.message + (staffCategory ? ' — retrying without parent' : ''));
+    if (staffCategory) {
+      try { channel = await guild.channels.create(createOpts); } catch (e2) { await alertCreateFailed(guild, s, e2); return null; }
+    } else { await alertCreateFailed(guild, s, e); return null; }
+  }
   settings.set(guild.id, 'aiAdmin.teamRoom.channelId', channel.id);
   logger.info('[ai-team-room] created «' + CHANNEL_NAME + '» guild=' + guild.id + ' channel=' + channel.id);
   try {
@@ -189,6 +207,127 @@ function lineFor(event, verbosity = 'handoffs') {
   return m ? `${displayName(m.speaker)}: ${m.text}` : null;
 }
 
+/** Repair an existing room's overwrites so staff (incl. ManageRoles-only co-owners) can see/chat. */
+async function repairOverwrites(guild, channel, botId, settingsObj) {
+  if (!channel?.permissionOverwrites?.edit) return;
+  for (const ow of channelOverwrites(guild, botId || guild.members?.me?.id, settingsObj)) {
+    const nameOf = Object.fromEntries(Object.entries(PermissionFlagsBits).map(([k, v]) => [String(v), k]));
+    const opts = {};
+    for (const f of ow.allow || []) if (nameOf[String(f)]) opts[nameOf[String(f)]] = true;
+    for (const f of ow.deny || []) if (nameOf[String(f)]) opts[nameOf[String(f)]] = false;
+    await channel.permissionOverwrites.edit(ow.id, opts).catch(() => {});
+  }
+}
+
+const alertedAt = new Map(); // guildId -> last create-failure alert (once/day, never silent)
+async function alertCreateFailed(guild, settingsObj, err) {
+  logger.warn('[ai-team-room] create failed guild=' + guild.id + ': ' + err.message);
+  if (Date.now() - (alertedAt.get(guild.id) || 0) < 86_400_000) return;
+  alertedAt.set(guild.id, Date.now());
+  try {
+    const admin = require('../aiadmin').findChannel(guild, settingsObj);
+    await admin?.send?.({ content: '⚠️ ما قدرت أنشئ «غرفة-الفريق» (غرفة فريق الذكاء الخاصة بالإدارة): ' + String(err.message).slice(0, 200)
+      + '\nغالبًا صلاحية «إدارة القنوات» (Manage Channels) ناقصة عند رتبة البوت. فعّلوها وحأعيد المحاولة تلقائيًا كل ساعة.',
+      allowedMentions: { parse: [] } });
+  } catch { /* alerting must never throw */ }
+}
+
+/** Send one message as a named teammate (webhook identity, embed fallback). */
+async function sendAs(channel, guild, speaker, text) {
+  const embed = { description: String(text).slice(0, 1900), color: identityOf(speaker).color };
+  const hook = await webhookFor(channel, guild);
+  if (hook?.send) {
+    await hook.send({ username: displayName(speaker), avatarURL: avatarOf(speaker), embeds: [embed], allowedMentions: { parse: [] } });
+  } else {
+    await channel.send({ embeds: [{ ...embed, author: { name: displayName(speaker), icon_url: avatarOf(speaker) } }], allowedMentions: { parse: [] } });
+  }
+}
+
+/** Ask ONE provider directly (no handoff): its own answer, in its own voice. */
+async function askMember(id, question, guildId, settingsObj) {
+  const providers = require('./providers');
+  const team = require('./team');
+  if (!providers.tryUse(settingsObj, id, guildId)) {
+    const why = providers.blockedReason(settingsObj, id, guildId);
+    return why === 'nokey' ? 'أنا مش متاح دلوقتي — ما عنديش مفتاح مفعّل عند البوت. 🔑'
+      : why === 'cap' ? 'وصلت لحدّي اليومي، زمايلي بيكملوا عني دلوقتي. ⏳'
+      : 'أنا موقوف من إعدادات الداشبورد دلوقتي.';
+  }
+  const pcfg = providers.cfgOf(settingsObj);
+  const system = 'أنت عضو في فريق ذكاء اصطناعي في بوت NEXORA، والإدارة سألت الفريق كله في غرفته الخاصة. '
+    + 'رد بنفسك وباختصار (٣-٥ أسطر) من منظور تخصصك، ولو السؤال خارج تخصصك قول رأيك باختصار وسمِّ الزميل الأنسب. '
+    + 'لا تدّعِ تنفيذ أي إجراء في السيرفر؛ دي محادثة بس.\n' + team.teamBrief(id) + '\n' + team.contextFor(guildId);
+  const text = String(question).slice(0, 1500);
+  if (!['gemini', 'gemini2', 'groq'].includes(id)) {
+    const { text: out } = await require('./openaiCompat').chat(id,
+      [{ role: 'system', content: system }, { role: 'user', content: text }],
+      { model: pcfg[id].model, timeout: 20_000, maxTokens: 400, jsonMode: false, temperature: 0.5 });
+    return out?.trim() || null;
+  }
+  if (id === 'groq') {
+    const groq = require('./groq');
+    const { text: out } = await groq.chat(
+      [{ role: 'system', content: system }, { role: 'user', content: text }],
+      { model: pcfg.groq.model || process.env.GROQ_MODEL || groq.CHAIN[0], timeout: 15_000, maxTokens: 400, jsonMode: false, temperature: 0.5 });
+    return out?.trim() || null;
+  }
+  const gemini = require('./gemini');
+  const json = await gemini.request(encodeURIComponent(pcfg[id].model || 'gemini-3.5-flash-lite') + ':generateContent', {
+    timeout: 20_000, key: id === 'gemini2' ? 'key2' : 'key1',
+    body: { systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text }] }],
+      generationConfig: { temperature: 0.5, maxOutputTokens: 400 } },
+  });
+  return (json?.candidates?.[0]?.content?.parts || []).filter((pp) => !pp.thought).map((pp) => pp.text || '').join('').trim() || null;
+}
+
+const STAFF_PERMS = [PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild,
+  PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.KickMembers, PermissionFlagsBits.BanMembers,
+  PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageChannels];
+function isStaff(message, settingsObj) {
+  if (message.guild?.ownerId && String(message.author.id) === String(message.guild.ownerId)) return true;
+  const perms = message.member?.permissions;
+  if (perms?.any ? perms.any(STAFF_PERMS) : perms?.has ? STAFF_PERMS.some((f) => perms.has(f)) : false) return true;
+  const configured = new Set([...(settingsObj?.roles?.admin || []), ...(settingsObj?.roles?.mod || [])].map(String));
+  const roles = message.member?.roles?.cache;
+  return Boolean(roles && [...roles.keys()].some((id) => configured.has(String(id))));
+}
+
+const asking = new Set(); // guildIds with a team round in flight
+/**
+ * Staff ask in the room → EVERY teammate answers under its own name/role.
+ * askFn is injectable for tests. Returns true when the room handled it.
+ */
+async function onMessage(message, askFn = askMember) {
+  if (!message?.guild || message.author?.bot || message.system) return null;
+  const settings = require('../../db/repositories/settings');
+  const s = settings.get(message.guild.id);
+  const cfg = cfgOf(s);
+  if (!cfg.enabled || !cfg.staffCanChat) return null;
+  const ch = message.channel || {};
+  const inRoom = (cfg.channelId && String(ch.id) === String(cfg.channelId)) || (isText(ch) && isTeamRoomName(ch.name));
+  if (!inRoom) return null;
+  registry.set(message.guild.id, message.guild);
+  if (!isStaff(message, s)) return true; // room is staff-only; never answer outsiders here
+  const question = String(message.content || '').trim();
+  if (!question) return true;
+  if (asking.has(message.guild.id)) { await message.react?.('⏳').catch(() => {}); return true; }
+  asking.add(message.guild.id);
+  try {
+    await ch.sendTyping?.().catch(() => {});
+    const { IDS } = require('./team');
+    const answers = await Promise.all(IDS.map(async (id) => {
+      try { return { id, text: await askFn(id, question, message.guild.id, s) }; }
+      catch (e) { return { id, text: friendlyReason(e.message) + ' في الرد على السؤال ده، زمايلي بيردوا عني. ⚠️' }; }
+    }));
+    for (const a of answers) {
+      await sendAs(ch, message.guild, a.id, a.text || 'ما طلعش مني رد المرة دي. ⚠️')
+        .catch((e) => logger.warn('[ai-team-room] reply failed guild=' + message.guild.id + ' by=' + a.id + ': ' + e.message));
+    }
+    return true;
+  } finally { asking.delete(message.guild.id); }
+}
+
 function queueFor(guildId) {
   let q = queues.get(guildId);
   if (!q) { q = { lines: [], seen: new Map(), sentAt: [], timer: null, dropped: 0 }; queues.set(guildId, q); }
@@ -231,18 +370,9 @@ async function flush(guildId) {
   const extra = q.lines.length + q.dropped;
   q.lines = []; q.dropped = 0;
   if (extra > 0) msgs.push({ speaker: 'system', text: `…و${extra} حدث آخر من الفريق (مجمّعة عشان ما نزعجكم).` });
-  const hook = await webhookFor(channel, guild);
   for (const m of msgs) {
-    const embed = { description: m.text.slice(0, 1900), color: identityOf(m.speaker).color };
     try {
-      if (hook?.send) {
-        // Each teammate speaks under its OWN name/avatar/role — not as «NEXORA».
-        await hook.send({ username: displayName(m.speaker), avatarURL: avatarOf(m.speaker),
-          embeds: [embed], allowedMentions: { parse: [] } });
-      } else {
-        await channel.send({ embeds: [{ ...embed, author: { name: displayName(m.speaker), icon_url: avatarOf(m.speaker) } }],
-          allowedMentions: { parse: [] } });
-      }
+      await sendAs(channel, guild, m.speaker, m.text);
       q.sentAt.push(Date.now());
       if (q.sentAt.length >= cfg.maxPerHour) break;
     } catch (e) {
@@ -274,5 +404,5 @@ function report(guildId, event) {
   }
 }
 
-function _reset() { queues.clear(); registry.clear(); webhooks.clear(); }
-module.exports = { CHANNEL_NAME, IDENTITY, displayName, avatarOf, ensureChannel, report, flush, messageFor, lineFor, friendlyReason, channelOverwrites, cfgOf, isTeamRoomName, _reset, _registry: registry };
+function _reset() { queues.clear(); registry.clear(); webhooks.clear(); alertedAt.clear(); asking.clear(); }
+module.exports = { CHANNEL_NAME, IDENTITY, displayName, avatarOf, ensureChannel, report, flush, messageFor, lineFor, friendlyReason, channelOverwrites, cfgOf, isTeamRoomName, onMessage, askMember, isStaff, sendAs, _reset, _registry: registry };
