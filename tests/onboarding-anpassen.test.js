@@ -36,19 +36,25 @@ test('settings in defaults + schema + dashboard UI', () => {
   for (const p of paths) assert.ok(appJs.includes(`'${p}'`), `UI missing ${p}`);
 });
 
-function fakeGuild({ enabled = true, prompts = [] } = {}) {
+function fakeGuild({ enabled = true, prompts = [], manageGuild = true, editLands = true } = {}) {
   const roles = new Map();
+  let live = prompts;
   const guild = {
     id: 'g-anpassen-test',
-    members: { me: { permissions: { has: () => true } } },
+    members: { me: { permissions: { has: () => manageGuild } } },
     roles: {
       cache: { find: (fn) => [...roles.values()].find(fn) },
       fetch: async () => {},
       create: async ({ name }) => { const r = { id: `r${roles.size + 1}`, name }; roles.set(r.id, r); return r; },
     },
     channels: { cache: new Map() },
-    fetchOnboarding: async () => ({ enabled, prompts: new Map(prompts.map((p) => [p.id, p])), defaultChannels: new Map() }),
-    editOnboarding: async (edit) => { guild.edited = edit; },
+    fetchOnboarding: async () => ({ enabled, prompts: new Map(live.map((p, i) => [p.id || `live${i}`, {
+      ...p, options: new Map((Array.isArray(p.options) ? p.options : [...p.options.values()]).map((o, j) => [o.id || `o${j}`, {
+        ...o, roles: o.roles instanceof Map ? o.roles : new Map((o.roles || []).map((r) => [r, r])),
+        channels: o.channels instanceof Map ? o.channels : new Map(),
+      }])),
+    }])), defaultChannels: new Map() }),
+    editOnboarding: async (edit) => { guild.edited = edit; if (editLands) live = edit.prompts; },
     _roles: roles,
   };
   return guild;
@@ -80,4 +86,56 @@ test('sync skips guilds where onboarding is off (unless forced by admin)', async
   assert.equal(r.ok, false);
   assert.equal(r.skipped, 'onboardingOff');
   assert.equal(guild.edited, undefined); // no roles/prompts created silently
+});
+
+// Live failure 2026-12-28 (UCHIHA CLAN): old questions stayed, zero new roles.
+// Root cause: invite permissions lacked ManageGuild, which Discord's
+// onboarding API requires even to READ prompts, and the skip was log-only.
+test('no Manage Server: sync stops before roles and reports noPermission', async () => {
+  const guild = fakeGuild({ manageGuild: false, prompts: [prompt('p1', 'من وين انت؟', ['الخليج', 'الشام'])] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, false);
+  assert.equal(r.skipped, 'noPermission');
+  assert.equal(guild._roles.size, 0);
+  assert.equal(guild.edited, undefined);
+  const { execFileSync } = require('node:child_process');
+  const out = execFileSync(process.execPath, ['scripts/invite-url.js'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+  assert.ok(out.includes('permissions=1374816824566'), out); // invite now carries ManageGuild
+});
+
+test('prompts exist but enabled=false: still replaced, flag not flipped', async () => {
+  const guild = fakeGuild({ enabled: false, prompts: [
+    prompt('p1', 'منطقتك؟', ['الخليج', 'الشام', 'أوروبا']), // neutral title, region answers
+    prompt('p2', 'لغتك؟', ['العربية', 'الإنجليزية']),
+    prompt('p3', 'إيش لعبتك المفضلة؟', ['Fortnite', 'Roblox']),
+  ] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, true);
+  assert.equal(r.deletedOld, 2); // «احذف القديم»: old copies deleted, none kept
+  assert.equal(r.kept, 1); // games prompt kept, region+language replaced
+  assert.equal(guild.edited.enabled, false);
+  const titles = guild.edited.prompts.map((p) => p.title);
+  assert.ok(!titles.includes('منطقتك؟') && !titles.includes('لغتك؟'));
+  assert.ok(titles.includes('إيش لعبتك المفضلة؟'));
+  for (const t of Object.values(ob.TITLES)) assert.ok(titles.includes(t), t);
+});
+
+test('old prompts with spelling variants are deleted too, games survive', async () => {
+  const guild = fakeGuild({ prompts: [
+    prompt('p1', 'اختر منطقتك', ['شمال افريقيا', 'الشرق الاوسط', 'اوروبا']),
+    prompt('p2', 'بتتكلم ايه؟', ['عربى', 'انجليزى']),
+    prompt('p3', 'إيش لعبتك المفضلة؟', ['Fortnite', 'Free Fire', 'Roblox']),
+  ] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, true);
+  assert.equal(r.deletedOld, 2);
+  const titles = guild.edited.prompts.map((p) => p.title);
+  assert.deepEqual(titles.filter((t) => !Object.values(ob.TITLES).includes(t)), ['إيش لعبتك المفضلة؟']);
+});
+
+test('edit that does not land is reported, not claimed as synced', async () => {
+  const guild = fakeGuild({ editLands: false, prompts: [prompt('p1', 'من وين انت؟', ['السودان'])] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, false);
+  assert.equal(r.skipped, 'verifyFailed');
 });

@@ -11,8 +11,10 @@ const PERM = { ADMINISTRATOR: 0x8n, MANAGE_GUILD: 0x20n };
 // ViewChannel, SendMessages, SendMessagesInThreads, EmbedLinks, AttachFiles, ReadMessageHistory,
 // AddReactions, UseExternalEmojis, ManageMessages, ManageChannels, ManageRoles, ManageNicknames,
 // KickMembers, BanMembers, ModerateMembers, Connect, Speak, MoveMembers, MuteMembers,
-// MentionEveryone, ViewAuditLog.
-const BOT_PERMISSIONS = '1374816824534';
+// MentionEveryone, ViewAuditLog, ManageGuild (Manage Server — Discord's onboarding/
+// Anpassen API refuses to even READ the questions without it; its absence is why
+// the Anpassen auto-sync silently never replaced the old questions).
+const BOT_PERMISSIONS = '1374816824566';
 
 function createDiscordClient({ token, clientId, clientSecret, fetchImpl = fetch } = {}) {
   const cache = new Map();

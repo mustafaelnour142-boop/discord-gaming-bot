@@ -124,7 +124,7 @@ module.exports = {
       try {
         const r = await onboardingPrompts.sync(interaction.guild, { force: true });
         const text = r.ok
-          ? `🎨 تم تحديث أسئلة Anpassen: ${r.questions} أسئلة (البلد بكل الدول العربية والقارات، الجنس، العمر، أشهر 20 لغة)${r.createdRoles ? ` — أُنشئت ${r.createdRoles} رتبة جديدة` : ''}${r.skipped === 'alreadySynced' ? ' — كانت محدثة أصلًا' : ''}.`
+          ? `🎨 تم تحديث أسئلة Anpassen: ${r.questions} أسئلة (البلد بكل الدول العربية والقارات، الجنس، العمر، أشهر 20 لغة)${r.deletedOld ? ` — اتحذف ${r.deletedOld} سؤال قديم` : ''}${r.createdRoles ? ` — أُنشئت ${r.createdRoles} رتبة جديدة` : ''}${r.skipped === 'alreadySynced' ? ' — كانت محدثة أصلًا' : ''}.`
           : `⚠️ ما قدرت أحدّث Anpassen (${r.skipped || r.error || 'خطأ'}). تأكد إن البوت عنده صلاحية إدارة السيرفر.`;
         return interaction.editReply({ embeds: [r.ok ? embeds.success(g, text) : embeds.error(g, text)] });
       } catch (e) {

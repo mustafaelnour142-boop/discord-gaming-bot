@@ -129,6 +129,14 @@ function start(client) {
   every('raidGuard', 60_000, () => require('./raidGuard').tick(client));
   // AI admin assistant: morning report, weekly health, reminders, scheduled posts
   every('aiadmin', 60_000, () => require('./aiadminServer').tick(client));
+  // Anpassen questions: hourly idempotent retry, so granting Manage Server
+  // (or fixing onboarding) replaces the old questions without a restart.
+  every('anpassen', 3600_000, async () => {
+    for (const guild of client.guilds.cache.values()) {
+      await require('./onboardingPrompts').sync(guild)
+        .catch((e) => logger.warn('[anpassen] hourly sync failed for ' + guild.id + ': ' + e.message));
+    }
+  });
 
   logger.info('[scheduler] started');
 }
