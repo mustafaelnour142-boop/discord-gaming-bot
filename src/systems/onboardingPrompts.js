@@ -2,10 +2,19 @@
 /**
  * «Anpassen» — Discord's native onboarding / Channels & Roles customization
  * questions, kept professional by the bot (Mustafa, 2026-12-28):
- *  - «من وين أنت؟»: every Arab country (22) + the rest of the world by continent
+ *  - «من وين أنت؟»: ONE question, 12 options max (Mustafa, 2026-12-28:
+ *    «كل فوق ال 12 خليه 12 بس») — Arab regions + continents, so every
+ *    member still has an answer without split (1/3) questions cluttering
+ *    the page the way professional servers never show it
  *  - gender: ذكر / أنثى / أفضل عدم القول
  *  - age brackets: 18- ، 18+ ، 22+ ، 26+ ، 30+
- *  - language: the 20 most spoken languages, Arabic included (multi-select)
+ *  - language: ONE multi-select question, 12 options, Arabic first
+ * Professional presentation (what Mustafa saw in other servers): short
+ * emoji titles, a description under EVERY option, dropdowns for the long
+ * lists, cards for gender/age, a deliberate question order, only the
+ * routing questions (country/language) before joining while gender/age
+ * live post-join in Channels & Roles, and curated default channels
+ * (rules/welcome/news/main chat first) instead of arbitrary ones.
  * Each answer grants a matching role (created once, reused by exact name).
  * Auto-sync on startup ONLY touches guilds where onboarding is already
  * enabled (so Anpassen already exists there); enabling it from scratch is an
@@ -32,7 +41,32 @@ const CONTINENTS = [
   ['🌏', 'أوقيانوسيا', 'أستراليا ونيوزيلندا'],
   ['🌐', 'مكان آخر', 'أي مكان ثاني في العالم'],
 ];
-const GENDERS = [['♂️', 'ذكر'], ['♀️', 'أنثى'], ['🤐', 'أفضل عدم القول']];
+// 12-option country question: Arab regions (covering all 22 Arab
+// countries, named in each description) + the rest of the world.
+const REGIONS = [
+  ['🇸🇩', 'السودان ومصر', 'السودان، مصر'],
+  ['🇸🇦', 'الخليج', 'السعودية، الإمارات، قطر، الكويت، عُمان، البحرين'],
+  ['🇵🇸', 'بلاد الشام', 'فلسطين، الأردن، سوريا، لبنان'],
+  ['🇮🇶', 'العراق واليمن', 'العراق، اليمن'],
+  ['🇲🇦', 'المغرب العربي', 'المغرب، الجزائر، تونس، ليبيا، موريتانيا'],
+  ['🌍', 'باقي أفريقيا', 'الصومال، جيبوتي، جزر القمر وباقي أفريقيا'],
+  ['🇪🇺', 'أوروبا', 'ألمانيا وباقي أوروبا'],
+  ['🌏', 'آسيا', 'دول آسيا غير العربية'],
+  ['🌎', 'أمريكا الشمالية', 'أمريكا وكندا والمكسيك'],
+  ['🌎', 'أمريكا الجنوبية', 'البرازيل والأرجنتين وباقي الجنوب'],
+  ['🌏', 'أوقيانوسيا', 'أستراليا ونيوزيلندا'],
+  ['🌐', 'مكان آخر', 'أي مكان ثاني في العالم'],
+];
+// 12-option language question: Arabic first, then the languages members
+// here actually meet (German/Turkish included), ending in «لغة أخرى».
+const TOP_LANGUAGES = [
+  ['🇸🇦', 'العربية', 'Arabic'], ['🇬🇧', 'الإنجليزية', 'English'], ['🇩🇪', 'الألمانية', 'Deutsch'],
+  ['🇹🇷', 'التركية', 'Türkçe'], ['🇫🇷', 'الفرنسية', 'Français'], ['🇪🇸', 'الإسبانية', 'Español'],
+  ['🇷🇺', 'الروسية', 'Русский'], ['🇮🇳', 'الهندية والأردية', 'हिन्दी / اردو'],
+  ['🇨🇳', 'الصينية', '中文'], ['🇵🇹', 'البرتغالية', 'Português'], ['🇮🇹', 'الإيطالية', 'Italiano'],
+  ['🌐', 'لغة أخرى', 'Other language'],
+];
+const GENDERS = [['♂️', 'ذكر', 'Boy / Male'], ['♀️', 'أنثى', 'Girl / Female'], ['🤐', 'أفضل عدم القول', 'Prefer not to say']];
 const AGE_BRACKETS = [
   ['🧒', 'أقل من 18', '13–17 سنة'],
   ['🔞', '18+', '18–21 سنة'],
@@ -67,6 +101,7 @@ const ANSWER_VOCAB = new Set([
   ...ARAB_COUNTRIES.map(([, n]) => n), ...CONTINENTS.map(([, n]) => n),
   ...GENDERS.map(([, n]) => n), ...AGE_BRACKETS.map(([, n]) => n),
   ...LANGUAGES.flatMap(([, n, native]) => [n, native]),
+  ...REGIONS.map(([, n]) => n), ...TOP_LANGUAGES.map(([, n]) => n),
   // common manual region/language answers that are not in the new lists
   'الخليج', 'الخليج العربي', 'الشام', 'بلاد الشام', 'المغرب العربي', 'مصر والسودان',
   'شمال أفريقيا', 'الشرق الأوسط', 'أوروبا وأمريكا', 'أمريكا', 'آسيا', 'أفريقيا',
@@ -90,53 +125,77 @@ function isReplaceable(prompt) {
 }
 
 // Discord caps an onboarding prompt at 12 options (the client counter is
-// x/12; the API rejects the whole PUT with a form-body error above that).
-// Live failure 2026-12-28 (UCHIHA CLAN, after Manage Server was granted):
-// /setup anpassen returned editFailed and the old questions stayed, because
-// the country prompt carried 29 options (22 Arab countries + 7 continents)
-// and the language prompt 20. So long lists are split into several prompts
-// of at most 12 options each — every country/language is still offered.
+// x/12; the API rejects the whole PUT above that — live failure 2026-12-28
+// in UCHIHA CLAN). Mustafa's rule (2026-12-28): «كل فوق ال 12 خليه 12 بس»
+// — a list longer than 12 becomes ONE question of 12 options, never split
+// (1/3)/(2/3) questions. Country therefore asks by region (all 22 Arab
+// countries named in the descriptions) and language keeps its top 12.
 const MAX_OPTIONS = 12;
-const chunk = (arr, size = MAX_OPTIONS) => {
-  const out = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
-};
 
-/** Pure question definitions (no Discord calls) honoring dashboard toggles. */
+/**
+ * Pure question definitions (no Discord calls) honoring dashboard toggles.
+ * Order is deliberate, like professional servers: where you are from and
+ * what you speak route you (pre-join, dropdowns); age and gender are
+ * profile details (post-join cards in Channels & Roles, never a gate).
+ */
 function buildQuestions(cfg = {}) {
   const q = [];
-  if (cfg.country !== false) {
-    const options = [
-      ...ARAB_COUNTRIES.map(([emoji, name]) => ({ emoji, title: name, description: 'دولة عربية — اختر من سؤال بلد واحد فقط', roleName: `${emoji} ${name}` })),
-      ...CONTINENTS.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `${emoji} ${name}` })),
-    ];
-    const parts = chunk(options);
-    parts.forEach((opts, i) => q.push({
-      key: i === 0 ? 'country' : `country${i + 1}`,
-      title: parts.length > 1 ? `${TITLES.country} (${i + 1}/${parts.length})` : TITLES.country,
-      singleSelect: true, type: 1, options: opts,
-    }));
-  }
-  if (cfg.gender !== false) q.push({
-    key: 'gender', title: TITLES.gender, singleSelect: true, type: 0,
-    options: GENDERS.map(([emoji, name]) => ({ emoji, title: name, roleName: `${emoji} ${name}` })),
+  if (cfg.country !== false) q.push({
+    key: 'country', title: TITLES.country, singleSelect: true, type: 1, preJoin: true,
+    options: REGIONS.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `${emoji} ${name}` })),
+  });
+  if (cfg.language !== false) q.push({
+    key: 'language', title: TITLES.language, singleSelect: false, type: 1, preJoin: true,
+    options: TOP_LANGUAGES.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `🗣️ ${name}` })),
   });
   if (cfg.age !== false) q.push({
-    key: 'age', title: TITLES.age, singleSelect: true, type: 0,
+    key: 'age', title: TITLES.age, singleSelect: true, type: 0, preJoin: false,
     options: AGE_BRACKETS.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `🎂 ${name}` })),
   });
-  if (cfg.language !== false) {
-    const options = LANGUAGES.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `🗣️ ${name}` }));
-    const parts = chunk(options, 10); // 10 + 10 reads better than 12 + 8
-    parts.forEach((opts, i) => q.push({
-      key: i === 0 ? 'language' : `language${i + 1}`,
-      title: parts.length > 1 ? `${TITLES.language} (${i + 1}/${parts.length})` : TITLES.language,
-      singleSelect: false, type: 1, options: opts,
-    }));
-  }
+  if (cfg.gender !== false) q.push({
+    key: 'gender', title: TITLES.gender, singleSelect: true, type: 0, preJoin: false,
+    options: GENDERS.map(([emoji, name, description]) => ({ emoji, title: name, description, roleName: `${emoji} ${name}` })),
+  });
+  for (const x of q) x.options = x.options.slice(0, MAX_OPTIONS); // the 12 rule, enforced
   return q;
 }
+
+// Professional default channels: the rooms a newcomer needs on day one
+// come first (rules, welcome, news, main chat…), matched by name in
+// Arabic/English/German, decorated names included. Existing defaults are
+// kept (removing one would hide a channel members already see); curated
+// channels only fill the list up to Discord's 7-total / 5-sendable rule.
+const DEFAULT_CHANNEL_PRIORITY = [
+  /rules|قوانين|regeln/i, /welcome|ترحيب|willkommen/i,
+  /announce|news|أخبار|اخبار|إعلان|اعلان|ankünd/i,
+  /main|general|chat|شات|عام|haupt/i, /intro|تعارف|vorstell/i,
+  /bot|commands|أوامر|اوامر/i, /ticket|support|help|دعم|مساعدة|hilfe/i,
+  /media|صور|ميديا/i, /roles|رتب|rollen/i,
+];
+const defaultChannelRank = (c) => {
+  const i = DEFAULT_CHANNEL_PRIORITY.findIndex((re) => re.test(c?.name || ''));
+  return i === -1 ? DEFAULT_CHANNEL_PRIORITY.length : i;
+};
+// Kept (manual) prompts keep a deliberate order too: games first (the
+// routing question), then device/playstyle/reason/notifications/time.
+const KEPT_PROMPT_ORDER = [
+  /لعبتك|ألعاب|العاب|games?|spiel/i, /جهاز|device|gerät|platform/i,
+  /أسلوب|اسلوب|playstyle|stil/i, /انضممت|سبب|why|warum/i,
+  /تنبيهات|notifications?|ping/i, /متى تلعب|وقت|when|zeit/i,
+];
+const keptPromptRank = (p) => {
+  const i = KEPT_PROMPT_ORDER.findIndex((re) => re.test(p.title || ''));
+  return i === -1 ? KEPT_PROMPT_ORDER.length : i;
+};
+// Mustafa (2026-12-28): «خلي كل سؤال يظهر بعد الآخر» — ALL prompts, kept
+// and new, appear one after another in ONE logical sequence in the join
+// flow and in Anpassen: games → country → language → device → playstyle →
+// reason → notifications → play time → age → gender → anything else.
+const NEW_PROMPT_RANK = { country: 1, language: 2, age: 8, gender: 9 };
+const KEPT_PROMPT_RANK = [0, 3, 4, 5, 6, 7]; // by KEPT_PROMPT_ORDER index
+const promptRank = (p) => (p._key
+  ? NEW_PROMPT_RANK[p._key] ?? 10
+  : KEPT_PROMPT_RANK[keptPromptRank(p)] ?? 10);
 
 // Discord wants an id on every prompt AND option in the PUT body, even for
 // brand-new ones (it assigns its own on save). discord.js generates the
@@ -166,7 +225,15 @@ function describeError(e) {
   return detail ? `${head} (${detail})` : head || 'خطأ غير معروف من Discord';
 }
 
-const signature = (prompts) => JSON.stringify(prompts.map((p) => [p.title, [...p.options.values ? p.options.values() : p.options].map((o) => o.title)]));
+// Presentation counts: a sync that only changed descriptions, emoji,
+// dropdown-vs-card or pre/post-join placement must still land, so the
+// already-synced check compares all of it, not just titles.
+const signature = (prompts) => JSON.stringify(prompts.map((p) => [
+  p.title, p.singleSelect, p.type, p.inOnboarding,
+  [...(p.options.values ? p.options.values() : p.options)].map((o) => [
+    o.title, o.description || null, o.emoji?.name || o.emoji || null,
+  ]),
+]));
 
 /**
  * Sync the professional questions into the guild's Anpassen prompts.
@@ -221,7 +288,7 @@ async function sync(guild, { force = false } = {}) {
   const already = wanted.length === existingTitles.length
     && questions.every((q) => {
       const p = [...current.prompts.values()].find((x) => x.title === q.title);
-      return p && signature([p]) === signature([{ title: q.title, options: q.options }]);
+      return p && signature([p]) === signature([{ ...q, inOnboarding: p.inOnboarding }]);
     });
   if (already && (current.enabled || !force)) return { ok: true, skipped: 'alreadySynced', questions: questions.length, createdRoles: 0 };
 
@@ -243,7 +310,8 @@ async function sync(guild, { force = false } = {}) {
   // Repair the list from the guild's own channels: existing defaults first,
   // then sendable channels, then other viewable ones.
   const enabling = !current.enabled && force;
-  let defaultChannels = [...current.defaultChannels.keys()];
+  let defaultChannels = [...current.defaultChannels.keys()]
+      .sort((a, b) => defaultChannelRank(guild.channels?.cache?.get(a)) - defaultChannelRank(guild.channels?.cache?.get(b)));
   if (current.enabled || enabling) {
     await guild.channels.fetch?.().catch(() => {});
     const everyone = guild.roles.everyone;
@@ -253,7 +321,8 @@ async function sync(guild, { force = false } = {}) {
       && c.permissionsFor?.(everyone)?.has(PermissionFlagsBits.ViewChannel);
     const all = [...guild.channels.cache.values()];
     const sendableCount = (ids) => ids.filter((id) => canSend(guild.channels.cache.get(id))).length;
-    for (const c of [...all.filter(canSend), ...all.filter(canView)]) {
+    const byRank = (a, b) => defaultChannelRank(a) - defaultChannelRank(b);
+    for (const c of [...all.filter(canSend).sort(byRank), ...all.filter(canView).sort(byRank)]) {
       if (defaultChannels.length >= 7 && sendableCount(defaultChannels) >= 5) break;
       if (!defaultChannels.includes(c.id)) defaultChannels.push(c.id);
     }
@@ -269,9 +338,13 @@ async function sync(guild, { force = false } = {}) {
   // a channel (e.g. their role was deleted): Discord refuses the whole edit
   // over one such option, so drop just those options (and a prompt left
   // empty). Emoji is preserved instead of silently stripped.
-  const prompts = kept.map((p) => ({
-    id: p.id, title: p.title, singleSelect: p.singleSelect, required: p.required,
-    inOnboarding: p.inOnboarding, type: p.type,
+  // Pre-join stays a short routing flow (games → country → language):
+  // other kept questions move post-join into Channels & Roles, where they
+  // remain answerable, instead of gating every new member.
+  const prompts = [...kept].sort((a, b) => keptPromptRank(a) - keptPromptRank(b)).map((p) => ({
+    id: p.id, title: p.title, singleSelect: p.singleSelect,
+    required: keptPromptRank(p) === 0 ? p.required : false,
+    inOnboarding: keptPromptRank(p) === 0 && p.inOnboarding, type: p.type,
     options: [...p.options.values()]
       .map((o) => ({
         id: o.id, title: o.title, description: o.description || null,
@@ -280,10 +353,10 @@ async function sync(guild, { force = false } = {}) {
       }))
       .filter((o) => o.roles.length || o.channels.length),
   })).filter((p) => p.options.length);
-  // Pre-join (in_onboarding) questions stay few: the first part of each new
-  // question joins the flow only while the total is under 4, the remaining
-  // parts live in Channels & Roles (Anpassen) where members can still pick
-  // every country/language. Required only makes sense inside the flow.
+  // Pre-join (in_onboarding) questions stay few and routing-only: country
+  // and language may join the flow while the total is under 4; age and
+  // gender always live post-join in Channels & Roles. Required only makes
+  // sense inside the flow.
   let inFlow = prompts.filter((p) => p.inOnboarding).length;
   try {
     for (const q of questions) {
@@ -291,11 +364,10 @@ async function sync(guild, { force = false } = {}) {
       for (const o of q.options) {
         options.push({ id: placeholderId(), title: o.title, description: o.description || null, emoji: o.emoji, roles: [await ensureRole(o.roleName)] });
       }
-      const firstPart = !/\d+$/.test(q.key);
-      const inOnboarding = firstPart && inFlow < 4;
+      const inOnboarding = q.preJoin === true && inFlow < 4;
       if (inOnboarding) inFlow += 1;
       prompts.push({
-        id: placeholderId(), title: q.title, singleSelect: q.singleSelect,
+        id: placeholderId(), _key: q.key, title: q.title, singleSelect: q.singleSelect,
         required: inOnboarding && s.required === true, inOnboarding, type: q.type, options,
       });
     }
@@ -305,6 +377,8 @@ async function sync(guild, { force = false } = {}) {
     await alertBlocked(guild, 'roleFailed', `ما قدرت أنشئ رتب أسئلة Anpassen (${error}). تأكدوا من صلاحية «إدارة الرتب» وحد الرتب في السيرفر.`);
     return { ok: false, skipped: 'roleFailed', error, createdRoles };
   }
+  prompts.sort((a, b) => promptRank(a) - promptRank(b)); // one after another
+  for (const p of prompts) delete p._key;
   const edit = { prompts, reason: 'NEXORA Anpassen: أسئلة تعريفية احترافية' };
   if (current.mode !== undefined) edit.mode = current.mode;
   if (enabling) edit.enabled = true;
@@ -335,4 +409,4 @@ async function sync(guild, { force = false } = {}) {
   return { ok: true, questions: questions.length, createdRoles, kept: kept.length, deletedOld: deletedOld.length, deletedTitles: deletedOld.map((p) => p.title) };
 }
 
-module.exports = { ARAB_COUNTRIES, CONTINENTS, GENDERS, AGE_BRACKETS, LANGUAGES, TITLES, MAX_OPTIONS, buildQuestions, isReplaceable, describeError, sync };
+module.exports = { ARAB_COUNTRIES, CONTINENTS, REGIONS, GENDERS, AGE_BRACKETS, LANGUAGES, TOP_LANGUAGES, TITLES, MAX_OPTIONS, buildQuestions, isReplaceable, describeError, sync };
