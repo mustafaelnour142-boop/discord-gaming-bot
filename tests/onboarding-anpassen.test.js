@@ -1,5 +1,5 @@
 'use strict';
-/** 2026-12-28: «Anpassen» questions — all Arab countries + continents, gender, age brackets, top-20 languages. */
+/** 2026-12-28: «Anpassen» professional questions — 12 options max per question, one after another. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,27 +8,28 @@ const defaults = require('../src/config/defaults');
 const { buildSchema, validatePatch } = require('../src/dashboard/schema');
 const ob = require('../src/systems/onboardingPrompts');
 
-test('country = 22 Arab countries + continents, gender, age brackets, 20 languages incl. Arabic', () => {
-  assert.equal(ob.ARAB_COUNTRIES.length, 22);
-  const names = ob.ARAB_COUNTRIES.map(([, n]) => n);
-  for (const n of ['السودان', 'مصر', 'السعودية', 'المغرب', 'فلسطين', 'اليمن']) assert.ok(names.includes(n), n);
-  assert.equal(ob.LANGUAGES.length, 20);
-  assert.equal(ob.LANGUAGES[0][1], 'العربية');
+test('one question each, 12 options max, professional order country→language→age→gender', () => {
+  assert.equal(ob.ARAB_COUNTRIES.length, 22); // still the reference list
   const q = ob.buildQuestions({});
-  // Discord caps a prompt at 12 options: 29 country options and 20 languages
-  // are split into parts, with nothing dropped.
-  assert.deepEqual(q.map((x) => x.key), ['country', 'country2', 'country3', 'gender', 'age', 'language', 'language2']);
-  for (const x of q) assert.ok(x.options.length <= ob.MAX_OPTIONS, `${x.key} has ${x.options.length} options`);
-  const countryOpts = q.filter((x) => x.key.startsWith('country')).flatMap((x) => x.options);
-  assert.equal(countryOpts.length, 22 + ob.CONTINENTS.length);
-  assert.ok(countryOpts.some((o) => o.title === 'أوروبا'));
-  for (const n of names) assert.ok(countryOpts.some((o) => o.title === n), n);
+  assert.deepEqual(q.map((x) => x.key), ['country', 'language', 'age', 'gender']);
+  for (const x of q) {
+    assert.ok(x.options.length <= 12, `${x.key} has ${x.options.length} options`);
+    for (const o of x.options) { assert.ok(o.emoji, o.title); assert.ok(o.description, o.title); }
+  }
+  assert.equal(q[0].options.length, 12);
+  // every Arab country is named in a region description; continents covered
+  const countryText = q[0].options.map((o) => `${o.title} ${o.description}`).join(' ');
+  for (const [, n] of ob.ARAB_COUNTRIES) assert.ok(countryText.includes(n), n);
+  for (const n of ['أوروبا', 'آسيا', 'أمريكا الشمالية', 'أمريكا الجنوبية', 'أوقيانوسيا']) assert.ok(countryText.includes(n), n);
+  assert.equal(q[1].options.length, 12);
+  assert.equal(q[1].options[0].title, 'العربية');
+  assert.equal(q[1].singleSelect, false); // languages multi-select
+  assert.deepEqual(q[2].options.map((o) => o.title), ['أقل من 18', '18+', '22+', '26+', '30+']);
   assert.deepEqual(q[3].options.map((o) => o.title), ['ذكر', 'أنثى', 'أفضل عدم القول']);
-  assert.deepEqual(q[4].options.map((o) => o.title), ['أقل من 18', '18+', '22+', '26+', '30+']);
-  const langOpts = q.filter((x) => x.key.startsWith('language')).flatMap((x) => x.options);
-  assert.equal(langOpts.length, 20);
-  assert.equal(q[5].singleSelect, false); // languages multi-select
-  assert.equal(ob.buildQuestions({ gender: false, age: false }).length, 5); // dashboard toggles
+  // dropdowns for long lists, cards for age/gender; routing pre-join only
+  assert.deepEqual(q.map((x) => x.type), [1, 1, 0, 0]);
+  assert.deepEqual(q.map((x) => x.preJoin), [true, true, false, false]);
+  assert.equal(ob.buildQuestions({ gender: false, age: false }).length, 2); // dashboard toggles
 });
 
 test('settings in defaults + schema + dashboard UI', () => {
@@ -77,7 +78,7 @@ test('sync replaces old country/language prompts, keeps games prompt, creates ro
   const guild = fakeGuild({ prompts: [prompt('p1', 'من وين انت؟', ['السودان', 'مصر']), prompt('p2', 'إيش لعبتك المفضلة؟', ['Fortnite'])] });
   const r = await ob.sync(guild);
   assert.equal(r.ok, true);
-  assert.equal(r.questions, 7); // country x3 + gender + age + language x2 (12-option cap)
+  assert.equal(r.questions, 4); // one question each, 12 options max, no split parts
   assert.equal(r.kept, 1);
   const titles = guild.edited.prompts.map((p) => p.title);
   assert.ok(titles.includes('إيش لعبتك المفضلة؟'));
@@ -89,8 +90,8 @@ test('sync replaces old country/language prompts, keeps games prompt, creates ro
     assert.ok(p.options.length <= ob.MAX_OPTIONS, p.title);
     for (const o of p.options) assert.ok(o.id, `${p.title} / ${o.title}`);
   }
-  assert.ok(r.createdRoles >= 50);
-  assert.ok([...guild._roles.values()].some((x) => x.name === '🇸🇩 السودان'));
+  assert.ok(r.createdRoles >= 30);
+  assert.ok([...guild._roles.values()].some((x) => x.name === '🇸🇩 السودان ومصر'));
   assert.ok([...guild._roles.values()].some((x) => x.name === '🗣️ العربية'));
 });
 
@@ -192,4 +193,29 @@ test('not enough sendable channels: clear preflight error, no roles created', as
   assert.match(r.error, /7 قنوات/);
   assert.equal(guild._roles.size, 0);
   assert.equal(guild.edited, undefined);
+});
+
+// Mustafa (2026-12-28): «خلي كل سؤال يظهر بعد الآخر» + professional look
+// like other servers: one logical sequence, age/gender post-join.
+test('all questions appear one after another in one logical sequence', async () => {
+  const guild = fakeGuild({ prompts: [
+    prompt('p1', 'متى تلعب عادة؟', ['بالليل']),
+    prompt('p2', 'وش لغتك؟', ['العربية', 'English']),
+    prompt('p3', 'إيش لعبتك المفضلة؟', ['Fortnite']),
+    prompt('p4', 'وش الجهاز اللي تلعب عليه؟', ['PS5']),
+  ] });
+  const r = await ob.sync(guild);
+  assert.equal(r.ok, true);
+  assert.deepEqual(guild.edited.prompts.map((p) => p.title), [
+    'إيش لعبتك المفضلة؟',
+    ob.TITLES.country, ob.TITLES.language,
+    'وش الجهاز اللي تلعب عليه؟', 'متى تلعب عادة؟',
+    ob.TITLES.age, ob.TITLES.gender,
+  ]);
+  const byTitle = Object.fromEntries(guild.edited.prompts.map((p) => [p.title, p]));
+  assert.equal(byTitle[ob.TITLES.country].inOnboarding, true);
+  assert.equal(byTitle[ob.TITLES.language].inOnboarding, true);
+  assert.equal(byTitle[ob.TITLES.age].inOnboarding, false); // post-join
+  assert.equal(byTitle[ob.TITLES.gender].inOnboarding, false); // post-join
+  for (const p of guild.edited.prompts) assert.ok(p.options.length <= 12, p.title);
 });
