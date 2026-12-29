@@ -65,7 +65,7 @@ function buildSchema(commandNames = []) {
     'voiceAi.language': T.enum(['ar', 'en', 'de']), 'voiceAi.autoLanguage': T.bool(), 'voiceAi.personality': T.str(6000),
     'voiceAi.assistantName': T.str(40), 'voiceAi.greeting': T.str(300), 'voiceAi.knowledge': T.str(4000),
     'voiceAi.style': T.enum(['brief', 'detailed', 'funny', 'formal']), 'voiceAi.vadSensitivity': T.enum(['low', 'normal', 'high']),
-    'voiceAi.allowInterruption': T.bool(), 'voiceAi.smartInterruption': T.bool(), 'voiceAi.adminCommands': T.bool(), 'voiceAi.allowedChannels': T.channels('voice'), 'voiceAi.allowedRoles': T.roles(),
+    'voiceAi.allowInterruption': T.bool(), 'voiceAi.smartInterruption': T.bool(), 'voiceAi.adminCommands': T.bool(), 'voiceAi.teamSummon': T.bool(), 'voiceAi.allowedChannels': T.channels('voice'), 'voiceAi.allowedRoles': T.roles(),
     'voiceAi.silenceMinutes': T.int(0, 60),
     'voiceAi.sessionMinutes': T.int(1, 120), 'voiceAi.dailyMinutes': T.int(0, 1440),
     'tickets.categories': T.strs(10, 32), 'tickets.maxOpen': T.int(1, 10), 'tickets.supportRoles': T.roles(),

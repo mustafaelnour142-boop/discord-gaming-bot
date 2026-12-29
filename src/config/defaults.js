@@ -168,7 +168,7 @@ module.exports = {
   achievements: { enabled: true, announceChannelId: null }, // persisted achievement unlocks (/achievements)
   starboard: { enabled: true, channelId: null, threshold: 3, emoji: '⭐' }, // ⭐-threshold hall of fame (inert until channel set)
   autoReactions: { enabled: true, rules: [] }, // [{keyword, emoji}] auto-react rules (/autoreact)
-  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, smartInterruption: true, adminCommands: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
+  voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, smartInterruption: true, adminCommands: true, teamSummon: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }
