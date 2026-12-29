@@ -62,7 +62,7 @@ function buildSchema(commandNames = []) {
     'starboard.channelId': T.channel('text'), 'starboard.threshold': T.int(1, 100), 'starboard.emoji': T.str(16, { min: 1, nullable: false }),
     'autoReactions.rules': T.reactRules(),
     'voiceAi.voice': T.enum(['Puck', 'Charon', 'Fenrir', 'Orus', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Algenib', 'Rasalgethi', 'Alnilam', 'Schedar', 'Achird', 'Zubenelgenubi', 'Sadachbia', 'Sadaltager', 'Kore', 'Aoede', 'Leda', 'Zephyr', 'Callirrhoe', 'Autonoe', 'Despina', 'Erinome', 'Laomedeia', 'Achernar', 'Gacrux', 'Pulcherrima', 'Vindemiatrix', 'Sulafat']), 'voiceAi.speed': T.enum(['slow', 'normal', 'fast']), 'voiceAi.tone': T.enum(['friendly', 'calm', 'energetic', 'serious', 'funny']),
-    'voiceAi.language': T.enum(['ar', 'en', 'de']), 'voiceAi.autoLanguage': T.bool(), 'voiceAi.personality': T.str(1000),
+    'voiceAi.language': T.enum(['ar', 'en', 'de']), 'voiceAi.autoLanguage': T.bool(), 'voiceAi.personality': T.str(6000),
     'voiceAi.assistantName': T.str(40), 'voiceAi.greeting': T.str(300), 'voiceAi.knowledge': T.str(4000),
     'voiceAi.style': T.enum(['brief', 'detailed', 'funny', 'formal']), 'voiceAi.vadSensitivity': T.enum(['low', 'normal', 'high']),
     'voiceAi.allowInterruption': T.bool(), 'voiceAi.smartInterruption': T.bool(), 'voiceAi.adminCommands': T.bool(), 'voiceAi.allowedChannels': T.channels('voice'), 'voiceAi.allowedRoles': T.roles(),
