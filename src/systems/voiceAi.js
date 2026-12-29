@@ -17,6 +17,7 @@
 const { PassThrough } = require('node:stream');
 const logger = require('../utils/logger');
 const gemini = require('./ai/gemini');
+const { MUSTAFA_PERSONALITY } = require('./ai/personality');
 const { settings } = require('../db/repositories');
 
 const MALE_VOICES = ['Puck', 'Charon', 'Fenrir', 'Orus', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Algenib', 'Rasalgethi', 'Alnilam', 'Schedar', 'Achird', 'Zubenelgenubi', 'Sadachbia', 'Sadaltager'];
@@ -348,7 +349,7 @@ function buildSetup({ model, voice = 'Puck', language = 'ar', personality, guild
         temperature: 0.8,
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.includes(voice) ? voice : 'Puck' } } },
       },
-      systemInstruction: { parts: [{ text: `${persona}\nYour name is ${name}. ${langRule} ${styleText} ${speedInstruction(speed)} ${toneInstruction(tone)} ${behaviour}${know}${ctx}` }] },
+      systemInstruction: { parts: [{ text: `${persona}\n${MUSTAFA_PERSONALITY}\nYour name is ${name}. ${langRule} ${styleText} ${speedInstruction(speed)} ${toneInstruction(tone)} ${behaviour}${know}${ctx}` }] },
       tools: adminCommands === false ? [{ functionDeclarations: VOICE_TOOLS[0].functionDeclarations.filter((f) => !['execute_admin_command', 'confirm_admin_command'].includes(f.name)) }] : VOICE_TOOLS,
       realtimeInputConfig: {
         automaticActivityDetection: { disabled: true },

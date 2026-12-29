@@ -11,6 +11,7 @@
  * is logged. Nothing here holds keys; providers.js still gates usage.
  */
 const logger = require('../../utils/logger');
+const { MUSTAFA_PERSONALITY } = require('./personality');
 
 const MEMBERS = {
   gemini: { id: 'gemini', name: 'نُور (Gemini الرئيسي)', role: 'main-assistant',
@@ -104,7 +105,8 @@ function teamBrief(selfId) {
   const lines = IDS.map((id) => `- ${MEMBERS[id].name} (${id}): ${MEMBERS[id].desc}`);
   return 'أنت جزء من فريق ذكاء اصطناعي واحد في بوت NEXORA، وزمايلك:\n' + lines.join('\n')
     + (selfId && MEMBERS[selfId] ? `\nدورك أنت: ${MEMBERS[selfId].desc}.` : '')
-    + '\nلو مهمة خارج تخصصك أو ما قدرتش تحلها، قول بوضوح إن زميلك الأنسب هيكملها بدل ما تخترع إجابة؛ النظام هيمررها له تلقائيًا مع سياقك.';
+    + '\nلو مهمة خارج تخصصك أو ما قدرتش تحلها، قول بوضوح إن زميلك الأنسب هيكملها بدل ما تخترع إجابة؛ النظام هيمررها له تلقائيًا مع سياقك.'
+    + '\n\n' + MUSTAFA_PERSONALITY;
 }
 
 /* Shared context per guild: recent team notes (what happened, who handled it). */

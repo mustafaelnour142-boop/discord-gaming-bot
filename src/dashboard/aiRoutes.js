@@ -300,7 +300,7 @@ function sanitizeModConfig(b, s) {
   if (a) {
     const base = sanitizeConfig({ enabled: a.enabled, channelId: a.channelId, model: a.model, userDaily: a.userDaily, guildDaily: a.guildDaily }, s.fnai || {});
     Object.assign(out.fnai, base);
-    if (a.persona !== undefined) { const p = a.persona ? String(a.persona).trim() : null; if (p && p.length > 600) throw new Error('الشخصية أطول من 600 حرف'); out.fnai.persona = p || null; }
+    if (a.persona !== undefined) { const p = a.persona ? String(a.persona).trim() : null; if (p && p.length > 6000) throw new Error('الشخصية أطول من 6000 حرف'); out.fnai.persona = p || null; }
     if (a.tone !== undefined) { if (!['friendly', 'formal', 'fun', 'short'].includes(a.tone)) throw new Error('نبرة غير صالحة'); out.fnai.tone = a.tone; }
   }
   if (b.welcomeCard !== undefined) out.welcome.card = Boolean(b.welcomeCard);
