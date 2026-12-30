@@ -9,6 +9,8 @@ module.exports = {
     require('../systems/fnstats').onMemberChange(member.guild);
     try { require('../systems/ori').onLeaveInvite(member); } catch { /* ignore */ }
     if (member.partial) return;
+    try { require('../systems/communityPlus').snapshotRoles(member); } catch { /* ignore */ }
+    await require('../systems/security').notifyWatch(member.guild, member.id, 'غادر السيرفر').catch(() => {});
     await welcome.onLeave(member);
     await require('../systems/fnvote').onMemberLeave(member).catch(() => {});
     await require('../systems/birthdays').onMemberLeave(member).catch(() => {});

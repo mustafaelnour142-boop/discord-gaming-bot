@@ -100,7 +100,28 @@ function buildSchema(commandNames = []) {
     'rates.monthly': T.int(0, 100_000_000, true),
     'rates.daily': T.int(0, 1_000_000, true), 'rates.streakBonus': T.int(0, 100_000, true), 'rates.streakMax': T.int(0, 365, true), 'rates.weekly': T.int(0, 10_000_000, true),
     disabledCommands: T.commands(),
+    // ---- ZMN-parity systems ----
+    'security.windowSeconds': T.int(10, 600), 'security.banThreshold': T.int(1, 50), 'security.kickThreshold': T.int(1, 50),
+    'security.channelDeleteThreshold': T.int(1, 50), 'security.roleDeleteThreshold': T.int(1, 50),
+    'security.punishment': T.enum(['timeout', 'stripRoles', 'ban']), 'security.timeoutMinutes': T.int(1, 40320),
+    'security.alertChannelId': T.channel('text'), 'security.trustedRoles': T.roles(),
+    'security.protectBotAdd': T.bool(), 'security.protectAdminGrant': T.bool(), 'security.protectVanity': T.bool(),
+    'joinGuard.minAccountDays': T.int(0, 365), 'joinGuard.requireAvatar': T.bool(),
+    'joinGuard.quarantineRoleId': T.role(), 'joinGuard.action': T.enum(['quarantine', 'kick', 'alert']),
+    'joinGuard.alertChannelId': T.channel('text'),
+    'staff.logChannelId': T.channel('text'), 'staff.managerRoles': T.roles(),
+    'applications.questions': T.strs(5, 100), 'applications.reviewChannelId': T.channel('text'),
+    'applications.acceptRoleId': T.role(), 'applications.minScore': T.int(0, 100),
+    'attendance.logChannelId': T.channel('text'), 'attendance.staffRoles': T.roles(),
+    'adhkar.channelId': T.channel('text'), 'adhkar.hour': T.int(0, 23), 'adhkar.timezone': T.str(50, { min: 1, nullable: false }),
+    'guildSite.slug': T.str(40), 'guildSite.description': T.str(500),
+    'roleRestore.days': T.int(1, 365),
+    'leveling.voiceMultiplier': T.num(0, 10),
+    'tickets.idleCloseHours': T.int(0, 720), 'tickets.rating': T.bool(),
+    'tempVoice.waitingRoom': T.bool(),
+    'logging.ignoreChannels': T.channels('text'), 'logging.ignoreRoles': T.roles(),
   };
+  for (const k of ['messages', 'members', 'moderation', 'voice', 'roles', 'channels', 'server']) s[`logging.categoryChannels.${k}`] = T.channel('text');
   for (const m of modules.modules) s[m.path] = T.bool();
   for (const k of ['welcome', 'leave', 'logs', 'modLogs', 'reports', 'transcripts', 'news', 'updates', 'lfg', 'tournaments', 'events', 'levelUp', 'giveaways', 'challengesReview', 'streams']) s[`channels.${k}`] = T.channel('text');
   for (const k of ['tickets', 'clans', 'tempVoice']) s[`categories.${k}`] = T.channel('category');
@@ -212,7 +233,11 @@ function validateValue(path, rule, value, ctx) {
         const response = typeof r.response === 'string' ? r.response.trim() : '';
         if (!keyword || keyword.length > 100) fail('الكلمة المفتاحية يجب أن تكون بين 1 و 100 حرف');
         if (!response || response.length > 1000) fail('الرد يجب أن يكون بين 1 و 1000 حرف');
-        return { keyword, response, exact: Boolean(r.exact) };
+        const responses = Array.isArray(r.responses) ? r.responses.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 10) : [];
+        for (const x of responses) if (x.length > 1000) fail('الرد يجب أن يكون بين 1 و 1000 حرف');
+        const channels = Array.isArray(r.channels) ? [...new Set(r.channels.map(String))].slice(0, 25) : [];
+        for (const id of channels) if (!SNOWFLAKE.test(id)) fail('قناة غير صالحة في قاعدة الرد');
+        return { keyword, response, exact: Boolean(r.exact), ...(responses.length ? { responses } : {}), ...(channels.length ? { channels } : {}) };
       });
     }
     case 'reactRules': {

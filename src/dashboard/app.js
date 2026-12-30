@@ -86,6 +86,18 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     const cards = rows.map((r) => `<div class="card">${r.icon ? `<img src="${esc(r.icon)}" alt="">` : ''}<h3>${esc(r.name)}</h3><p>${esc(r.description || '')}</p><p>🗳️ ${r.votes} • 🚀 ${r.bumps} • 👥 ${r.members || 0}</p>${r.invite ? `<a href="${esc(r.invite)}">انضم للسيرفر</a>` : ''}</div>`).join('') || '<p>لسه ما في سيرفرات مدرجة.</p>';
     res.type('html').send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دليل سيرفرات NEXORA</title><style>body{background:#0b0b14;color:#eee;font-family:system-ui;margin:0;padding:24px}h1{color:#a78bfa}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}.card{background:#171724;border:1px solid #2a2a3d;border-radius:16px;padding:16px}.card img{width:56px;height:56px;border-radius:50%}a{color:#a78bfa;font-weight:700}</style></head><body><h1>🌐 دليل سيرفرات NEXORA</h1><div class="grid">${cards}</div></body></html>`);
   });
+  // Public guild site (ZMN parity): /g/<slug> when guildSite.enabled + slug set.
+  app.get('/g/:slug', (req, res) => {
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    let found = null;
+    try {
+      const rows = require('../db/repositories/_base').all('SELECT guild_id, data FROM guild_settings');
+      for (const r of rows) { const d = JSON.parse(r.data || '{}'); if (d.guildSite?.enabled && d.guildSite?.slug === req.params.slug) { found = { id: r.guild_id, site: d.guildSite }; break; } }
+    } catch { found = null; }
+    if (!found) return res.status(404).type('html').send(pages.notFound());
+    const dir = (() => { try { return require('../db/repositories/probot').listings(100).find((x) => x.guild_id === found.id); } catch { return null; } })();
+    res.type('html').send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(dir?.name || 'سيرفر NEXORA')}</title><style>body{background:#0b0b14;color:#eee;font-family:system-ui;margin:0;padding:32px;text-align:center}h1{color:#a78bfa}img{width:96px;height:96px;border-radius:50%}a{color:#a78bfa;font-weight:700}</style></head><body>${dir?.icon ? `<img src="${esc(dir.icon)}" alt="">` : ''}<h1>${esc(dir?.name || 'سيرفر')}</h1><p>${esc(found.site.description || dir?.description || '')}</p><p>👥 ${dir?.members || 0} عضو</p>${dir?.invite ? `<a href="${esc(dir.invite)}">انضم للسيرفر</a>` : ''}<p><small>مدعوم بـ NEXORA</small></p></body></html>`);
+  });
   app.get('/privacy', (req, res) => res.type('html').send(legal.privacyPage()));
   app.get('/terms', (req, res) => res.type('html').send(legal.termsPage()));
 
@@ -272,6 +284,21 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
 
   guild.get('/settings', (req, res) => res.json({ settings: settings.get(req.guildId), vipTiers: rates.vipTiers(req.guildId), xp: rates.xp(req.guildId), economy: rates.economy(req.guildId) }));
 
+  // Per-unit dashboard access (ZMN parity): settings.dashboardAccess.units
+  // maps a settings namespace (security, staff, adhkar…) to role ids allowed
+  // to change it. Owner/Administrator always pass; units not listed keep the
+  // ordinary Manage Server rule. The member's roles come from Discord.
+  async function unitAccess(req, paths) {
+    const units = settings.get(req.guildId).dashboardAccess?.units || {};
+    const restricted = [...new Set(paths.map((p) => p.split('.')[0]).filter((u) => Array.isArray(units[u]) && units[u].length))];
+    if (!restricted.length) return true;
+    const entry = (await userGuilds(req, true)).find((x) => x.id === req.guildId);
+    if (entry && isAdminOrOwner(entry)) return true;
+    const member = await discord.member(req.guildId, req.session.user.id).catch(() => null);
+    const roles = member?.roles || [];
+    return restricted.every((u) => units[u].some((r) => roles.includes(r)));
+  }
+
   guild.patch('/settings', wrap(async (req, res) => {
     const g = req.guildId;
     // AI-admin-assistant settings (aiAdmin.*) are admin-only, like the AI config
@@ -283,6 +310,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
       if (!entry || !isAdminOrOwner(entry)) throw new HttpError(403, 'ADMIN_ONLY', 'إعدادات مساعد الإدارة لمالك السيرفر أو من عنده صلاحية Administrator فقط.');
       req.guildEntry = entry;
     }
+    if (!(await unitAccess(req, paths))) throw new HttpError(403, 'UNIT_FORBIDDEN', 'ما عندكش صلاحية تعديل الوحدة دي في اللوحة.');
     const entries = validatePatch(req.body?.changes, schema, await ctxFor(g));
     const raw = applyEntries(settings.getRaw(g), entries, schema);
     settings.save(g, raw);
@@ -427,6 +455,34 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     req.audit('backup.restore', `${b.backupId ? `#${b.backupId}` : 'upload'}${b.settingsOnly ? ' (settings only)' : ''}`);
     res.json({ ok: true, tables: n });
   });
+
+  // ---- ZMN parity: embed builder, analytics, applications, staff/attendance views
+  guild.get('/embeds', (req, res) => res.json({ embeds: require('../systems/communityPlus').listEmbeds(req.guildId) }));
+  guild.post('/embeds', wrap(async (req, res) => {
+    const cp = require('../systems/communityPlus');
+    const name = String(req.body?.name || '').trim().slice(0, 60);
+    if (!name) throw new HttpError(400, 'VALIDATION', 'اسم الإمبد مطلوب.');
+    const data = cp.buildEmbedData(req.body?.data || {});
+    cp.saveEmbed(req.guildId, name, data);
+    req.audit('embed.save', name);
+    res.json({ ok: true, embeds: cp.listEmbeds(req.guildId) });
+  }));
+  guild.delete('/embeds/:name', (req, res) => {
+    require('../systems/communityPlus').deleteEmbed(req.guildId, req.params.name);
+    req.audit('embed.delete', req.params.name);
+    res.json({ ok: true });
+  });
+  guild.get('/analytics', wrap(async (req, res) => {
+    const info = await discord.guild(req.guildId);
+    res.json({ analytics: require('../systems/communityPlus').guildAnalytics({ id: req.guildId, memberCount: info?.approximate_member_count || 0 }) });
+  }));
+  guild.get('/applications', requireAdmin, wrap(async (req, res) => {
+    res.json({ applications: await withNames(req.guildId, require('../systems/staff').listApplications(req.guildId, 50)) });
+  }));
+  guild.get('/staff', requireAdmin, wrap(async (req, res) => {
+    const staff = require('../systems/staff');
+    res.json({ attendance: staff.shiftReport(req.guildId, 30), applications: staff.listApplications(req.guildId, 20) });
+  }));
 
   // ---------------------------------------------------------------- AI Intelligence page
   require('./aiRoutes').mountAi(guild, { wrap, HttpError, requireAdmin });

@@ -48,6 +48,18 @@ const modules = [
   { id: 'reputation', path: 'probot.repEnabled', emoji: '⭐', name: 'السمعة والهدايا', desc: 'نقاط سمعة بين الأعضاء، خلفيات، هدايا وأكواد استرداد', commands: ['rep', 'gift'] },
   { id: 'tags', path: 'probot.tagsEnabled', emoji: '🏷️', name: 'مكتبة الوسوم', desc: 'محتوى جاهز مصنف قابل للبحث', commands: ['tag'] },
   { id: 'fun', path: 'fun.enabled', emoji: '🎉', name: 'الترفيه', desc: 'نكت وتحديات وعشوائيات', commands: ['fun'] },
+  { id: 'security', path: 'security.enabled', emoji: '🧱', name: 'الحماية Anti-Nuke', desc: 'مراقبة سجل التدقيق وعقوبة فورية على البان/الحذف الجماعي وإضافة بوتات ومنح Admin', commands: ['security'], components: ['sec'] },
+  { id: 'joinGuard', path: 'joinGuard.enabled', emoji: '🚧', name: 'حارس الدخول', desc: 'فحص عمر الحساب والصورة وحجر الحسابات الجديدة المشبوهة' },
+  { id: 'staff', path: 'staff.enabled', emoji: '🧑‍💼', name: 'إدارة الطاقم', desc: 'تعيين وترقية وتحذير وإنهاء خدمة الطاقم بسجل كامل', commands: ['staff'] },
+  { id: 'applications', path: 'applications.enabled', emoji: '📝', name: 'نماذج التقديم', desc: 'تقديم للفريق بأسئلة قابلة للتخصيص وتقييم وقبول/رفض', commands: ['apply', 'applications'], components: ['app'] },
+  { id: 'attendance', path: 'attendance.enabled', emoji: '🕐', name: 'حضور الطاقم', desc: 'تسجيل حضور وانصراف وشفتات الطاقم', commands: ['attendance'] },
+  { id: 'reactionRoles', path: 'reactionRoles.enabled', emoji: '🎭', name: 'رولات بالتفاعل', desc: 'لوحات يختار منها الأعضاء رولاتهم بالتفاعل', commands: ['reactionroles'] },
+  { id: 'adhkar', path: 'adhkar.enabled', emoji: '📿', name: 'الأذكار اليومية', desc: 'ذكر وآية كل يوم تلقائياً في قناة محددة', commands: ['adhkar'] },
+  { id: 'analytics', path: 'analytics.enabled', emoji: '📈', name: 'تحليلات السيرفر', desc: 'درجة صحة السيرفر ونشاط الأعضاء', commands: ['analytics'] },
+  { id: 'serverTemplates', path: 'serverTemplates.enabled', emoji: '🧩', name: 'قوالب السيرفر', desc: 'نسخ بنية السيرفر واستعادتها (إضافة فقط، بدون حذف)', commands: ['server-template'] },
+  { id: 'guildSite', path: 'guildSite.enabled', emoji: '🌍', name: 'موقع السيرفر', desc: 'صفحة عامة للسيرفر على موقع البوت' },
+  { id: 'roleRestore', path: 'roleRestore.enabled', emoji: '♻️', name: 'استعادة الرولات', desc: 'إرجاع رولات العضو عند عودته خلال المدة المحددة' },
+  { id: 'embedBuilder', path: 'embedBuilder.enabled', emoji: '🖼️', name: 'باني الإمبد', desc: 'بناء وحفظ ونشر Embeds من اللوحة أو الأمر', commands: ['embed'] },
 ];
 
 const byId = new Map(modules.map((m) => [m.id, m]));

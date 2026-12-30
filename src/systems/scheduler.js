@@ -60,12 +60,14 @@ function start(client) {
         if (humans < 2) continue;
         repo.members.touchActivity(guild.id, state.id, { voiceMinutes: 1 });
         challenges.track(guild.id, state.id, 'voice', 1);
-        await leveling.addXp(state.member, require('./rates').xp(guild.id).voicePerMinute);
+        await leveling.addXp(state.member, require('./rates').xp(guild.id).voicePerMinute * (settings.get(guild.id).leveling.voiceMultiplier ?? 1));
       }
     }
   });
 
   every('counters', 10 * 60_000, () => require('./ori').tickCounters(client), true); // stat channels (rename only on change)
+  every('adhkar', 10 * 60_000, () => require('./communityPlus').tickAdhkar(client), true); // daily dhikr (once per guild per day)
+  every('ticketIdle', 30 * 60_000, () => require('./tickets').closeIdleTickets(client)); // auto-close idle tickets when configured
   every('news', Math.max(5, config.newsPollMinutes) * 60_000, () => news.poll(client), true);
   // Live-stream / upload alerts (YouTube RSS + optional Twitch Helix)
   every('streams', Math.max(2, config.streamPollMinutes) * 60_000, () => require('./streams').poll(client), true);

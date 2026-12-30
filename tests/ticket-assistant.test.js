@@ -213,5 +213,5 @@ test('dashboard settings exist, validate, and keep the systems (39 with Anpassen
   assert.strictEqual(validateValue('aiAdmin.tickets.enabled', schema['aiAdmin.tickets.enabled'], false, ctx), false);
   assert.strictEqual(validateValue('aiAdmin.tickets.maxReplies', schema['aiAdmin.tickets.maxReplies'], 5, ctx), 5);
   assert.throws(() => validateValue('aiAdmin.tickets.maxReplies', schema['aiAdmin.tickets.maxReplies'], 99, ctx));
-  assert.strictEqual(require('../src/config/modules').modules.length, 43, '39 + directory/battles/reputation/tags');
+  assert.strictEqual(require('../src/config/modules').modules.length, 55, '43 + 12 ZMN-parity systems');
 });
