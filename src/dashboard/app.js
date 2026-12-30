@@ -477,11 +477,11 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     res.json({ analytics: require('../systems/communityPlus').guildAnalytics({ id: req.guildId, memberCount: info?.approximate_member_count || 0 }) });
   }));
   guild.get('/applications', requireAdmin, wrap(async (req, res) => {
-    res.json({ applications: await withNames(req.guildId, require('../systems/staff').listApplications(req.guildId, 50)) });
+    res.json({ applications: await withNames(req.guildId, require('../systems/staff').listApplications(req.guildId, 'all', 50)) });
   }));
   guild.get('/staff', requireAdmin, wrap(async (req, res) => {
     const staff = require('../systems/staff');
-    res.json({ attendance: staff.shiftReport(req.guildId, 30), applications: staff.listApplications(req.guildId, 20) });
+    res.json({ attendance: staff.shiftReport(req.guildId, 30), applications: staff.listApplications(req.guildId, 'all', 20) });
   }));
 
   // ---------------------------------------------------------------- AI Intelligence page
