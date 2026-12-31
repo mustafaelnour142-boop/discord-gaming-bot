@@ -92,7 +92,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     let found = null;
     try {
       const rows = require('../db/repositories/_base').all('SELECT guild_id, data FROM guild_settings');
-      for (const r of rows) { const d = JSON.parse(r.data || '{}'); if (d.guildSite?.enabled && d.guildSite?.slug === req.params.slug) { found = { id: r.guild_id, site: d.guildSite }; break; } }
+      for (const r of rows) { const d = JSON.parse(r.data || '{}'); if (d.guildSite?.enabled !== false && d.guildSite?.slug === req.params.slug) { found = { id: r.guild_id, site: d.guildSite }; break; } }
     } catch { found = null; }
     if (!found) return res.status(404).type('html').send(pages.notFound());
     const dir = (() => { try { return require('../db/repositories/probot').listings(100).find((x) => x.guild_id === found.id); } catch { return null; } })();

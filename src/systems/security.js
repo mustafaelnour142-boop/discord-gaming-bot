@@ -44,7 +44,7 @@ const DEFAULTS = {
   protectBotAdd: true, protectAdminGrant: true, protectVanity: true,
 };
 const JOIN_DEFAULTS = {
-  enabled: false, minAccountDays: 7, requireAvatar: false,
+  enabled: true, minAccountDays: 0, requireAvatar: false,
   quarantineRoleId: null, action: 'alert', alertChannelId: null,
 };
 

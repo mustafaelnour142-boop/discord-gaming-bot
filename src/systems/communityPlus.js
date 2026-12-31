@@ -491,9 +491,11 @@ function buildEmbedData(input = {}) {
     .slice(0, 25);
   if (fields.length) out.fields = fields;
 
-  // Discord total-length cap: shrink the description first, then drop tail fields.
+  // Discord total-length cap: drop tail fields first (keeping at least one),
+  // then shrink the description to fit what remains.
   const total = () => (out.title?.length || 0) + (out.description?.length || 0) + (out.footer?.text.length || 0)
     + (out.fields || []).reduce((a, f) => a + f.name.length + f.value.length, 0);
+  while (total() > 6000 && out.fields?.length > 1) out.fields.pop();
   if (total() > 6000 && out.description) {
     const over = total() - 6000;
     description = out.description.slice(0, Math.max(0, out.description.length - over)).trim();

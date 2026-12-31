@@ -151,6 +151,7 @@ function requireStaffEnabled(guildId) {
 /** Recruit: give the staff role, audit-log it, post to the log channel. role/by accept objects or ids. */
 async function recruit(guild, member, role, by, reason) {
   requireStaffEnabled(guild.id);
+  if (!member?.roles?.add) throw new UserError('errors.memberNotFound');
   const roleId = idOf(role);
   await member.roles.add(roleId, reason || undefined);
   return logAction(guild, { userId: member.id, action: 'recruit', roleId, byId: idOf(by), reason });
@@ -159,6 +160,7 @@ async function recruit(guild, member, role, by, reason) {
 /** Promote/demote: add the new role; opts.fromRole (or opts.removeRole) is removed when given. */
 async function changeRole(action, guild, member, role, by, reason, opts = {}) {
   requireStaffEnabled(guild.id);
+  if (!member?.roles?.add) throw new UserError('errors.memberNotFound');
   const roleId = idOf(role);
   const fromRoleId = idOf(opts.fromRole || opts.removeRole);
   await member.roles.add(roleId, reason || undefined);
@@ -182,7 +184,7 @@ async function warnStaff(guild, member, by, reason) {
 /** Terminate: remove every configured staff role the member holds, audit-log, DM (best effort). Returns the log row + removedRoleIds. */
 async function terminate(guild, member, by, reason) {
   requireStaffEnabled(guild.id);
-  const present = configuredStaffRoles(settings.get(guild.id)).filter((id) => member.roles.cache.has(id));
+  const present = configuredStaffRoles(settings.get(guild.id)).filter((id) => member.roles?.cache?.has(id));
   for (const roleId of present) await member.roles.remove(roleId, reason || undefined).catch(() => {});
   const extra = present.length
     ? [{ name: t(guild.id, 'staff.removedRoles'), value: present.map((id) => `<@&${id}>`).join(' ') }]

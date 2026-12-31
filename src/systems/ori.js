@@ -28,7 +28,7 @@ function pickResponse(rule, rand = Math.random) {
 async function onAutorespond(message) {
   const s = settings.get(message.guild.id);
   if (s.autoresponders?.enabled === false) return false;
-  const rule = matchRule(s.autoresponders?.rules, message.content, message.channel.id);
+  const rule = matchRule(s.autoresponders?.rules, message.content, message.channel?.id || null);
   if (!rule) return false;
   const text = String(pickResponse(rule)).replaceAll('{user}', `<@${message.author.id}>`).replaceAll('{server}', message.guild.name).slice(0, 2000);
   await message.reply({ content: text, allowedMentions: { users: [message.author.id] } })

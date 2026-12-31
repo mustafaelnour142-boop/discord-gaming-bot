@@ -28,7 +28,8 @@ module.exports = {
     timeoutAfterWarns: 3, timeoutMinutes: 10,
   },
   logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true },
-    categoryChannels: {}, ignoreChannels: [], ignoreRoles: [] }, // per-category log channel, ignore lists; watchlist via /security
+    categoryChannels: { messages: null, members: null, moderation: null, voice: null, roles: null, channels: null, server: null },
+    ignoreChannels: [], ignoreRoles: [] }, // per-category log channel (null = shared logs channel), ignore lists; watchlist via /security
   leveling: { enabled: true, announce: true, card: true, destination: 'auto', stackRoles: true, noXpChannels: [],
     voiceMultiplier: 1, roleMultipliers: [] }, // roleMultipliers: [{ roleId, multiplier }] stack with VIP
   // card: LEVEL UP card image on level-up (off = rich embed). destination: 'auto' = channels.levelUp,
@@ -176,15 +177,15 @@ module.exports = {
   security: { enabled: true, windowSeconds: 60, banThreshold: 3, kickThreshold: 3, channelDeleteThreshold: 3, roleDeleteThreshold: 3,
     punishment: 'timeout', timeoutMinutes: 60, alertChannelId: null, trustedRoles: [],
     protectBotAdd: true, protectAdminGrant: true, protectVanity: true }, // Anti-Nuke: audit-log rate limits + instant guards
-  joinGuard: { enabled: false, minAccountDays: 7, requireAvatar: false, quarantineRoleId: null, action: 'quarantine', alertChannelId: null }, // new-account/avatar gate (no web captcha/VPN: needs a paid service)
+  joinGuard: { enabled: true, minAccountDays: 0, requireAvatar: false, quarantineRoleId: null, action: 'alert', alertChannelId: null }, // new-account/avatar gate; inert until minAccountDays/requireAvatar set (no web captcha/VPN: needs a paid service)
   staff: { enabled: true, logChannelId: null, managerRoles: [] }, // recruitment/promote/warn/terminate with a log
   applications: { enabled: true, questions: ['ليش عايز تنضم للفريق؟', 'عندك خبرة سابقة؟', 'كم ساعة تقدر تكون متواجد يومياً؟'], reviewChannelId: null, acceptRoleId: null, minScore: 0 },
   attendance: { enabled: true, logChannelId: null, staffRoles: [] }, // staff clock in/out + shift report
   reactionRoles: { enabled: true },
-  adhkar: { enabled: false, channelId: null, hour: 7, timezone: 'Europe/Berlin' }, // daily dhikr/verse post
+  adhkar: { enabled: true, channelId: null, hour: 7, timezone: 'Europe/Berlin' }, // daily dhikr/verse post (inert until channel set)
   analytics: { enabled: true }, // server health score + activity
   serverTemplates: { enabled: true }, // snapshot/restore guild structure (add-only)
-  guildSite: { enabled: false, slug: null, description: null }, // public page /g/<slug> on the bot site
+  guildSite: { enabled: true, slug: null, description: null }, // public page /g/<slug> on the bot site (inert until slug set)
   roleRestore: { enabled: true, days: 30 }, // give roles back when a member rejoins within the window
   embedBuilder: { enabled: true },
   dashboardAccess: { units: {} }, // { unitId: [roleIds] } extra per-unit dashboard access (owner/admin always full)

@@ -645,7 +645,12 @@
       "demote": "تخفيض",
       "warn": "تحذير",
       "terminate": "إنهاء"
-    }
+    },
+    "alreadyBanned": "This user is already banned.",
+    "cannotBanSelf": "You cannot ban yourself.",
+    "cannotKickSelf": "You cannot kick yourself.",
+    "cannotTimeoutSelf": "You cannot timeout yourself.",
+    "notBanned": "This user is not banned."
   },
   "applications": {
     "disabled": "التقديم معطّل.",
@@ -687,7 +692,9 @@
     "logOut": "🔴 خروج {user} — {duration}",
     "reportTitle": "تقرير الحضور ({days} يوم)",
     "reportLine": "{user}: {hours} ساعة في {shifts} شفت",
-    "reportEmpty": "لا توجد بيانات حضور."
+    "reportEmpty": "لا توجد بيانات حضور.",
+    "notClockedIn": "You are not clocked in.",
+    "notInVoice": "Join a voice channel first."
   },
   "zmn": {
     "reactionRolesOff": "رولات التفاعل معطّلة.",
