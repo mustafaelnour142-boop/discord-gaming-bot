@@ -87,12 +87,12 @@ function mountAi(guild, { wrap, HttpError, requireAdmin = (req, res, next) => ne
   }));
 
   guild.get('/ai/models', wrap(async (req, res) => {
-    if (!gemini.hasKey()) return res.json({ models: [], error: 'GEMINI_API_KEY غير مضبوط' });
+    if (!gemini.hasKey()) return res.json({ models: [], error: 'مفتاح Gemini غير مضبوط' });
     try { res.json({ models: await gemini.listModels() }); } catch (e) { res.json({ models: [], error: guard.redact(e.message) }); }
   }));
 
   guild.post('/ai/test', wrap(async (req, res) => {
-    if (!gemini.hasKey()) return res.json({ ok: false, error: 'GEMINI_API_KEY غير مضبوط في الاستضافة' });
+    if (!gemini.hasKey()) return res.json({ ok: false, error: 'مفتاح Gemini غير مضبوط في الاستضافة' });
     const cfg = settings.get(req.guildId).fnai;
     const model = String(req.body?.model || cfg.model || fnai().DEFAULT_MODEL).slice(0, 60);
     const t0 = Date.now();
@@ -180,7 +180,7 @@ function mountAi(guild, { wrap, HttpError, requireAdmin = (req, res, next) => ne
   // ---- knowledge gaps (AI drafts → staff edit + approve)
   guild.post('/ai/gaps/:id/suggest', wrap(async (req, res) => {
     const gap = ai.gaps.get(req.guildId, Number(req.params.id)); if (!gap) throw new HttpError(404, 'NOT_FOUND', 'غير موجود.');
-    if (!gemini.hasKey()) throw bad('GEMINI_API_KEY غير مضبوط');
+    if (!gemini.hasKey()) throw bad('مفتاح Gemini غير مضبوط');
     const hits = await rag().search(req.guildId, gap.question, { k: 5 });
     const ctxText = rag().contextBlock(hits, 3000);
     const model = settings.get(req.guildId).fnai.model || fnai().DEFAULT_MODEL;

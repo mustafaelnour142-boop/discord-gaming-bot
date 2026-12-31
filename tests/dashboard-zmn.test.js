@@ -37,3 +37,16 @@ test('guild filters, compact language select, single footer', () => {
   assert.doesNotMatch(app, /lang-pill/);
   assert.doesNotMatch(html, /<footer/);
 });
+
+test('audit fixes: aliases, Latin digits, readable buttons, no duplicates', () => {
+  for (const a of ['modules', 'protection', 'commands', 'levels', 'events', 'games', 'embed']) assert.match(app, new RegExp(`${a}: '`));
+  assert.match(app, /PAGE_ALIASES\[m\[2\]\]/);
+  assert.match(app, /numberingSystem: 'latn'/);
+  assert.match(css, /body \.btn\.btn-primary[^}]*color:#fff/);
+  assert.match(css, /\.collapse-btn\{display:none\}/);
+  assert.doesNotMatch(app, /side-premium|premiumBanner|mountGear|id="themeBtn"|settingsLogout/);
+  assert.match(app, /guildEmpty/);
+  assert.match(app, /MODULE_PAGE\[m\.id\]/);
+  assert.doesNotMatch(app, /GEMINI_API_KEY/);
+  assert.match(backend, /سيرفر غير متاح حالياً/);
+});

@@ -795,3 +795,83 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(168,85,247,.55);o
   .an-row{grid-template-columns:84px 1fr auto}
 }
 @media(max-width:420px){.grid.g5,.grid.g4{grid-template-columns:repeat(2,1fr)}.stat .v{font-size:1.3rem}.grad-title{font-size:1.7rem}}
+
+/* ============================================================
+   ZMN audit fixes (2026-12-31, phone exploration): readable
+   primary buttons, LTR-isolated numbers, no floating gear,
+   drawer starts at the server menu, compact phone grids.
+   ============================================================ */
+/* primary buttons: white text on purple, always (links included) */
+body .btn{color:var(--text)}
+body .btn.btn-primary,body .btn.btn-discord,body a.btn.btn-primary,body a.btn.btn-discord{color:#fff}
+body .btn.btn-white{color:#4c1d95}
+body .fp.on{color:#fff;background:linear-gradient(120deg,#7c3aed,#a855f7);border-color:transparent}
+body .nav-link.active{color:#fff}
+body .seg button.on,body .lang-card.on,body .set-nav a.on{background:linear-gradient(120deg,#7c3aed,#a855f7);color:#fff}
+body .swatch.on{border-color:#e879f9;box-shadow:0 0 0 3px rgba(168,85,247,.45)}
+/* brand icons stay NEXORA purple whatever accent the user picked */
+.nav-link .i,.stat .ico,.mod-tile .ico,.collect-tile .ico,.shop-tile .ico,.pal-item .i,.lang-select .i,.card-title .i{color:#c084fc}
+.nav-link.active .i{color:#fff}
+/* numbers: isolated LTR runs inside RTL text */
+bdi,.num-frac{direction:ltr;unicode-bidi:isolate}
+.badge,.nav-count,.rank-n,.an-row b,.chip b,.hero-strip b,.stat .v,.gs-t small,.pc-xp,.alert-row,.shop-price{unicode-bidi:isolate}
+.stat .v{text-align:center}
+.shop-price{font-size:1.15rem;font-weight:900;color:#c084fc}
+.shop-tile .badge,.collect-tile .badge{white-space:normal;text-align:center}
+/* floating gear removed: language/theme live in welcome header + settings */
+#nxGear{display:none!important}
+.toast-wrap{padding-inline-end:16px}
+body.has-savebar .content{padding-bottom:130px}
+.savebar{visibility:hidden}
+.savebar.show{visibility:visible}
+.savebar[hidden]{display:none}
+/* sidebar: readable username, compact foot, no meaningless collapse on phone */
+.sidebar a{color:inherit}
+.side-user .su-t b,.side-user-row .lbl-t{color:var(--text)}
+.side-scroll{padding-bottom:20px}
+.side-foot{padding:8px 12px calc(10px + var(--safe-b))}
+.guild-current{cursor:default}
+@media(max-width:860px){.collapse-btn{display:none}}
+/* topbar phone: menu + current page + search/bell/avatar only */
+@media(max-width:860px){
+  .topbar{gap:8px;padding-inline:10px}
+  .search-trigger{width:40px;height:40px;padding:0;justify-content:center;border-radius:10px}
+  .search-trigger span,.search-trigger kbd{display:none}
+  .crumbs{font-size:.85rem}
+  .crumbs .sep,.crumbs .grp,.crumbs .gname-c{display:none}
+  .crumbs .cur{max-width:38vw}
+  .icon-btn{width:40px;height:40px}
+  .profile-btn{padding:3px}
+}
+/* guild card: dark in dark theme, banner glow not clipped */
+[data-theme="dark"] .guild-card{background:linear-gradient(180deg,#2a0f5e,#170838);color:#faf7ff}
+.guild-card::after{inset:0;height:auto}
+/* switch: knob travel matches track, checked state unmistakable */
+.switch{width:46px;height:26px}
+.switch span{width:auto;height:auto}
+.switch span::before{content:"✓";position:absolute;top:50%;inset-inline-start:8px;transform:translateY(-50%);font-size:.72rem;font-weight:900;color:#fff;opacity:0;transition:opacity var(--dur)}
+.switch input:checked+span::before{opacity:1}
+.switch span::after{top:2px;inset-inline-start:2px;width:20px;height:20px;background:#cbd5e1}
+.switch input:checked+span{background:linear-gradient(120deg,#7c3aed,#a855f7)}
+.switch input:checked+span::after{transform:translateX(-20px);background:#fff}
+html[dir="ltr"] .switch input:checked+span::after{transform:translateX(20px)}
+/* settings key/value rows stay in columns (sessions included) */
+.kv{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.kv .v2{min-width:0;overflow-wrap:anywhere;text-align:end}
+/* tables and code never overflow the phone */
+.table-wrap{max-width:100%}
+code{overflow-wrap:anywhere;word-break:break-word}
+pre{max-width:100%;overflow-x:auto}
+@media(max-width:860px){
+  table{min-width:0;font-size:.85rem}
+  th,td{padding:8px 7px}
+  .stat{min-height:88px;padding:12px 8px}
+  #sysGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #sysGrid .mod-card{padding:12px;gap:7px}
+  #sysGrid .mod-card .me{width:40px;height:40px;border-radius:12px}
+  #sysGrid .mod-card .mt .muted{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .content{padding-bottom:36px}
+  body.has-savebar .content{padding-bottom:130px}
+}
+.field .ctl{min-width:0}
+select,input,textarea{max-width:100%}
