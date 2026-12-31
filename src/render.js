@@ -45,7 +45,7 @@ function health() {
   };
 }
 
-const port = Number(process.env.PORT || process.env.DASHBOARD_PORT || 10000);
+const port = Number(process.env.PORT || process.env.SERVER_PORT || process.env.DASHBOARD_PORT || 10000); // SERVER_PORT = Wispbyte/Pterodactyl allocated port
 const host = process.env.HOST || '0.0.0.0';
 const publicUrl = resolvePublicUrl();
 const { server } = startDashboard({ port, host, publicUrl, health, trustProxy: process.env.TRUST_PROXY || (process.env.RENDER ? 1 : 'loopback') });
