@@ -8,17 +8,29 @@ const { t } = require('../utils/i18n');
 const logger = require('../utils/logger');
 const perms = require('../utils/permissions');
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u064B-\u0652]/g, '').trim();
-function matchRule(rules, content) {
+// Arabic-aware normalization: diacritics/tatweel dropped, hamza/ya/ta-marbuta
+// unified, so «أهلاً» matches «اهلا» and «مدرسة» matches «مدرسه».
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKD')
+  .replace(/[ً-ٰٟـ]/g, '')
+  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/\s+/g, ' ').trim();
+function matchRule(rules, content, channelId = null) {
   const c = norm(content); if (!c) return null;
-  return (rules || []).find((r) => r && r.keyword && r.response && (r.exact ? c === norm(r.keyword) : c.includes(norm(r.keyword)))) || null;
+  return (rules || []).find((r) => r && r.keyword && r.response
+    && (!r.channels?.length || !channelId || r.channels.includes(channelId))
+    && (r.exact ? c === norm(r.keyword) : c.includes(norm(r.keyword)))) || null;
+}
+/** A rule may carry several responses (response + responses[]) — pick one at random. */
+function pickResponse(rule, rand = Math.random) {
+  const all = [rule.response, ...(rule.responses || [])].filter(Boolean);
+  return all[Math.floor(rand() * all.length)] || rule.response;
 }
 async function onAutorespond(message) {
   const s = settings.get(message.guild.id);
   if (s.autoresponders?.enabled === false) return false;
-  const rule = matchRule(s.autoresponders?.rules, message.content);
+  const rule = matchRule(s.autoresponders?.rules, message.content, message.channel?.id || null);
   if (!rule) return false;
-  const text = String(rule.response).replaceAll('{user}', `<@${message.author.id}>`).replaceAll('{server}', message.guild.name).slice(0, 2000);
+  const text = String(pickResponse(rule)).replaceAll('{user}', `<@${message.author.id}>`).replaceAll('{server}', message.guild.name).slice(0, 2000);
   await message.reply({ content: text, allowedMentions: { users: [message.author.id] } })
     .catch((e) => logger.warn('[autoresponder]', e.message));
   return true;
@@ -283,7 +295,7 @@ async function handleComponent(interaction, { action, args }) {
 }
 
 module.exports = {
-  customIdPrefix: 'ori', handleComponent, matchRule, onAutorespond, onSticky, repostSticky,
+  customIdPrefix: 'ori', handleComponent, matchRule, pickResponse, norm, onAutorespond, onSticky, repostSticky,
   verifyPanel, grantVerified, snapshotInvites, diffInvites, onJoinInvite, onLeaveInvite,
   counterNames, tickCounters, setupCounters, ACHIEVEMENTS, earnedIds, syncAchievements, onAutoReact, onStarReaction,
 };

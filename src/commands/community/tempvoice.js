@@ -21,7 +21,9 @@ module.exports = {
     .addSubcommand((s) => s.setName('unlock').setDescription('فتح الروم'))
     .addSubcommand((s) => s.setName('permit').setDescription('السماح لعضو بالدخول').addUserOption((o) => o.setName('user').setDescription('العضو').setRequired(true)))
     .addSubcommand((s) => s.setName('kick').setDescription('طرد عضو من رومك').addUserOption((o) => o.setName('user').setDescription('العضو').setRequired(true)))
-    .addSubcommand((s) => s.setName('claim').setDescription('امتلاك الروم إذا غادر صاحبه')),
+    .addSubcommand((s) => s.setName('claim').setDescription('امتلاك الروم إذا غادر صاحبه'))
+    .addSubcommand((s) => s.setName('password').setDescription('تعيين كلمة مرور للروم (فارغة = إلغاء)').addStringOption((o) => o.setName('password').setDescription('كلمة المرور').setMaxLength(50)))
+    .addSubcommand((s) => s.setName('join').setDescription('دخول روم مؤقت بكلمة مرور').addChannelOption((o) => o.setName('channel').setDescription('الروم').setRequired(true)).addStringOption((o) => o.setName('password').setDescription('كلمة المرور').setRequired(true))),
   cooldown: 5,
   async execute(interaction) {
     const sub = interaction.options.getSubcommand();
@@ -33,8 +35,23 @@ module.exports = {
       await ch.permissionOverwrites.edit(interaction.user.id, { ManageChannels: true, MoveMembers: true, Connect: true });
       return reply.ok(interaction, 'tempvoice.claimed', {}, true);
     }
+    if (sub === 'join') {
+      const target = interaction.options.getChannel('channel');
+      const row = tempVoice.get(target.id);
+      if (!row?.password_hash) throw new UserError('tempvoice.notInTemp');
+      const hash = require('node:crypto').createHash('sha256').update(interaction.options.getString('password')).digest('hex');
+      if (hash !== row.password_hash) throw new UserError('tempvoice.wrongPassword');
+      await target.permissionOverwrites.edit(interaction.user.id, { Connect: true, ViewChannel: true });
+      if (interaction.member.voice.channel) await interaction.member.voice.setChannel(target).catch(() => {});
+      return reply.ok(interaction, 'tempvoice.updated', {}, true);
+    }
     const ch = ownedChannel(interaction);
     const user = interaction.options.getUser('user');
+    if (sub === 'password') {
+      const pw = interaction.options.getString('password');
+      tempVoice.setPassword(ch.id, pw ? require('node:crypto').createHash('sha256').update(pw).digest('hex') : null);
+      if (pw) await ch.permissionOverwrites.edit(interaction.guild.roles.everyone, { Connect: false });
+    }
     if (sub === 'rename') await ch.setName(interaction.options.getString('name'));
     if (sub === 'limit') await ch.setUserLimit(interaction.options.getInteger('limit'));
     if (sub === 'lock') await ch.permissionOverwrites.edit(interaction.guild.roles.everyone, { Connect: false });

@@ -27,8 +27,11 @@ module.exports = {
     bypassRoles: [],
     timeoutAfterWarns: 3, timeoutMinutes: 10,
   },
-  logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true } },
-  leveling: { enabled: true, announce: true, card: true, destination: 'auto', stackRoles: true, noXpChannels: [] },
+  logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true },
+    categoryChannels: { messages: null, members: null, moderation: null, voice: null, roles: null, channels: null, server: null },
+    ignoreChannels: [], ignoreRoles: [] }, // per-category log channel (null = shared logs channel), ignore lists; watchlist via /security
+  leveling: { enabled: true, announce: true, card: true, destination: 'auto', stackRoles: true, noXpChannels: [],
+    voiceMultiplier: 1, roleMultipliers: [] }, // roleMultipliers: [{ roleId, multiplier }] stack with VIP
   // card: LEVEL UP card image on level-up (off = rich embed). destination: 'auto' = channels.levelUp,
   // else a LEVEL UP channel found by name, else same channel, else DM | 'same' = same channel | 'dm' = private message.
   economy: { enabled: true },
@@ -150,8 +153,9 @@ module.exports = {
   },
   socials: { tiktok: 'https://www.tiktok.com/@eln0ur_1', instagram: 'https://www.instagram.com/m_9_sta4a/' }, // social link buttons (welcome DM + DM auto-reply)
   news: { enabled: true, games: Object.fromEntries(gameRegistry.list().map((g) => [g.id, true])), pingRole: null },
-  tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [], notifyStaff: true, staffChannelId: null }, // notifyStaff: opening notice to staff; staffChannelId null = admin channel → mod-logs/logs → staff-chat
-  tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0 },
+  tickets: { enabled: true, categories: ['support', 'report', 'tournament', 'partnership'], maxOpen: 1, supportRoles: [], notifyStaff: true, staffChannelId: null,
+    categoryRoles: {}, idleCloseHours: 0, rating: true }, // categoryRoles: { support: [roleIds] } claim-by-specialty; idleCloseHours 0 = never auto-close
+  tempVoice: { enabled: true, hubChannel: null, nameTemplate: '🎮 روم {user}', defaultLimit: 0, waitingRoom: false }, // waitingRoom: locked rooms get a waiting channel
   inactive: { days: 30 },
   weeklySummary: { enabled: true, channelId: null, day: 5, hour: 18, lastWeek: null }, // Friday 18:00 server time
   raidGuard: { enabled: true, joinThreshold: 8, newAccountThreshold: 5, windowSeconds: 60, newAccountDays: 7, lockdownMinutes: 10 },
@@ -169,6 +173,22 @@ module.exports = {
   starboard: { enabled: true, channelId: null, threshold: 3, emoji: '⭐' }, // ⭐-threshold hall of fame (inert until channel set)
   autoReactions: { enabled: true, rules: [] }, // [{keyword, emoji}] auto-react rules (/autoreact)
   voiceAi: { enabled: true, voice: 'Puck', language: 'ar', autoLanguage: false, personality: null, assistantName: null, greeting: null, knowledge: null, speed: 'normal', tone: 'friendly', style: 'brief', vadSensitivity: 'normal', allowInterruption: true, smartInterruption: true, adminCommands: true, teamSummon: true, allowedChannels: [], allowedRoles: [], silenceMinutes: 3, sessionMinutes: 10, dailyMinutes: 60 }, // live voice AI (/voice-ai join): Gemini Live, session+daily minute caps
+  // ---- ZMN-parity systems (PR: zmn features) ----
+  security: { enabled: true, windowSeconds: 60, banThreshold: 3, kickThreshold: 3, channelDeleteThreshold: 3, roleDeleteThreshold: 3,
+    punishment: 'timeout', timeoutMinutes: 60, alertChannelId: null, trustedRoles: [],
+    protectBotAdd: true, protectAdminGrant: true, protectVanity: true }, // Anti-Nuke: audit-log rate limits + instant guards
+  joinGuard: { enabled: true, minAccountDays: 0, requireAvatar: false, quarantineRoleId: null, action: 'alert', alertChannelId: null }, // new-account/avatar gate; inert until minAccountDays/requireAvatar set (no web captcha/VPN: needs a paid service)
+  staff: { enabled: true, logChannelId: null, managerRoles: [] }, // recruitment/promote/warn/terminate with a log
+  applications: { enabled: true, questions: ['ليش عايز تنضم للفريق؟', 'عندك خبرة سابقة؟', 'كم ساعة تقدر تكون متواجد يومياً؟'], reviewChannelId: null, acceptRoleId: null, minScore: 0 },
+  attendance: { enabled: true, logChannelId: null, staffRoles: [] }, // staff clock in/out + shift report
+  reactionRoles: { enabled: true },
+  adhkar: { enabled: true, channelId: null, hour: 7, timezone: 'Europe/Berlin' }, // daily dhikr/verse post (inert until channel set)
+  analytics: { enabled: true }, // server health score + activity
+  serverTemplates: { enabled: true }, // snapshot/restore guild structure (add-only)
+  guildSite: { enabled: true, slug: null, description: null }, // public page /g/<slug> on the bot site (inert until slug set)
+  roleRestore: { enabled: true, days: 30 }, // give roles back when a member rejoins within the window
+  embedBuilder: { enabled: true },
+  dashboardAccess: { units: {} }, // { unitId: [roleIds] } extra per-unit dashboard access (owner/admin always full)
   rates: {},          // per-guild XP/economy overrides: xpMin, xpMax, xpCooldown, voicePerMinute, messageCoins, daily, streakBonus, streakMax, weekly
   vipTiers: {},       // per-guild VIP overrides: { silver: { price, days, earnLevel, xpMultiplier, dailyBonus } }
   cooldowns: {},      // { commandName: seconds }

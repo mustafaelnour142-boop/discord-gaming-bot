@@ -18,4 +18,10 @@ module.exports = {
   markReplied: (id) => run('UPDATE tickets SET ai_replies = COALESCE(ai_replies, 0) + 1, ai_last_reply_at = ? WHERE id = ?', now(), id),
   markEscalated: (id, severity) => run('UPDATE tickets SET ai_escalated_severity = ?, ai_escalated_at = ? WHERE id = ?', severity, now(), id),
   markStaffJoined: (id) => run('UPDATE tickets SET ai_staff_joined = 1 WHERE id = ?', id),
+  // ZMN parity: priority, post-close rating, idle auto-close.
+  setPriority: (id, priority) => run('UPDATE tickets SET priority = ? WHERE id = ?', priority, id),
+  setRating: (id, rating) => run('UPDATE tickets SET rating = ? WHERE id = ?', rating, id),
+  touch: (id) => run('UPDATE tickets SET last_activity = ? WHERE id = ?', now(), id),
+  idleOpen: (g, beforeMs) => all("SELECT * FROM tickets WHERE guild_id = ? AND status = 'open' AND COALESCE(last_activity, created_at) < ?", g, beforeMs),
+  ratingStats: (g) => one('SELECT COUNT(rating) rated, AVG(rating) avg FROM tickets WHERE guild_id = ? AND rating IS NOT NULL', g),
 };

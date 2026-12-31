@@ -7,6 +7,9 @@ module.exports = {
   name: Events.GuildMemberAdd,
   async execute(client, member) {
     await require('../systems/raidGuard').onJoin(member);
+    await require('../systems/security').onJoinGuard(member).catch(() => {});
+    await require('../systems/communityPlus').restoreRoles(member).catch(() => {});
+    await require('../systems/security').notifyWatch(member.guild, member.id, 'دخل السيرفر').catch(() => {});
     // Suspicious-alt heads-up in the admin channel (alert only, never a
     // punishment). Dashboard: aiAdmin.suspicion (on/off + sensitivity) and
     // the per-type aiAdmin.alerts.suspicious / .alt switches.

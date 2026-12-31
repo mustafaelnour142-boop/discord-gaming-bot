@@ -80,6 +80,9 @@ const tempVoice = {
   get: (ch) => one('SELECT * FROM temp_voice WHERE channel_id = ?', ch),
   byOwner: (g, owner) => one('SELECT * FROM temp_voice WHERE guild_id = ? AND owner_id = ?', g, owner),
   setOwner: (ch, owner) => run('UPDATE temp_voice SET owner_id = ? WHERE channel_id = ?', owner, ch),
+  setPassword: (ch, hash) => run('UPDATE temp_voice SET password_hash = ? WHERE channel_id = ?', hash, ch),
+  setWaiting: (ch, waitingId) => run('UPDATE temp_voice SET waiting_channel_id = ? WHERE channel_id = ?', waitingId, ch),
+  byWaiting: (waitingId) => one('SELECT * FROM temp_voice WHERE waiting_channel_id = ?', waitingId),
   remove: (ch) => run('DELETE FROM temp_voice WHERE channel_id = ?', ch),
   all: () => all('SELECT * FROM temp_voice'),
 };

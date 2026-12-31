@@ -26,7 +26,18 @@ async function onVoiceUpdate(oldState, newState) {
         userLimit: s.tempVoice.defaultLimit || 0,
         permissionOverwrites: [{ id: newState.member.id, allow: [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.MoveMembers, PermissionFlagsBits.Connect] }],
       }).catch((e) => { logger.warn('[tempvoice] create failed', e.message); return null; });
-      if (ch) { tempVoice.add(ch.id, guild.id, newState.member.id); await newState.setChannel(ch).catch(() => {}); }
+      if (ch) {
+        tempVoice.add(ch.id, guild.id, newState.member.id);
+        if (s.tempVoice.waitingRoom) {
+          const wait = await guild.channels.create({
+            name: `⏳ انتظار ${newState.member.displayName}`.slice(0, 100), type: ChannelType.GuildVoice,
+            parent: ch.parentId || null,
+            permissionOverwrites: [{ id: guild.roles.everyone.id, allow: [PermissionFlagsBits.Connect, PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.Speak] }],
+          }).catch(() => null);
+          if (wait) tempVoice.setWaiting(ch.id, wait.id);
+        }
+        await newState.setChannel(ch).catch(() => {});
+      }
     }
   }
   // left a temp channel → delete if empty
@@ -37,7 +48,10 @@ async function cleanup(channel) {
   if (!channel) return;
   const row = tempVoice.get(channel.id);
   if (!row) return;
-  if (channel.members.size === 0) { tempVoice.remove(channel.id); await channel.delete('Temp voice empty').catch(() => {}); }
+  if (channel.members.size === 0) {
+    if (row.waiting_channel_id) await channel.guild.channels.cache.get(row.waiting_channel_id)?.delete('Temp voice empty').catch(() => {});
+    tempVoice.remove(channel.id); await channel.delete('Temp voice empty').catch(() => {});
+  }
 }
 
 /** Remove DB rows whose channels vanished while offline; delete empty ones. */

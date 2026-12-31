@@ -13,11 +13,17 @@ const xpForNext = (level) => 5 * level ** 2 + 50 * level + 100;
 function totalXpFor(level) { let x = 0; for (let i = 0; i < level; i++) x += xpForNext(i); return x; }
 function levelFromXp(xp) { let lvl = 0; let rest = xp; while (rest >= xpForNext(lvl)) { rest -= xpForNext(lvl); lvl++; } return { level: lvl, current: rest, needed: xpForNext(lvl) }; }
 
-function multiplier(row, guildId = row.guild_id) {
+function multiplier(row, guildId = row.guild_id, member = null) {
   let m = 1;
   const tiers = require('./rates').vipTiers(guildId);
   if (row.vip_tier && tiers[row.vip_tier] && (!row.vip_expires || row.vip_expires > Date.now())) m *= tiers[row.vip_tier].xpMultiplier;
   if (row.xp_boost_until && row.xp_boost_until > Date.now()) m *= 2;
+  // Per-role XP multipliers (leveling.roleMultipliers [{roleId, multiplier}]): highest wins, stacks with VIP.
+  const roleMults = settings.get(guildId).leveling?.roleMultipliers || [];
+  if (member?.roles?.cache && roleMults.length) {
+    const best = Math.max(1, ...roleMults.filter((r) => member.roles.cache.has(r.roleId)).map((r) => Number(r.multiplier) || 1));
+    m *= best;
+  }
   return m;
 }
 
@@ -27,7 +33,7 @@ async function addXp(member, baseAmount, channel = null) {
   const s = settings.get(g);
   if (!s.leveling.enabled) return null;
   const row = members.get(g, member.id);
-  const gained = Math.round(baseAmount * multiplier(row, g));
+  const gained = Math.round(baseAmount * multiplier(row, g, member));
   const xp = row.xp + gained;
   const { level } = levelFromXp(xp);
   members.update(g, member.id, { xp, level });

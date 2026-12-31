@@ -22,12 +22,38 @@ function panel(guildId) {
   return { embeds: [e], components: [new ActionRowBuilder().addComponents(select)] };
 }
 
+const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 function controls(guildId, ticket) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(cid('ticket', 'claim', ticket.id)).setLabel(t(guildId, 'tickets.claim')).setEmoji('🙋').setStyle(ButtonStyle.Primary).setDisabled(!!ticket.claimed_by),
+    new ButtonBuilder().setCustomId(cid('ticket', 'priority', ticket.id)).setLabel(`الأولوية: ${ticket.priority || 'normal'}`).setEmoji('🚦').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(cid('ticket', 'close', ticket.id)).setLabel(t(guildId, 'tickets.close')).setEmoji('🔒').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId(cid('ticket', 'transcript', ticket.id)).setLabel(t(guildId, 'tickets.transcript')).setEmoji('📄').setStyle(ButtonStyle.Secondary),
   );
+}
+function ratingRow(ticket) {
+  return new ActionRowBuilder().addComponents([1, 2, 3, 4, 5].map((n) =>
+    new ButtonBuilder().setCustomId(cid('ticket', 'rate', ticket.id, n)).setLabel(String(n)).setEmoji('⭐').setStyle(ButtonStyle.Secondary)));
+}
+/** Claim-by-specialty: when tickets.categoryRoles maps this category, only those roles (or admins) may claim. */
+function canClaim(member, ticket) {
+  const s = settings.get(member.guild.id);
+  const roles = s.tickets.categoryRoles?.[ticket.category] || [];
+  if (!roles.length) return isStaff(member);
+  return perms.hasLevel(member, 'admin') || member.roles.cache.some((r) => roles.includes(r.id));
+}
+/** Auto-close tickets idle longer than tickets.idleCloseHours (0 = off), with a warning message first. */
+async function closeIdleTickets(client) {
+  for (const guild of client.guilds.cache.values()) {
+    const hours = settings.get(guild.id).tickets.idleCloseHours || 0;
+    if (!hours) continue;
+    for (const row of tickets.idleOpen(guild.id, Date.now() - hours * 3600_000)) {
+      const ch = row.channel_id ? guild.channels.cache.get(row.channel_id) : null;
+      if (ch) await ch.send('⏰ التذكرة دي خاملة من فترة طويلة فاتقفلت تلقائياً. لو لسه محتاج مساعدة افتح تذكرة جديدة.').catch(() => {});
+      tickets.close(row.id, client.user.id);
+      await ch?.permissionOverwrites?.edit(row.user_id, { SendMessages: false }).catch(() => {});
+    }
+  }
 }
 
 function isStaff(member) {
@@ -189,7 +215,7 @@ async function sendTranscript(guild, channel, ticket) {
 }
 
 module.exports = {
-  customIdPrefix: 'ticket', panel, openTicket, buildTranscript, sendTranscript, isStaff, reconcileOpenTickets, closeUserTickets, notifyStaff,
+  customIdPrefix: 'ticket', panel, openTicket, buildTranscript, sendTranscript, isStaff, reconcileOpenTickets, closeUserTickets, notifyStaff, canClaim, closeIdleTickets, PRIORITIES,
   async handleComponent(interaction, { action, args }) {
     const g = interaction.guildId;
     const eph = (key, vars, type = 'error') => interaction.reply({ embeds: [embeds[type](g, t(g, key, vars))], flags: MessageFlags.Ephemeral });
@@ -215,8 +241,20 @@ module.exports = {
     if (!ticket) return eph('tickets.notFound');
     const staff = isStaff(interaction.member);
 
-    if (action === 'claim') {
+    if (action === 'priority') {
       if (!staff) return eph('tickets.staffOnly');
+      const next = PRIORITIES[(PRIORITIES.indexOf(ticket.priority || 'normal') + 1) % PRIORITIES.length];
+      tickets.setPriority(ticket.id, next);
+      return interaction.update({ components: [controls(g, { ...ticket, priority: next })] });
+    }
+    if (action === 'rate') {
+      if (interaction.user.id !== ticket.user_id) return eph('tickets.staffOnly');
+      const n = Math.min(5, Math.max(1, Number(args[1]) || 0));
+      tickets.setRating(ticket.id, n);
+      return interaction.update({ content: `⭐ شكراً! تقييمك ${n}/5 اتسجل.`, embeds: [], components: [] });
+    }
+    if (action === 'claim') {
+      if (!canClaim(interaction.member, ticket)) return eph('tickets.staffOnly');
       tickets.claim(ticket.id, interaction.user.id);
       tickets.markStaffJoined(ticket.id); // a human took over: the assistant stands down
       await interaction.update({ components: [controls(g, { ...ticket, claimed_by: interaction.user.id })] });
@@ -231,7 +269,8 @@ module.exports = {
         new ButtonBuilder().setCustomId(cid('ticket', 'reopen', ticket.id)).setLabel(t(g, 'tickets.reopen')).setEmoji('🔓').setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(cid('ticket', 'delete', ticket.id)).setLabel(t(g, 'tickets.delete')).setEmoji('🗑️').setStyle(ButtonStyle.Danger),
       );
-      return interaction.reply({ embeds: [embeds.warning(g, t(g, 'tickets.closed', { user: `<@${interaction.user.id}>` }))], components: [row] });
+      const ratingOn = settings.get(g).tickets.rating !== false;
+      return interaction.reply({ embeds: [embeds.warning(g, t(g, 'tickets.closed', { user: `<@${interaction.user.id}>` }))], components: ratingOn ? [row, ratingRow(ticket)] : [row] });
     }
     if (action === 'reopen') {
       if (!staff) return eph('tickets.staffOnly');
