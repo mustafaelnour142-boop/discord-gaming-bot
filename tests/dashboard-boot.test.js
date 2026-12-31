@@ -56,7 +56,7 @@ test('visual fixes: guild card + gear panel solid, hero stable', () => {
   assert.match(css, /\.badge\.ok\{background:#052e16;border-color:#22c55e;color:#86efac\}/);
   assert.match(css, /\.gear-panel\{[^}]*background:#170838;color:#faf7ff/);
   assert.match(css, /\.w-hero\{[^}]*opacity:1;animation:none/);
-  assert.match(pub('index.html'), /app\.css\?v=20261228-saas-rebuild/);
+  assert.match(pub('index.html'), /app\.css\?v=20261231-zmn-literal/);
 });
 
 test('header avatar sized, scroll locked with overlays, no duplicate settings in gear', () => {
@@ -82,7 +82,7 @@ test('save bar never under the settings gear; toasts keep clear too', () => {
   assert.match(css, /body\.has-savebar \.gear-panel\{bottom:calc\(182px \+ var\(--safe-b\)\)/);
   assert.match(css, /body\.has-savebar \.toast-wrap\{bottom:calc\(106px \+ var\(--safe-b\)\)\}/);
   assert.match(css, /\.toast-wrap\{[^}]*padding-inline-end:96px/);
-  assert.match(index, /app\.css\?v=20261228-saas-rebuild/);
+  assert.match(index, /app\.css\?v=20261231-zmn-literal/);
 });
 
 test('audit fixes: svg module icons, overlays, scrim, bidi, no emoji modules', () => {

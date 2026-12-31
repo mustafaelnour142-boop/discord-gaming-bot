@@ -12,6 +12,7 @@ const SPEC = {
   defaultPage: (v) => PAGES.includes(v),
   navClosed: (v) => Array.isArray(v) && v.length <= NAV_GROUPS.length && v.every((x) => NAV_GROUPS.includes(x)),
   updatedAt: (v) => Number.isSafeInteger(v) && v >= 0,
+  bio: (v) => typeof v === 'string' && v.length <= 280,
 };
 for (const k of ['toasts', 'alerts', 'saveGuard', 'rememberServer', 'compact', 'reduceMotion', 'hideIds', 'sync', 'sidebarCollapsed']) SPEC[k] = (v) => typeof v === 'boolean';
 

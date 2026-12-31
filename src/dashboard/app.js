@@ -208,6 +208,44 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     return s.guilds;
   }
 
+  // Profile hub (ZMN-style): the signed-in member's real NEXORA data across
+  // every guild the bot knows them in — XP/level, coins, rep, backgrounds,
+  // battle cards, VIP, recent activity and the shop items of those guilds.
+  app.get('/api/me/profile', requireAuth, wrap(async (req, res) => {
+    const uid = req.session.user.id;
+    const { levelFromXp } = require('../systems/leveling');
+    const rows = repo.members.guildsOf(uid);
+    const guilds = [];
+    for (const m of rows) {
+      const info = await discord.guild(m.guild_id).catch(() => null);
+      const lv = levelFromXp(m.xp || 0);
+      guilds.push({
+        guildId: m.guild_id, name: info?.name || m.guild_id, icon: info?.icon || null,
+        xp: m.xp || 0, level: lv.level, xpCurrent: lv.current, xpNeeded: lv.needed,
+        coins: m.coins || 0, messages: m.messages || 0, voiceMinutes: m.voice_minutes || 0,
+        wins: m.wins || 0, losses: m.losses || 0, draws: m.draws || 0,
+        dailyStreak: m.daily_streak || 0, lastActive: m.last_active || null,
+        vipTier: m.vip_tier || null, vipExpires: m.vip_expires || null,
+        rankXp: repo.members.rankOf(m.guild_id, uid, 'xp'), rankCoins: repo.members.rankOf(m.guild_id, uid, 'coins'),
+        rep: repo.probot.repOf(m.guild_id, uid),
+        backgrounds: repo.probot.backgrounds(m.guild_id, uid),
+        cards: repo.probot.cards(m.guild_id, uid),
+        shop: repo.economy.listItems(m.guild_id).map((i) => ({ ...i, guildId: m.guild_id, guildName: info?.name || m.guild_id })),
+      });
+    }
+    const sum = (k) => guilds.reduce((a, g) => a + (g[k] || 0), 0);
+    const totalXp = sum('xp'); const lv = levelFromXp(totalXp);
+    res.json({ profile: {
+      totals: { xp: totalXp, level: lv.level, xpCurrent: lv.current, xpNeeded: lv.needed, coins: sum('coins'),
+        messages: sum('messages'), voiceMinutes: sum('voiceMinutes'), wins: sum('wins'), rep: sum('rep'),
+        backgrounds: guilds.reduce((a, g) => a + g.backgrounds.length, 0),
+        cards: guilds.reduce((a, g) => a + g.cards.reduce((x, c) => x + (c.copies || 1), 0), 0),
+        guilds: guilds.length, premium: guilds.some((g) => g.vipTier && (!g.vipExpires || g.vipExpires > Date.now())) },
+      guilds,
+      activity: repo.members.activityOf(uid, daysAgoKey(14)),
+    } });
+  }));
+
   app.get('/api/guilds', wrap(async (req, res) => {
     const list = await userGuilds(req, req.query.refresh === '1');
     const botIn = await discord.botGuildIds();

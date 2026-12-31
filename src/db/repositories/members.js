@@ -78,5 +78,7 @@ function findAvailable(guildId, { game, mode, rank, hour }) {
 }
 function removeAvailability(guildId, userId, game) { return run('DELETE FROM availability WHERE guild_id = ? AND user_id = ? AND game = ?', guildId, userId, game).changes; }
 
-module.exports = { ensure, get, update, addCoins, spendCoins, touchActivity, top, rankOf, inactiveSince, afkUsers, expiredVip, recordResult,
+const guildsOf = (userId) => all('SELECT * FROM members WHERE user_id = ? ORDER BY xp DESC', userId);
+const activityOf = (userId, sinceDay) => all('SELECT day, SUM(messages) messages, SUM(voice_minutes) voice_minutes FROM activity_daily WHERE user_id = ? AND day >= ? GROUP BY day ORDER BY day', userId, sinceDay);
+module.exports = { ensure, get, update, addCoins, spendCoins, touchActivity, top, rankOf, inactiveSince, afkUsers, expiredVip, recordResult, guildsOf, activityOf,
   setLink, setLinkRank, getLinks, getLink, removeLink, setAvailability, findAvailable, removeAvailability };
