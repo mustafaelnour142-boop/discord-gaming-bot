@@ -5,6 +5,9 @@
  *   DASHBOARD_URL  public https URL, or "auto" to read the cloudflared quick-tunnel
  *                  hostname from its metrics server (CLOUDFLARED_METRICS, default 127.0.0.1:20241)
  *                  (falls back to RENDER_EXTERNAL_URL on Render)
+ *   DASHBOARD_TUNNEL=true  with "auto": also run cloudflared in-process (downloads the
+ *                  binary once if missing) — for single-process hosts with no public
+ *                  port and no PM2 tunnel app (e.g. Wispbyte)
  *   DISCORD_CLIENT_SECRET  enables Discord login (without it a friendly page is shown)
  */
 const config = require('../config');
@@ -13,6 +16,7 @@ const db = require('../db');
 const { createDiscordClient } = require('./discord');
 const { createApp } = require('./app');
 const { loadCommands } = require('../handlers/loader');
+const { startTunnel } = require('./tunnel');
 
 /** Resolve the public base URL setting: explicit URL, RENDER_EXTERNAL_URL, or 'auto' (cloudflared). */
 function resolvePublicUrl(env = process.env) {
@@ -59,7 +63,15 @@ function startDashboard({ port, host, publicUrl: wanted = resolvePublicUrl(), he
   const server = app.listen(port, host, () => {
     logger.info(`[dashboard] ✅ listening on http://${host}:${port} — login ${discord.oauthConfigured() ? 'enabled' : 'NOT configured (set DISCORD_CLIENT_SECRET)'}`);
   });
-  return { app, server, publicUrl: () => publicUrl };
+  // Single-process hosts (Wispbyte): no PM2 tunnel app and no public port, so
+  // run cloudflared here when asked. detectTunnel above picks the hostname up
+  // from its metrics endpoint and logs the public URL + redirect URI.
+  let tunnel = null;
+  if (!publicUrl && process.env.DASHBOARD_TUNNEL === 'true') {
+    tunnel = startTunnel({ port, logger });
+    server.on('close', () => tunnel.stop());
+  }
+  return { app, server, publicUrl: () => publicUrl, tunnel };
 }
 
 module.exports = { startDashboard, resolvePublicUrl };
