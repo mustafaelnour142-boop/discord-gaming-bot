@@ -218,9 +218,11 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
     const guilds = [];
     for (const m of rows) {
       const info = await discord.guild(m.guild_id).catch(() => null);
+      const known = (req.session.guilds || []).find((g) => g.id === m.guild_id);
+      const guildName = info?.name || known?.name || 'سيرفر غير متاح حالياً';
       const lv = levelFromXp(m.xp || 0);
       guilds.push({
-        guildId: m.guild_id, name: info?.name || m.guild_id, icon: info?.icon || null,
+        guildId: m.guild_id, name: guildName, icon: info?.icon || known?.icon || null,
         xp: m.xp || 0, level: lv.level, xpCurrent: lv.current, xpNeeded: lv.needed,
         coins: m.coins || 0, messages: m.messages || 0, voiceMinutes: m.voice_minutes || 0,
         wins: m.wins || 0, losses: m.losses || 0, draws: m.draws || 0,
@@ -230,7 +232,7 @@ function createApp({ discord, publicUrl, commands = new Map(), logger = console,
         rep: repo.probot.repOf(m.guild_id, uid),
         backgrounds: repo.probot.backgrounds(m.guild_id, uid),
         cards: repo.probot.cards(m.guild_id, uid),
-        shop: repo.economy.listItems(m.guild_id).map((i) => ({ ...i, guildId: m.guild_id, guildName: info?.name || m.guild_id })),
+        shop: repo.economy.listItems(m.guild_id).map((i) => ({ ...i, guildId: m.guild_id, guildName })),
       });
     }
     const sum = (k) => guilds.reduce((a, g) => a + (g[k] || 0), 0);

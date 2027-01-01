@@ -4,10 +4,10 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const num = (n) => Number(n || 0).toLocaleString(I18N.locale());
+  const num = (n) => Number(n || 0).toLocaleString(I18N.locale(), { numberingSystem: 'latn' });
   const getPath = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString(I18N.locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString(I18N.locale(), { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }) : '—');
   const CH_KINDS = { text: [0, 5, 15], voice: [2, 13], category: [4] };
 
   const S = { me: null, meta: null, gid: null, page: null, dc: null, settings: null, eff: null, draft: {}, fields: {}, cache: {} };
@@ -18,6 +18,8 @@
   const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
   const PAGE_IDS = ['overview', 'ai', 'aimod', 'aiadmin', 'voice', 'general', 'systems', 'channels', 'messages', 'welcome', 'gameroles', 'tempvoice', 'activities', 'moderation', 'tickets', 'logs', 'leveling', 'economy', 'vip', 'news', 'backups', 'security', 'staff', 'analytics', 'embeds'];
+  const PAGE_ALIASES = { modules: 'systems', module: 'systems', protection: 'security', commands: 'general', levels: 'leveling', level: 'leveling', events: 'activities', event: 'activities', games: 'gameroles', game: 'gameroles', embed: 'embeds' };
+  const MODULE_PAGE = { welcome: 'welcome', leave: 'welcome', onboarding: 'welcome', verification: 'welcome', roleRestore: 'welcome', inviteTracker: 'welcome', automod: 'moderation', reports: 'moderation', raidGuard: 'moderation', aimod: 'aimod', logging: 'logs', counters: 'logs', leveling: 'leveling', achievements: 'leveling', economy: 'economy', directory: 'economy', battles: 'economy', reputation: 'economy', tags: 'economy', news: 'news', streams: 'news', adhkar: 'news', tickets: 'tickets', tempVoice: 'tempvoice', lfg: 'activities', clans: 'activities', tournaments: 'activities', matches: 'activities', challenges: 'activities', potw: 'activities', giveaways: 'activities', polls: 'activities', events: 'activities', weeklySummary: 'activities', starboard: 'activities', fun: 'activities', minigames: 'activities', quests: 'activities', afk: 'messages', autopin: 'messages', sticky: 'messages', autoReactions: 'messages', autoresponders: 'messages', reactionRoles: 'messages', aiAdmin: 'aiadmin', voiceAi: 'voice', security: 'security', joinGuard: 'security', staff: 'staff', applications: 'staff', attendance: 'staff', analytics: 'analytics', serverTemplates: 'backups', guildSite: 'backups', embedBuilder: 'embeds' };
   const DEF_PREFS = { theme: 'dark', accent: '#8b5cf6', lang: 'ar', toasts: true, alerts: true, saveGuard: true, defaultPage: 'overview', rememberServer: true, compact: false, reduceMotion: false, hideIds: false, sync: true, sidebarCollapsed: false, navClosed: [], bio: '', updatedAt: 0 };
   const PREF_KEYS = Object.keys(DEF_PREFS);
   let prefs = { ...DEF_PREFS, ...readJSON('nx.prefs', {}) };
@@ -100,7 +102,7 @@
   // Keep floating UI (settings gear, its panel, toasts) clear of the save bar:
   // body.has-savebar lifts them above it (see app.css), so they never overlap.
   function setSaveBar(show) {
-    $('#saveBar')?.classList.toggle('show', Boolean(show));
+    const bar = $('#saveBar'); if (bar) { bar.classList.toggle('show', Boolean(show)); bar.toggleAttribute('hidden', !show); bar.setAttribute('aria-hidden', String(!show)); }
     document.body.classList.toggle('has-savebar', Boolean(show));
   }
 
@@ -214,7 +216,7 @@
   // ------------------------------------------------------------------ overlays: toasts, dialogs, popovers
   const overlays = [];
   function lockScroll() { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); }
-  function unlockScroll() { if (!overlays.length && $('#gearPanel')?.classList.contains('hidden') !== false && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } }
+  function unlockScroll() { if (!overlays.length && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } }
   function pushOverlay(el, onClose) { const o = { el, onClose }; overlays.push(o); document.body.classList.add('overlay-open'); lockScroll(); return () => { const i = overlays.indexOf(o); if (i >= 0) overlays.splice(i, 1); el.remove(); if (!overlays.length) document.body.classList.remove('overlay-open'); unlockScroll(); }; }
   function closeTopOverlay() { const o = overlays[overlays.length - 1]; if (!o) return false; o.onClose ? o.onClose() : (overlays.pop(), o.el.remove()); return true; }
   function closeOverlays() { while (overlays.length) closeTopOverlay(); }
@@ -282,20 +284,18 @@
     if (o.tickets.open) alerts.push(`<a class="alert-row warn" href="#/g/${S.gid}/tickets">🎫 ${num(o.tickets.open)} تذكرة مفتوحة</a>`);
     if (o.modules.length - on) alerts.push(`<a class="alert-row info" href="#/g/${S.gid}/systems">⏸️ ${num(o.modules.length - on)} نظام معطّل</a>`);
     const act = readJSON('nx.activity', []).slice(0, 3);
-    return `<div class="zmn-hero"><span class="live-dot"></span><b>NEXORA Online</b><small>${esc(S.dc?.guild?.name || '')} · ${num(on)}/${num(o.modules.length)} ${esc(t('ov.enabled'))}</small></div>
+    return `<div class="zmn-hero"><span class="live-dot"></span><b>NEXORA Online</b><small>${esc(S.dc?.guild?.name || '')} · <bdi>${num(on)}/${num(o.modules.length)}</bdi> ${esc(t('ov.enabled'))}</small></div>
     <h2 class="sec-h">Server Statistics</h2>
-    <div class="grid g5">${stat('users', num(o.guild.members), 'الأعضاء')}${stat('eye', num(o.guild.online), 'متصل الآن')}${stat('message', num(o.activity.messages7d), 'رسالة (7 أيام)')}${stat('volume', num(o.activity.voiceMinutes7d), 'دقيقة صوتية (7 أيام)')}${stat('ticket', `${num(o.tickets.open || 0)} / ${num(o.tickets.total || 0)}`, 'تذاكر مفتوحة / الكل')}</div>
+    <div class="grid g5">${stat('users', num(o.guild.members), 'الأعضاء')}${stat('eye', num(o.guild.online), 'متصل الآن')}${stat('message', num(o.activity.messages7d), 'رسالة (7 أيام)')}${stat('volume', num(o.activity.voiceMinutes7d), 'دقيقة صوتية (7 أيام)')}${stat('ticket', `<bdi>${num(o.tickets.open || 0)}/${num(o.tickets.total || 0)}</bdi>`, 'تذاكر مفتوحة / الكل')}</div>
     <h2 class="sec-h">Your Stats</h2>
-    <div class="grid g4">${stat('coins', num(mine?.coins), 'Points · نقاطك')}${stat('gem', mine?.vipTier ? esc(mine.vipTier) : '—', 'Premium')}${stat('trophy', mine ? '#' + num(mine.rankXp) : '—', 'Rank · ترتيب XP')}
-      <div class="card stat health-card"><span class="ico">${icon('activity')}</span><span class="l">Server health</span><span class="v">${num(health)}<small>/100</small></span><div class="bar"><i style="width:${health}%"></i></div></div></div>
-    ${localStorage.getItem('nx.premiumBanner') === 'off' ? '' : `<div class="premium-banner" id="premiumBanner"><span class="pb-ico">${icon('gem')}</span><div><b>NEXORA Premium</b><small>مزايا VIP والخلفيات والهدايا داخل سيرفرك</small></div><a class="btn btn-white btn-sm" href="#/profile/premium">اكتشف</a><button class="icon-btn pb-x" type="button" id="premiumBannerX" aria-label="×">${icon('x')}</button></div>`}
+    <div class="grid g4">${stat('coins', num(mine?.coins), 'Points · نقاطك في هذا السيرفر')}${stat('gem', mine?.vipTier ? esc(mine.vipTier) : '—', 'Premium')}${stat('trophy', mine ? '#' + num(mine.rankXp) : '—', 'Rank · ترتيب XP')}
+      <div class="card stat health-card"><span class="ico">${icon('activity')}</span><span class="l">Server health</span><span class="v"><bdi>${num(health)}/100</bdi></span><div class="bar"><i style="width:${health}%"></i></div></div></div>
     <h2 class="sec-h">Module Management</h2>
-    <div class="grid g3 mod-grid">${o.modules.map((m) => `<a class="card mod-tile${m.enabled ? '' : ' off'}" href="#/g/${S.gid}/systems"><span class="ico">${modIcon(m)}</span><b>${esc(m.name)}</b><span class="badge ${m.enabled ? 'ok' : 'off-b'}">${m.enabled ? 'مفعّل' : 'معطّل'}</span></a>`).join('')}</div>
-    <div class="row" style="margin:12px 0 4px"><a class="btn btn-sm" href="#/g/${S.gid}/systems">${icon('power')}تعديل الأنظمة</a></div>
+    <div class="grid g3 mod-grid">${o.modules.map((m) => `<a class="card mod-tile${m.enabled ? '' : ' off'}" href="#/g/${S.gid}/${MODULE_PAGE[m.id] || 'systems'}"><span class="ico">${modIcon(m)}</span><b>${esc(m.name)}</b><span class="badge ${m.enabled ? 'ok' : 'off-b'}">${m.enabled ? 'مفعّل' : 'معطّل'}</span></a>`).join('')}</div>
     <h2 class="sec-h">Server Analytics</h2>
     ${card('', `<div class="row an-tools"><label class="switch-row"><span>Compare periods</span><label class="switch"><input type="checkbox" id="anCompare"><span></span></label></label>
       <select id="anPeriod" aria-label="Period"><option value="7">آخر 7 أيام</option><option value="30">آخر 30 يوم</option></select>
-      <a class="btn btn-sm" href="#/g/${S.gid}/analytics">التحليلات الكاملة ←</a></div>
+      </div>
       <div class="an-chart" id="anChart">${o.topGames.length ? o.topGames.map((g) => `<div class="an-row"><span>${esc(g.name)}</span><div class="bar"><i style="width:${Math.round((g.total / maxG) * 100)}%"></i></div><b>${num(g.total)}</b></div>`).join('') : '<div class="empty">لا توجد بيانات نشاط بعد</div>'}</div>
       <p class="muted small">نشاط 7 أيام: 💬 ${num(o.activity.messages7d)} رسالة • 🔊 ${num(o.activity.voiceMinutes7d)} دقيقة صوت • 👥 ${num(o.activity.activePlayers7d)} لاعب نشط • 🏆 ${num(o.counts.tournaments)} بطولة • 🚨 ${num(o.counts.openReports)} بلاغ معلق</p>`)}
     <div class="grid g2">
@@ -304,9 +304,8 @@
       ${card('⌨️ أكثر الأوامر استخداماً', o.topCommands.length ? `<div class="chips">${o.topCommands.map((c) => `<span class="chip"><span class="ltr">/${esc(c.command)}</span> <b>${num(c.uses)}</b></span>`).join('')}</div>` : '<div class="empty">—</div>')}</div>
     </div>
     <div class="grid g2">${card('⚠️ ' + t('ov.alerts'), alerts.length ? alerts.join('') : `<div class="empty">✅ ${esc(t('ov.none'))}</div>`)}
-      ${card('🕘 ' + t('ov.activity'), `<div class="row" style="justify-content:space-between"><b>${num(on)} / ${num(o.modules.length)}</b><span class="muted">${esc(t('ov.enabled'))}</span></div><div class="bar" style="margin:8px 0 12px"><i style="width:${o.modules.length ? Math.round(on / o.modules.length * 100) : 0}%"></i></div>` + (act.length ? act.map((a) => `<div class="row small" style="justify-content:space-between"><span>${esc(a.m)}</span><span class="dim">${esc(ago(a.at))}</span></div>`).join('') : '<div class="empty">—</div>'))}</div>`;
+      ${card('🕘 ' + t('ov.activity'), `<div class="row" style="justify-content:space-between"><b><bdi>${num(on)}/${num(o.modules.length)}</bdi></b><span class="muted">${esc(t('ov.enabled'))}</span></div><div class="bar" style="margin:8px 0 12px"><i style="width:${o.modules.length ? Math.round(on / o.modules.length * 100) : 0}%"></i></div>` + (act.length ? act.map((a) => `<div class="row small" style="justify-content:space-between"><span>${esc(a.m)}</span><span class="dim">${esc(ago(a.at))}</span></div>`).join('') : '<div class="empty">—</div>'))}</div>`;
   };
-  root.addEventListener('click', (e) => { if (e.target.closest('#premiumBannerX')) { localStorage.setItem('nx.premiumBanner', 'off'); $('#premiumBanner')?.remove(); } });
 
   P.general = () => {
     const def = S.meta.commands;
@@ -631,7 +630,7 @@
     const [d, kbl] = await Promise.all([api(`/api/guilds/${S.gid}/ai`), api(`/api/guilds/${S.gid}/ai/kb`)]);
     S.ai = d; const c = d.config; const u = d.usage.today || {}; const fb = d.feedback.last30 || {}; const ws = d.search || {};
     const stat = (ico, v, l) => `<div class="card stat"><span class="ico">${ico}</span><span class="v">${v}</span><span class="l">${esc(l)}</span></div>`;
-    const keyBadge = d.status.keySet ? `<span class="badge ok">${esc(L('المفتاح مضبوط', 'API key set', 'API-Schlüssel gesetzt'))}</span>` : `<span class="badge bad">${esc(L('GEMINI_API_KEY غير مضبوط في الاستضافة', 'GEMINI_API_KEY missing on the host', 'GEMINI_API_KEY fehlt beim Hoster'))}</span>`;
+    const keyBadge = d.status.keySet ? `<span class="badge ok">${esc(L('المفتاح مضبوط', 'API key set', 'API-Schlüssel gesetzt'))}</span>` : `<span class="badge bad">${esc(L('مفتاح Gemini غير مضبوط في الاستضافة', 'Gemini key missing on the host', 'Gemini-Schlüssel fehlt beim Hoster'))}</span>`;
     const textChannels = channelOptions('text', c.channelId);
     const defModel = d.status.envModel || d.status.defaultModel;
     const modelOpts = [['', L('تلقائي', 'Automatic', 'Automatisch') + ' (' + defModel + ' + ' + L('بدائل', 'fallbacks', 'Fallbacks') + ')'], ...[...new Set([c.model, ...d.status.chain].filter(Boolean))].map((m) => [m, m])];
@@ -839,7 +838,7 @@
     const d = await api('/api/guilds/' + S.gid + '/ai/mod');
     S.am = d; const m = d.config || {}; const md = d.media || {}; const as = d.assistant || {}; const st = d.stats || {}; const wk = st.week || {}; const th = m.thresholds || {};
     const stat = (ico, v, l) => '<div class="card stat"><span class="ico">' + ico + '</span><span class="v">' + v + '</span><span class="l">' + esc(l) + '</span></div>';
-    const keyBadge = d.status.keySet ? '<span class="badge ok">' + esc(L('مفتاح Gemini مضبوط', 'Gemini key set', 'Gemini-Schlüssel gesetzt')) + '</span>' : '<span class="badge bad">' + esc(L('GEMINI_API_KEY غير مضبوط — الرقابة تعمل بالفلتر المحلي فقط', 'GEMINI_API_KEY missing — moderation runs on the local filter only', 'GEMINI_API_KEY fehlt — nur lokaler Filter')) + '</span>';
+    const keyBadge = d.status.keySet ? '<span class="badge ok">' + esc(L('مفتاح Gemini مضبوط', 'Gemini key set', 'Gemini-Schlüssel gesetzt')) + '</span>' : '<span class="badge bad">' + esc(L('مفتاح Gemini غير مضبوط — الرقابة تعمل بالفلتر المحلي فقط', 'Gemini key missing — moderation runs on the local filter only', 'Gemini-Schlüssel fehlt — nur lokaler Filter')) + '</span>';
     const draw = d.status.media.draw || {};
     const drawBadge = draw.available === true ? '<span class="badge ok">✅ ' + esc(L('الرسم متاح', 'Drawing available', 'Zeichnen verfügbar')) + ' <span dir="ltr">' + esc(draw.model || '') + '</span></span>'
       : draw.available === false ? '<span class="badge bad">✕ ' + esc(L('الرسم غير متاح على هذا المفتاح (يحتاج مفتاح مدفوع أو حصة صور)', 'Drawing unavailable on this key (needs a paid key / image quota)', 'Zeichnen auf diesem Schlüssel nicht verfügbar')) + '</span>'
@@ -1141,19 +1140,20 @@
       return `<div class="nav-sec${closed ? ' closed' : ''}" data-sec="${g}"><button class="nav-head" type="button" data-sec-toggle="${g}" aria-expanded="${!closed}"><span>${esc(t(`g.${g}`))}</span>${icon('chev', 'chev')}</button>
         <div class="nav-items"><div>${items.map(([id, ic]) => link(`#/g/${S.gid}/${id}`, id, ic, t(`p.${id}`))).join('')}</div></div></div>`;
     };
-    const srvCount = (S.guilds || []).filter((g) => g.botIn).length;
+    const srvCount = (S.guilds || []).length;
+    const prevScroll = $('.side-scroll', sb)?.scrollTop || 0;
     sb.innerHTML = `<a class="side-brand" href="#/profile" data-tip="NEXORA">${logo()}<span class="bt"><b>NEXORA</b><small>Bot Dashboard</small></span></a>
       <div class="side-scroll">
         <div class="side-user">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<div class="su-t"><b>${esc(displayName(u))}</b><small dir="ltr">@${esc(u?.username || '')}</small></div>${S.profile?.totals?.premium ? '<span class="pro-badge">PRO</span>' : ''}</div>
-        <div class="nav-sec"><div class="nav-cap">PROFILE HUB</div><div class="nav-items"><div>${HUB.map(([id, ic, label, href]) => link(href, id, ic, label, id === 'servers' && srvCount ? `<span class="nav-count">${num(srvCount)}</span>` : '')).join('')}</div></div></div>
+        ${inGuild ? `<div class="guild-switch guild-current">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>السيرفر الحالي</small></span></div><div class="side-search">${icon('search')}<input type="search" id="navSearch" placeholder="${esc(t('nav.search'))}" aria-label="${esc(t('nav.search'))}"></div><div class="nav-none hidden" id="navNone">${esc(t('nav.none'))}</div>${NAV.map(sec).join('')}` : ''}
+        <div class="nav-sec"><div class="nav-cap">PROFILE HUB</div><div class="nav-items"><div>${HUB.map(([id, ic, label, href]) => link(href, id, ic, label, id === 'servers' && srvCount ? `<span class="nav-count"><bdi>${num(srvCount)}</bdi></span>` : '')).join('')}</div></div></div>
         <div class="nav-sec"><div class="nav-cap">ACCOUNT</div><div class="nav-items"><div>${link('#/settings', 'settings', 'settings', 'Settings')}${link('#/about', 'about', 'info', t('p.about'))}</div></div></div>
-        ${inGuild ? `<div class="side-search">${icon('search')}<input type="search" id="navSearch" placeholder="${esc(t('nav.search'))}" aria-label="${esc(t('nav.search'))}"></div><div class="nav-none hidden" id="navNone">${esc(t('nav.none'))}</div><button class="guild-switch" type="button" id="guildSwitch" data-tip="${esc(S.dc.guild.name)}">${guildIcon(S.dc.guild)}<span class="gs-t"><b>${esc(S.dc.guild.name)}</b><small>${esc(t('s.switch'))}</small></span>${icon('chevUpDown')}</button>${NAV.map(sec).join('')}` : ''}
-        <a class="side-premium" href="#/profile/premium"><span class="sp-ico">${icon('gem')}</span><b>NEXORA Premium</b><small>VIP وخلفيات وهدايا في سيرفراتك</small><span class="btn btn-white btn-block">اكتشف Premium</span></a>
       </div>
       <div class="side-foot"><div class="side-user-row">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<span class="lbl-t">${esc(displayName(u))}</span>
         <button class="icon-btn" type="button" id="sideLogout" data-tip="${esc(t('lo.btn'))}" aria-label="${esc(t('lo.btn'))}">${icon('logout')}</button></div>
         <button class="collapse-btn" type="button" id="collapseBtn" data-tip="${esc(t(prefs.sidebarCollapsed ? 'top.expand' : 'top.collapse'))}">${icon('panel')}<span>${esc(t('top.collapse'))}</span></button></div>`;
     markActive();
+    const sc = $('.side-scroll', sb); if (sc && prevScroll) sc.scrollTop = prevScroll;
     const ns = $('#navSearch');
     if (ns) ns.addEventListener('input', () => {
       const q = norm(ns.value.trim());
@@ -1178,7 +1178,6 @@
       <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
       <div class="top-actions">
         <button class="search-trigger" type="button" id="searchBtn" aria-label="${esc(t('top.search'))}">${icon('search')}<span>${esc(t('top.search'))}…</span><kbd>${modKey} K</kbd></button>
-        <button class="icon-btn" type="button" id="themeBtn" data-tip="${esc(t('q.toggleTheme'))}" aria-label="${esc(t('q.toggleTheme'))}">${icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')}</button>
         <button class="icon-btn" type="button" id="bellBtn" data-tip="${esc(t('top.notifications'))}" aria-label="${esc(t('top.notifications'))}">${icon('bell')}<span class="dot-badge hidden" id="bellBadge"></span></button>
         <button class="profile-btn" type="button" id="profileBtn" aria-label="${esc(t('top.profile'))}" aria-haspopup="menu">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<span class="uname">${esc(displayName(u))}</span></button>
       </div>`;
@@ -1187,13 +1186,13 @@
   function updateCrumbs() {
     const c = $('#crumbs'); if (!c) return;
     const sep = (last) => icon('chevR', `sep${last ? ' last' : ''}`);
-    const parts = [`<a href="#/" aria-label="${esc(t('top.home'))}">${icon('home')}</a>`];
+    const parts = [];
     if (S.view === 'guild' && S.dc) {
-      parts.push(sep(), `<a class="gname-c" href="#/g/${S.gid}/overview">${esc(S.dc.guild.name)}</a>`, sep(), `<span class="grp">${esc(t(`g.${PAGE_GROUP[S.page]}`))}</span>`, sep(true), `<span class="cur" aria-current="page">${esc(t(`p.${S.page}`))}</span>`);
+      parts.push(`<span class="gname-c">${esc(S.dc.guild.name)}</span>`, sep(true), `<span class="cur" aria-current="page">${esc(t(`p.${S.page}`))}</span>`);
     } else if (S.view === 'settings') parts.push(sep(true), `<span class="cur">${esc(t('p.settings'))}</span>`);
     else if (S.view === 'servers') parts.push(sep(true), `<span class="cur">${esc(t('p.servers'))}</span>`);
     else if (S.view === 'about') parts.push(sep(true), `<span class="cur">${esc(t('p.about'))}</span>`);
-    else if (S.view === 'profile') parts.push(sep(), `<a href="#/profile">Profile</a>`, sep(true), `<span class="cur">${esc(S.profilePage ? S.profilePage[0].toUpperCase() + S.profilePage.slice(1) : 'Overview')}</span>`);
+    else if (S.view === 'profile') parts.push(`<span class="grp">Profile</span>`, sep(true), `<span class="cur">${esc(S.profilePage ? S.profilePage[0].toUpperCase() + S.profilePage.slice(1) : 'Overview')}</span>`);
     else if (S.view === 'notfound') parts.push(sep(true), `<span class="cur">404</span>`);
     c.innerHTML = parts.join('');
   }
@@ -1254,14 +1253,12 @@
   function openProfileMenu(anchor) {
     const u = S.me?.user; if (!u) return;
     const { pop, close } = popover(anchor, `<div class="menu-user">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}<div style="min-width:0"><b>${esc(displayName(u))}</b><small>${esc(u.username)} · <span dir="ltr">${esc(mask(u.id))}</span></small></div></div><div class="menu-sep"></div>
-      <button class="menu-item" type="button" data-act="settings">${icon('settings')}${esc(t('p.settings'))}</button>
-      <button class="menu-item" type="button" data-act="servers">${icon('server')}${esc(t('q.servers2'))}</button>
       <button class="menu-item" type="button" data-act="shortcuts">${icon('keyboard')}${esc(t('top.shortcuts'))}</button>
       ${S.installEvt ? `<button class="menu-item" type="button" data-act="install">${icon('download')}${esc(t('w.install'))}</button>` : ''}
-      <div class="menu-sep"></div><button class="menu-item danger" type="button" data-act="logout">${icon('logout')}${esc(t('lo.btn'))}</button>`);
+`);
     pop.addEventListener('click', (e) => {
       const a = e.target.closest('[data-act]'); if (!a) return; close();
-      ({ settings: () => { location.hash = '#/settings'; }, servers: () => { location.hash = '#/'; }, shortcuts: showShortcuts, install: promptInstall, logout })[a.dataset.act]();
+      ({ shortcuts: showShortcuts, install: promptInstall })[a.dataset.act]?.();
     });
   }
   function showShortcuts() {
@@ -1280,7 +1277,7 @@
   function paletteItems() {
     const items = [];
     const enT = (k) => I18N.UI.en[k] || ''; const arT = (k) => I18N.UI.ar[k] || ''; const deT = (k) => I18N.UI.de[k] || '';
-    if (S.gid && S.dc) NAV.forEach(([g, list]) => list.forEach(([id, ic]) => items.push({ sec: t('q.pages'), ic, label: t(`p.${id}`), hint: t(`g.${g}`), keys: [enT(`p.${id}`), arT(`p.${id}`), deT(`p.${id}`), t(`d.${id}`), id].join(' '), run: () => { location.hash = `#/g/${S.gid}/${id}`; } })));
+    if (S.gid && S.dc) NAV.forEach(([g, list]) => list.forEach(([id, ic]) => items.push({ sec: t('q.pages'), ic, label: t(`p.${id}`), hint: t(`g.${g}`), keys: [enT(`p.${id}`), arT(`p.${id}`), deT(`p.${id}`), t(`d.${id}`), id, ...Object.keys(PAGE_ALIASES).filter((a) => PAGE_ALIASES[a] === id)].join(' '), run: () => { location.hash = `#/g/${S.gid}/${id}`; } })));
     [['appearance', 'palette', 'st.appearance'], ['language', 'globe', 'st.language'], ['general', 'sliders', 'st.general'], ['account', 'user', 'st.account']].forEach(([id, ic, k]) =>
       items.push({ sec: t('p.settings'), ic, label: t(k), hint: t('p.settings'), keys: [enT(k), arT(k), deT(k), 'settings'].join(' '), run: () => { location.hash = `#/settings/${id}`; } }));
     if (S.gid) Object.values(S.fields || {}).forEach((f) => { if (f.label) items.push({ sec: t('q.fields'), ic: 'sliders', label: I18N.tr(String(f.label)), keys: String(f.label) + ' ' + f.path, run: () => focusField(f.path) }); });
@@ -1434,8 +1431,9 @@
     const cover = `<section class="profile-cover"><div class="pc-banner"></div><div class="pc-body">${userAvatar({ ...u, avatar: avatarUrl(u), name: displayName(u) })}
       <div class="pc-t"><h1>${esc(displayName(u))} ${T.premium ? '<span class="pro-badge">PRO</span>' : ''}</h1><small dir="ltr">@${esc(u.username)}</small>
       ${prefs.bio ? `<p class="pc-bio">${esc(prefs.bio)}</p>` : ''}</div>
-      <div class="pc-xp"><div class="row" style="justify-content:space-between"><b>Level ${num(T.level)}</b><span class="muted small">${num(T.xpCurrent)} / ${num(T.xpNeeded)} XP</span></div><div class="bar"><i style="width:${xpPct}%"></i></div></div></div></section>`;
-    const perGuild = prof.guilds.length ? `<div class="grid g2">${prof.guilds.map((g) => `<div class="card guild-stat">${guildIcon({ id: g.guildId, icon: g.icon, name: g.name })}<div class="gs-t"><b>${esc(g.name)}</b><small>Level ${num(g.level)} · #${num(g.rankXp)} XP · ${num(g.coins)} 🪙 · ${num(g.rep)} rep${g.vipTier ? ' · ' + esc(g.vipTier) : ''}</small></div><a class="btn btn-sm" href="#/g/${g.guildId}/overview">فتح</a></div>`).join('')}</div>`
+      <div class="pc-xp"><div class="row" style="justify-content:space-between"><b>Level ${num(T.level)}</b><span class="muted small"><bdi>${num(T.xpCurrent)}/${num(T.xpNeeded)}</bdi> XP</span></div><div class="bar"><i style="width:${xpPct}%"></i></div></div></div></section>`;
+    const gName = (g) => (g.name && g.name !== g.guildId ? g.name : 'سيرفر غير متاح حالياً');
+    const perGuild = prof.guilds.length ? `<div class="grid g2">${prof.guilds.map((g) => `<div class="card guild-stat">${guildIcon({ id: g.guildId, icon: g.icon, name: gName(g) })}<div class="gs-t"><b>${esc(gName(g))}</b><small>Level <bdi>${num(g.level)}</bdi> · #<bdi>${num(g.rankXp)}</bdi> XP · <bdi>${num(g.coins)}</bdi> 🪙 · <bdi>${num(g.rep)}</bdi> rep${g.vipTier ? ' · ' + esc(g.vipTier) : ''}</small></div><a class="btn btn-sm" href="#/g/${g.guildId}/overview">فتح</a></div>`).join('')}</div>`
       : '<div class="card"><div class="empty">لسه مفيش نشاط مسجل ليك في أي سيرفر — اتكلم والعب في سيرفر فيه NEXORA وهيظهر هنا.</div></div>';
     let body = '';
     if (page === 'overview') {
@@ -1443,7 +1441,7 @@
       body = `${cover}<div class="grid g4">${stat('star', num(T.xp), 'XP الكلي')}${stat('coins', num(T.coins), 'Points · النقاط')}${stat('trophy', num(T.wins), 'انتصارات')}${stat('gem', T.premium ? 'PRO' : '—', 'Premium')}</div>
       <h2 class="sec-h">Showcase</h2><div class="grid g3">${stat('star', num(T.backgrounds), 'خلفيات مملوكة')}${stat('trophy', num(T.cards), 'بطاقات Battles')}${stat('users', num(T.rep), 'سمعة Rep')}</div>
       <h2 class="sec-h">نشاط حديث</h2>${card('', prof.activity.length ? prof.activity.map((a) => `<div class="an-row"><span dir="ltr">${esc(a.day)}</span><div class="bar"><i style="width:${Math.round((a.messages || 0) / maxA * 100)}%"></i></div><b>${num(a.messages)} 💬 · ${num(a.voice_minutes)}د 🔊</b></div>`).join('') : '<div class="empty">لا نشاط في آخر 14 يوم</div>')}
-      <h2 class="sec-h">سيرفراتك</h2>${perGuild}`;
+      <h2 class="sec-h">سيرفرات نشاطك (<bdi>${num(prof.guilds.length)}</bdi>)</h2>${perGuild}`;
     } else if (page === 'premium') {
       const vips = prof.guilds.filter((g) => g.vipTier);
       body = `<div class="premium-hero"><span class="pb-ico">${icon('gem')}</span><h1>NEXORA Premium</h1><p>حالة VIP الحالية في سيرفراتك — التفعيل من إدارة كل سيرفر أو من متجر السيرفر بالنقاط.</p></div>
@@ -1457,14 +1455,14 @@
     } else if (page === 'shop') {
       const items = prof.guilds.flatMap((g) => g.shop);
       body = `<h2 class="sec-h">Shop</h2><p class="muted">عناصر متاجر سيرفراتك — الشراء بيتم داخل Discord بنقاطك (رصيدك الكلي ${num(T.coins)} 🪙).</p>
-      ${items.length ? `<div class="grid g3">${items.map((i) => `<div class="card shop-tile"><span class="ico">${icon('coins')}</span><b>${esc(i.name)}</b><small>${esc(i.description || '')}</small><span class="badge">${num(i.price)} 🪙 · ${esc(i.guildName)}</span></div>`).join('')}</div>`
+      ${items.length ? `<div class="grid g3">${items.map((i) => `<div class="card shop-tile"><span class="ico">${icon('coins')}</span><b>${esc(i.name)}</b><small>${esc(i.description || '')}</small><span class="shop-price"><bdi>${num(i.price)}</bdi> 🪙</span><small>${esc(i.guildName === i.guildId ? 'سيرفر غير متاح حالياً' : i.guildName)}</small><a class="btn btn-primary btn-sm btn-block" href="#/g/${i.guildId}/economy">الشراء من صفحة الاقتصاد</a></div>`).join('')}</div>`
         : '<div class="card"><div class="empty">متاجر سيرفراتك فاضية حالياً — الإدارة تقدر تضيف عناصر من صفحة الاقتصاد.</div></div>'}`;
     } else if (page === 'wallet') {
       body = `<h2 class="sec-h">Wallet</h2><div class="grid g3">${stat('coins', num(T.coins), 'رصيد النقاط الكلي')}${stat('star', num(T.xp), 'XP')}${stat('users', num(T.rep), 'Rep')}</div>
       <h3 class="sub-h">الرصيد في كل سيرفر</h3>${perGuild}`;
     } else if (page === 'community') {
       body = `<h2 class="sec-h">Community</h2><div class="grid g3">${stat('users', num(T.rep), 'سمعة Rep')}${stat('trophy', num(T.wins), 'انتصارات')}${stat('message', num(T.messages), 'رسائل')}</div>
-      <div class="card"><b>سيرفر الدعم</b><p class="muted">مجتمع UCHIHA CLAN ودعم NEXORA.</p><div class="row"><a class="btn btn-primary" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">انضم لسيرفر الدعم</a><a class="btn" href="#/">سيرفراتك</a></div></div>
+      <div class="card"><b>سيرفر الدعم</b><p class="muted">مجتمع UCHIHA CLAN ودعم NEXORA.</p><div class="row"><a class="btn btn-primary" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">انضم لسيرفر الدعم</a></div></div>
       <h3 class="sub-h">نشاطك في السيرفرات</h3>${perGuild}`;
     }
     content.innerHTML = `<div class="page-enter">${body}</div>`;
@@ -1493,12 +1491,12 @@
       const ready = guilds.filter((g) => g.botIn); const others = guilds.filter((g) => !g.botIn);
       const cardG = (g) => `<div class="card guild-card" data-guild-name="${esc(norm(g.name))}" data-bot="${g.botIn ? '1' : '0'}">${guildIcon(g)}<div class="gname" title="${esc(g.name)}">${esc(g.name)}</div><div class="gmeta">${g.botIn ? `<span class="badge ok">${esc(t('s.ready'))}</span>` : ''} ${g.owner ? `<span class="badge">${esc(t('s.owner'))}</span>` : ''} ${g.members != null ? `<span class="badge">👥 <bdi>${num(g.members)}</bdi></span>` : ''}</div>
         ${g.botIn ? `<a class="btn btn-primary" href="#/g/${g.id}/${prefs.defaultPage || 'overview'}">${icon('settings')}${esc(t('s.manage'))}</a>` : `<a class="btn" href="${esc(g.inviteUrl)}" target="_blank" rel="noopener">${icon('plus')}${esc(t('s.addBot'))}</a>`}</div>`;
-      content.innerHTML = `<div class="page-enter"><h1 class="grad-title">${esc(t('s.choose'))}</h1><p class="muted" style="margin-top:-6px">${esc(t('s.chooseD'))}</p><section class="hero-strip"><div><span class="live-dot"></span><b>${S.me?.botGuilds != null ? num(S.me.botGuilds) : num(ready.length)}</b><small>${esc(t('p.servers'))} · ${num(ready.length)} ${esc(t('s.ready'))} · ${num(ready.reduce((a,g)=>a+(g.members||0),0))} 👥</small></div><div class="hero-actions"><input class="search" type="search" id="guildSearch" placeholder="🔎 ${esc(t('p.servers'))}…" aria-label="${esc(t('p.servers'))}"></div></section><div class="filter-pills" role="group" aria-label="Filter"><button type="button" class="fp on" data-gfilter="all">All</button><button type="button" class="fp" data-gfilter="1">Active</button><button type="button" class="fp" data-gfilter="0">Inactive</button><button class="btn btn-sm" type="button" id="refreshGuilds" style="margin-inline-start:auto">${icon('refresh')}${esc(t('s.refresh'))}</button></div>
+      content.innerHTML = `<div class="page-enter"><h1 class="grad-title">${esc(t('s.choose'))}</h1><p class="muted" style="margin-top:-6px">${esc(t('s.chooseD'))}</p><section class="hero-strip"><div><span class="live-dot"></span><b>${S.me?.botGuilds != null ? num(S.me.botGuilds) : num(ready.length)}</b><small>سيرفر يستخدم NEXORA · <bdi>${num(ready.length)}</bdi> تقدر تديره من هنا · <bdi>${num(ready.reduce((a,g)=>a+(g.members||0),0))}</bdi> 👥</small></div><div class="hero-actions"><input class="search" type="search" id="guildSearch" placeholder="🔎 ${esc(t('p.servers'))}…" aria-label="${esc(t('p.servers'))}"></div></section><div class="filter-pills" role="group" aria-label="Filter"><button type="button" class="fp on" data-gfilter="all">All</button><button type="button" class="fp" data-gfilter="1">Active</button><button type="button" class="fp" data-gfilter="0">Inactive</button><button class="btn btn-sm" type="button" id="refreshGuilds" style="margin-inline-start:auto">${icon('refresh')}${esc(t('s.refresh'))}</button></div>
         ${ready.length ? `<div class="guild-grid">${ready.map(cardG).join('')}</div>` : ''}
         ${others.length ? `<div class="sec-title">${esc(t('s.without'))}</div><div class="guild-grid">${others.map(cardG).join('')}</div>` : ''}
-        ${!guilds.length ? `<div class="card"><div class="empty">${esc(t('s.none'))}</div></div>` : ''}</div>`;
+        ${!guilds.length ? `<div class="card"><div class="empty">${esc(t('s.none'))}</div></div>` : ''}<div class="card hidden" id="guildEmpty"><div class="empty">لا توجد سيرفرات مطابقة لهذا الفلتر</div></div></div>`;
       let gFilter = 'all';
-      const applyGuildFilter = () => { const q = norm($('#guildSearch')?.value.trim() || ''); $$('.guild-card').forEach((c) => c.classList.toggle('hidden', (Boolean(q) && !c.dataset.guildName.includes(q)) || (gFilter !== 'all' && c.dataset.bot !== gFilter))); };
+      const applyGuildFilter = () => { const q = norm($('#guildSearch')?.value.trim() || ''); let vis = 0; $$('.guild-card').forEach((c) => { const hide = (Boolean(q) && !c.dataset.guildName.includes(q)) || (gFilter !== 'all' && c.dataset.bot !== gFilter); c.classList.toggle('hidden', hide); if (!hide) vis += 1; }); $('#guildEmpty')?.classList.toggle('hidden', vis > 0); $$('.sec-title').forEach((h) => { const grid = h.nextElementSibling; h.classList.toggle('hidden', !grid?.querySelector('.guild-card:not(.hidden)')); }); };
       $('#guildSearch')?.addEventListener('input', applyGuildFilter);
       $$('[data-gfilter]').forEach((b) => b.addEventListener('click', () => { gFilter = b.dataset.gfilter; $$('[data-gfilter]').forEach((x) => x.classList.toggle('on', x === b)); applyGuildFilter(); }));
       $('#refreshGuilds').addEventListener('click', async (e) => { e.currentTarget.classList.add('loading'); try { await api('/api/guilds?refresh=1'); } catch { /* shown below */ } renderGuildList(true); });
@@ -1589,8 +1587,8 @@
           <div class="card-title" style="margin:18px 0 0">${icon('lock')}Sessions · الجلسات</div>
           <div class="kv"><span class="k2">Discord OAuth2</span><span class="v2"><span class="status-dot">${esc(t('st.signedIn'))}</span></span><span></span>
           <span class="k2">Device</span><span class="v2" dir="ltr">${esc(navigator.platform || '—')}</span><span></span></div>
-          <div class="row" style="margin-top:18px"><button class="btn btn-danger" type="button" id="settingsLogout">${icon('logout')}${esc(t('lo.btn'))}</button></div></section>
-        <section class="card set-sec" id="set-server"><h2>${icon('server')}Server Management</h2><div class="kv"><span class="k2">${esc(t('p.servers'))}</span><span class="v2">${S.dc?.guild ? esc(S.dc.guild.name) : '—'}</span><span></span><span class="k2">ID</span><span class="v2" dir="ltr">${esc(mask(S.gid || '—'))}</span><span></span></div><div class="row" style="margin-top:14px"><a class="btn btn-sm" href="#/">${icon('server')}${esc(t('p.servers'))}</a></div></section>
+</section>
+        <section class="card set-sec" id="set-server"><h2>${icon('server')}Server Management</h2><div class="kv"><span class="k2">${esc(t('p.servers'))}</span><span class="v2">${S.dc?.guild ? esc(S.dc.guild.name) : '—'}</span><span></span><span class="k2">ID</span><span class="v2" dir="ltr">${esc(mask(S.gid || '—'))}</span><span></span></div></section>
         <section class="card set-sec" id="set-bot"><h2>${icon('sparkle')}Bot Information</h2><div class="kv"><span class="k2">NEXORA</span><span class="v2" dir="ltr">1443944751760937042</span><span></span><span class="k2">${esc(t('p.servers'))}</span><span class="v2">${S.me?.botGuilds != null ? num(S.me.botGuilds) : '—'}</span><span></span></div><div class="row" style="margin-top:14px">${S.me?.inviteUrl ? `<a class="btn btn-primary btn-sm" href="${esc(S.me.inviteUrl)}" target="_blank" rel="noopener noreferrer">${icon('plus')}${esc(t('w.addBot'))}</a>` : ''}<a class="btn btn-sm" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a></div></section>
         <section class="card set-sec" id="set-developer"><h2>${icon('user')}Developer</h2><p><b>Mustafa Elnour</b></p><div class="row"><a class="btn btn-sm" href="https://www.instagram.com/eln0ur_" target="_blank" rel="noopener noreferrer">Instagram @eln0ur_</a><a class="btn btn-sm" href="https://www.tiktok.com/@eln0ur_1" target="_blank" rel="noopener noreferrer">TikTok @eln0ur_1</a></div></section>
         <section class="card set-sec" id="set-legal"><h2>${icon('scroll')}Terms & Privacy</h2><div class="row"><a class="btn btn-sm" href="/terms">Terms</a><a class="btn btn-sm" href="/privacy">Privacy</a><a class="btn btn-sm" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">${esc(t('w.support'))}</a></div></section>
@@ -1607,7 +1605,6 @@
     const lg = e.target.closest('[data-lang]'); if (lg) { setLanguage(lg.dataset.lang); return; }
     const sn = e.target.closest('[data-set-nav]'); if (sn) { e.preventDefault(); history.replaceState(null, '', sn.getAttribute('href')); lastHash = location.hash; $(`#set-${sn.dataset.setNav}`)?.scrollIntoView({ behavior: prefs.reduceMotion ? 'auto' : 'smooth', block: 'start' }); $$('[data-set-nav]').forEach((a) => a.classList.toggle('on', a === sn)); return; }
     if (e.target.closest('#copyId')) { try { await navigator.clipboard.writeText(S.me.user.id); toast(t('st.copied'), 'info'); } catch { /* clipboard blocked */ } return; }
-    if (e.target.closest('#settingsLogout')) { logout(); return; }
     if (e.target.closest('#clearLocal')) {
       if (!(await confirmDlg(t('st.clearD'), { title: t('st.clear'), ok: t('st.clearBtn'), raw: true }))) return;
       ['nx.prefs', 'nx.activity', 'nx.read', 'nx.last', 'nx.user'].forEach((k) => localStorage.removeItem(k));
@@ -1615,12 +1612,10 @@
     }
     const st = e.target.closest('[data-sec-toggle]');
     if (st) { const g = st.dataset.secToggle; const set = new Set(prefs.navClosed || []); set.has(g) ? set.delete(g) : set.add(g); setPrefs({ navClosed: [...set] }); const sec = st.closest('.nav-sec'); sec.classList.toggle('closed', set.has(g)); st.setAttribute('aria-expanded', String(!set.has(g))); return; }
-    if (e.target.closest('#guildSwitch')) { location.hash = '#/'; return; }
     if (e.target.closest('#sideLogout')) { logout(); return; }
     if (e.target.closest('#collapseBtn')) { if (window.innerWidth <= 860) { closeNav(); return; } setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed }); renderSidebar(); return; }
-    if (e.target.closest('#menuBtn')) { const open = !document.body.classList.contains('nav-open'); document.body.classList.toggle('nav-open', open); if (open) lockScroll(); else unlockScroll(); return; }
+    if (e.target.closest('#menuBtn')) { const open = !document.body.classList.contains('nav-open'); document.body.classList.toggle('nav-open', open); if (open) { lockScroll(); requestAnimationFrame(() => $('.nav-link.active')?.scrollIntoView({ block: 'center' })); } else unlockScroll(); return; }
     if (e.target.closest('#searchBtn')) { openPalette(); return; }
-    if (e.target.closest('#themeBtn')) { toggleTheme(); return; }
     const bell = e.target.closest('#bellBtn'); if (bell) { openNotifications(bell); return; }
     const pb = e.target.closest('#profileBtn'); if (pb) { openProfileMenu(pb); return; }
     const login = e.target.closest('[data-login]'); if (login) { try { sessionStorage.setItem('nx.login', '1'); } catch { /* ignore */ } showSplash(t('w.connecting')); }
@@ -1672,7 +1667,10 @@
     if (hpath === '#/' || hpath === '#') return renderGuildList();
     const sm = hpath.match(/^#\/settings(?:\/(appearance|language|general|account|server|bot|developer|legal))?\/?$/);
     if (sm) return renderSettings(sm[1]);
+    const bare = hpath.match(/^#\/(\w+)\/?$/);
+    if (bare && PAGE_ALIASES[bare[1]]) { const dest = S.gid ? `#/g/${S.gid}/${PAGE_ALIASES[bare[1]]}` : '#/'; history.replaceState(null, '', dest); lastHash = dest; return route(); }
     const m = hpath.match(/^#\/g\/(\d{17,20})(?:\/(\w+))?\/?$/);
+    if (m && m[2] && PAGE_ALIASES[m[2]]) { const dest = `#/g/${m[1]}/${PAGE_ALIASES[m[2]]}`; history.replaceState(null, '', dest); lastHash = dest; return route(); }
     if (!m || (m[2] && !P[m[2]])) return renderNotFound();
     const [, gid, page] = m;
     try {
@@ -1719,34 +1717,6 @@
     $('#fatalRetry').addEventListener('click', () => { S.me = null; S.meta = null; showSplash(t('m.loading')); route().catch(fatal); });
   }
 
-  // ---- settings gear: language (20), appearance, support — always available
-  function mountGear() {
-    if ($('#nxGear')) return;
-    const wrap = document.createElement('div'); wrap.id = 'nxGear';
-    const langs = Object.entries(I18N.LANGS).map(([c, l]) => `<option value="${c}" ${prefs.lang === c ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
-    wrap.innerHTML = `<div class="gear-scrim hidden" id="gearScrim"></div><button class="gear-btn" type="button" id="gearBtn" aria-label="${esc(t('p.settings'))}" aria-expanded="false">${icon('settings')}</button>
-    <div class="gear-panel card hidden" id="gearPanel" role="dialog" aria-label="${esc(t('p.settings'))}">
-      <div class="gear-head"><h3>${icon('settings')} ${esc(t('p.settings'))}</h3><button class="icon-btn gear-x" type="button" id="gearClose" aria-label="×">${icon('x')}</button></div>
-      <label class="gear-lbl">🌐 ${esc(t('st.language'))}<select id="gearLang">${langs}</select></label>
-      <label class="gear-lbl">🎨 ${esc(t('st.theme'))}<select id="gearTheme">
-        <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>${esc(t('st.dark'))}</option>
-        <option value="light" ${prefs.theme === 'light' ? 'selected' : ''}>${esc(t('st.light'))}</option>
-        <option value="system" ${prefs.theme === 'system' ? 'selected' : ''}>${esc(t('st.system'))}</option></select></label>
-      <div class="gear-links">
-        <a class="btn btn-primary" href="https://discord.gg/Y7pGwCTAYA" target="_blank" rel="noopener noreferrer">🛟 ${esc(t('w.support'))}</a>
-        <a class="btn btn-ghost" href="https://www.instagram.com/nexora.bot.ar" target="_blank" rel="noopener noreferrer">Instagram</a>
-        <a class="btn btn-ghost" href="https://www.facebook.com/profile.php?id=61597969650825" target="_blank" rel="noopener noreferrer">Facebook</a>
-      </div>
-      <p class="dim small">🎙️ Voice AI · 🤖 ${esc(t('p.aiadmin'))} · 👋 ${esc(t('p.welcome'))}</p>
-    </div>`;
-    document.body.appendChild(wrap);
-    const setGear = (open) => { const p = $('#gearPanel'); p.classList.toggle('hidden', !open); $('#gearScrim')?.classList.toggle('hidden', !open); document.body.classList.toggle('gear-open', open); $('#gearBtn').setAttribute('aria-expanded', String(open)); if (open) { document.documentElement.classList.add('scroll-locked'); document.body.classList.add('scroll-locked'); } else if (!overlays.length && !document.body.classList.contains('nav-open')) { document.documentElement.classList.remove('scroll-locked'); document.body.classList.remove('scroll-locked'); } };
-    $('#gearClose')?.addEventListener('click', () => setGear(false)); $('#gearScrim')?.addEventListener('click', () => setGear(false)); $('#gearBtn').addEventListener('click', () => setGear($('#gearPanel').classList.contains('hidden')));
-    document.addEventListener('pointerdown', (e) => { if (!$('#gearPanel').classList.contains('hidden') && !wrap.contains(e.target)) setGear(false); }, true);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#gearPanel').classList.contains('hidden')) setGear(false); });
-    $('#gearLang').addEventListener('change', (e) => { setPrefs({ lang: e.target.value }); toast(t('st.langSet'), 'ok'); route().catch(fatal); });
-    $('#gearTheme').addEventListener('change', (e) => { setPrefs({ theme: e.target.value }); toast(t('st.themeSet'), 'ok'); });
-  }
-  applyPrefs(); localizeStatic(); mountGear();
+  applyPrefs(); localizeStatic();
   route().catch(fatal);
 })();
