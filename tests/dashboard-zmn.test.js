@@ -28,7 +28,8 @@ test('profile hub pages and real-data profile API', () => {
 });
 
 test('overview follows ZMN sections', () => {
-  for (const h of ['Server Statistics', 'Your Stats', 'Server health', 'Module Management', 'Server Analytics', 'premium-banner', 'Compare periods']) assert.match(app, new RegExp(h));
+  for (const h of ['Server Statistics', 'Your Stats', 'Server health', 'Module Management', 'Server Analytics', 'Compare periods']) assert.match(app, new RegExp(h));
+  assert.doesNotMatch(app, /premium-banner/);
 });
 
 test('guild filters, compact language select, single footer', () => {

@@ -72,7 +72,7 @@ test('header avatar sized, scroll locked with overlays', () => {
 test('save bar hidden until dirty; toasts keep clear too', () => {
   const css = pub('app.css'); const js = pub('app.js'); const index = pub('index.html');
   // inner wrapper exists so the bar is styled and clickable (pointer-events:auto)
-  assert.match(index, /<div class="savebar" id="saveBar" role="status">\s*<div class="inner">/);
+  assert.match(index, /<div class="savebar" id="saveBar" role="status" hidden aria-hidden="true">\s*<div class="inner">/);
   assert.match(css, /\.savebar \.inner\{pointer-events:auto/);
   // one helper syncs bar + body class; no direct class toggles left behind
   assert.match(js, /function setSaveBar\(show\)/);
