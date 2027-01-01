@@ -228,7 +228,7 @@ async function check(message) {
   }
   await logging.send(message.guild, 'moderation', logging.make(message.guild, 'warning', t(g, 'logs.automod'))
     .addFields({ name: t(g, 'common.user'), value: `<@${message.author.id}>`, inline: true }, { name: t(g, 'common.reason'), value: reason, inline: true },
-      { name: t(g, 'common.content'), value: (message.content || '—').slice(0, 1000) }));
+      { name: t(g, 'common.content'), value: (message.content || '—').slice(0, 1000) }), [], { action: 'warn' });
   return true;
 }
 
