@@ -43,7 +43,7 @@ async function record(interaction, action, user, reason, duration = null) {
   }
   await logging.send(interaction.guild, 'moderation', logging.make(interaction.guild, 'warning', `${t(g, `mod.actions.${action}`)} • Case #${id}`)
     .addFields({ name: t(g, 'common.user'), value: `<@${user.id}> (${user.id})`, inline: true }, { name: t(g, 'common.moderator'), value: `<@${interaction.user.id}>`, inline: true },
-      { name: t(g, 'common.reason'), value: reason || '—' }, ...(duration ? [{ name: t(g, 'common.duration'), value: formatDuration(duration), inline: true }] : [])));
+      { name: t(g, 'common.reason'), value: reason || '—' }, ...(duration ? [{ name: t(g, 'common.duration'), value: formatDuration(duration), inline: true }] : [])), [], { action });
   return id;
 }
 

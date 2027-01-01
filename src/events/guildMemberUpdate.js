@@ -18,7 +18,7 @@ module.exports = {
         .addFields({ name: t(g, 'logs.before'), value: oldM.nickname || '—', inline: true }, { name: t(g, 'logs.after'), value: newM.nickname || '—', inline: true }));
     }
     if (oldM.communicationDisabledUntilTimestamp !== newM.communicationDisabledUntilTimestamp && newM.communicationDisabledUntilTimestamp > Date.now()) {
-      await logging.send(newM.guild, 'moderation', logging.make(newM.guild, 'warning', t(g, 'logs.timeout')).setDescription(`<@${newM.id}> → <t:${Math.floor(newM.communicationDisabledUntilTimestamp / 1000)}:R>`));
+      await logging.send(newM.guild, 'moderation', logging.make(newM.guild, 'warning', t(g, 'logs.timeout')).setDescription(`<@${newM.id}> → <t:${Math.floor(newM.communicationDisabledUntilTimestamp / 1000)}:R>`), [], { action: 'timeout' });
     }
   },
 };
