@@ -122,6 +122,7 @@ function buildSchema(commandNames = []) {
     'logging.ignoreChannels': T.channels('text'), 'logging.ignoreRoles': T.roles(),
   };
   for (const k of ['messages', 'members', 'moderation', 'voice', 'roles', 'channels', 'server']) s[`logging.categoryChannels.${k}`] = T.channel('text');
+  for (const k of ['kick', 'ban', 'warn', 'timeout']) s[`logging.actionChannels.${k}`] = T.channel('text');
   for (const m of modules.modules) s[m.path] = T.bool();
   for (const k of ['welcome', 'leave', 'logs', 'modLogs', 'reports', 'transcripts', 'news', 'updates', 'lfg', 'tournaments', 'events', 'levelUp', 'giveaways', 'challengesReview', 'streams']) s[`channels.${k}`] = T.channel('text');
   for (const k of ['tickets', 'clans', 'tempVoice']) s[`categories.${k}`] = T.channel('category');

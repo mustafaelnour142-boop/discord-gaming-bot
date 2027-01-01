@@ -29,6 +29,7 @@ module.exports = {
   },
   logging: { enabled: true, events: { messages: true, members: true, moderation: true, voice: true, roles: true, channels: true, server: true },
     categoryChannels: { messages: null, members: null, moderation: null, voice: null, roles: null, channels: null, server: null },
+    actionChannels: { kick: null, ban: null, warn: null, timeout: null }, // per-action mod-log channel (null = discover a channel named kick/ban/warn/time-out, else modLogs/logs)
     ignoreChannels: [], ignoreRoles: [] }, // per-category log channel (null = shared logs channel), ignore lists; watchlist via /security
   leveling: { enabled: true, announce: true, card: true, destination: 'auto', stackRoles: true, noXpChannels: [],
     voiceMultiplier: 1, roleMultipliers: [] }, // roleMultipliers: [{ roleId, multiplier }] stack with VIP
