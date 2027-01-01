@@ -22,7 +22,7 @@ async function send(guild, category, embed, files = [], opts = {}) {
   if (opts.member?.roles?.cache && (s.logging.ignoreRoles || []).some((r) => opts.member.roles.cache.has(r))) return;
   const actionNames = { kick: ['kick'], ban: ['ban'], warn: ['warn'], timeout: ['time-out', 'timeout'] };
   const discovered = actionNames[opts.action]
-    ? guild.channels.cache.find((c) => c.isTextBased() && actionNames[opts.action].includes(c.name.toLowerCase()))?.id
+    ? [...guild.channels.cache.values()].find((c) => c.isTextBased?.() && actionNames[opts.action].includes(c.name?.toLowerCase()))?.id
     : null;
   const channelId = (opts.action && s.logging.actionChannels?.[opts.action]) || discovered
     || s.logging.categoryChannels?.[category]
